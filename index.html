@@ -2074,6 +2074,10 @@
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
         <span>TAISO</span>
       </button>
+      <button class="nav-btn" data-view="cybersec">
+        <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z"/><circle cx="12" cy="11" r="2"/><path d="M12 13v3"/></svg>
+        <span>Agent cybersec</span>
+      </button>
       <button class="nav-btn" data-view="itaf">
         <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></svg>
         <span>iTAF</span>
@@ -2113,6 +2117,7 @@
       <button data-view="hntools"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 1-5.4 5.4L4 17l1.5 1.5 5.3-5.3a4 4 0 0 1 5.4-5.4l-2.2 2.2 1.5 1.5 2.2-2.2z"/></svg><span data-i18n="navm.hntools">Outils</span></button>
       <button data-view="taiso"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span>TAISO</span></button>
       <button data-view="itaf"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></svg><span>iTAF</span></button>
+      <button data-view="cybersec"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z"/><circle cx="12" cy="11" r="2"/><path d="M12 13v3"/></svg><span>Agent cybersec</span></button>
       <!-- FGH-Lab : module interne FINECIA GROUPE, masqué par défaut — voir applyFghlabVisibility(). -->
       <button data-view="fghlab" data-fghlab-nav hidden><svg viewBox="0 0 240 240" width="18" height="18" style="stroke:none;" role="img" aria-label="FGH-Colab"><polygon points="120,15 210,65 210,175 120,225 30,175 30,65" fill="none" stroke="#16304A" stroke-width="14"/><path d="M100 58h40v46l34 68a13 13 0 0 1-11.6 18.8H77.6A13 13 0 0 1 66 172l34-68z" fill="none" stroke="#2D9C93" stroke-width="11"/><circle cx="120" cy="150" r="9" fill="#C89B3C"/></svg><span>Colab</span></button>
     </div>
@@ -5157,6 +5162,7 @@
     <section class="view" id="view-ifhelp" hidden></section>
     <section class="view" id="view-taiso" hidden></section>
     <section class="view" id="view-itaf" hidden></section>
+    <section class="view" id="view-cybersec" hidden></section>
 
     <section class="view" id="view-settings" hidden>
       <header class="topbar">
@@ -39450,7 +39456,7 @@
   });
 
   /* ================= Nav ================= */
-  var views = ['dashboard','documents','catalogue','anomalies','assistant','cowork','hstat','report','resolutions','tasks','library','database','hweb','hntools','fghlab','ifhelp','taiso','itaf','settings'];
+  var views = ['dashboard','documents','catalogue','anomalies','assistant','cowork','hstat','report','resolutions','tasks','library','database','hweb','hntools','fghlab','ifhelp','taiso','itaf','cybersec','settings'];
   function scrollAppToTop(){
     // Remonte en haut de la page à chaque changement de vue (Tableau, Docs, Catalogue,
     // Alertes, Chat, Co-work, Rapport, Infos) : sans ça, l'utilisateur reste scrollé là où
@@ -42230,6 +42236,7 @@ body.hnd-dragging #hnd-drawer{ display:flex; }
     h += item('ifhelp', ICON.ifh, 'Interface Help');
     h += item('taiso', ICON.ifh, 'TAISO');
     h += item('itaf', ICON.ifh, 'iTAF');
+    h += item('cybersec', ICON.ifh, 'Agent cybersec');
     h += item('tasks', ICON.task, 'Tâches (Planning)');
     h += item('notif', ICON.bell, 'Notification', unread ? '<span class="hnd-badge">' + unread + '</span>' : '<span class="hnd-chev">▸</span>');
     if(openPanels.notif) h += '<div class="hnd-panel">' + notifHtml() + '</div>';
@@ -42313,6 +42320,7 @@ body.hnd-dragging #hnd-drawer{ display:flex; }
       case 'ifhelp': close(); go('ifhelp'); break;
       case 'taiso': close(); go('taiso'); break;
       case 'itaf': close(); go('itaf'); break;
+      case 'cybersec': close(); go('cybersec'); break;
       case 'tasks': close(); go('tasks'); break;
       case 'ad': close(); openAd(); break;
       case 'newfolder': close(); go('dashboard'); setTimeout(function(){ var b = $('folder-new-btn'); if(b) b.click(); }, 150); break;
@@ -43926,11 +43934,11 @@ body.hnd-open #hn-sa, body.hnd-dragging #hn-sa{ display:none; }
 (function(){
 'use strict';
 var H = window.__hn || {};
-var OPS = window.__ops = { tabs:{ taiso:[], itaf:[] }, A:{}, E:{} };
+var OPS = window.__ops = { tabs:{ taiso:[], itaf:[], cybersec:[] }, A:{}, E:{} };
 var COLLS = ['inv','ord','pay','sup','mail','bank','alert','doc','set'];
-var PNAME = { taiso:'TAISO', itaf:'iTAF' };
+var PNAME = { taiso:'TAISO', itaf:'iTAF', cybersec:'Agent cybersec' };
 var ST = { usage:null, orgs:[], invites:[], demo:false, org:null, sb:null, email:'', err:'', ready:false, cache:{}, prod:'taiso', loading:false };
-var UI = { taiso:{ tab:'dash', f:{} }, itaf:{ tab:'dash', f:{} } };
+var UI = { taiso:{ tab:'dash', f:{} }, itaf:{ tab:'dash', f:{} }, cybersec:{ tab:'dash', f:{} } };
 var LSK = 'hn_ops_local', DEMOK = 'hn_ops_demo', ORGK = 'hn_ops_org', AUDK = 'hn_ops_audit';
 var PRICE_NOTE = 'Prix en dollars US, hors taxes. Abonnement annuel : environ 20 % d’économie. Inclus : 250 unités de traitement documentaire par mois, 25 analyses IA par mois et 5 utilisateurs (utilisateur supplémentaire : 25 $ US/mois ou 250 $ US/an, jusqu’à 15 ; au-delà : Institution sur devis). Chaque fichier consomme une unité par tranche de 3 pages commencée ; le décompte est affiché avant confirmation. Les unités du mois sont consommées en premier ; des lots supplémentaires (100 unités, 10 analyses IA ou les deux) sont valables 12 mois tant que l’abonnement est actif. Institutions et grandes organisations : sur devis.';
 var UNIT_RULES = ['Un fichier (PDF ou image) de 1 à 3 pages = 1 unité ; 1 unité de plus par tranche de 3 pages commencée (5 pages = 2, 7 = 3, 12 = 4, 30 = 10).', 'Le corps d’un courriel n’est pas décompté ; chaque pièce jointe traitée suit la règle des fichiers.', 'Un fichier identique déjà traité (même empreinte) n’est jamais décompté une seconde fois, même s’il sert à TAISO et à iTAF dans la même organisation.', 'Un traitement échoué ne consomme aucune unité.', 'Les CSV, textes collés, saisies manuelles et analyses sans IA ne consomment pas d’unité (stockage et synchronisation inclus, avec des limites adaptées).', 'Une analyse IA supplémentaire a son propre compteur : 1 analyse IA par demande, annoncée avant la confirmation, en plus du crédit IA HelpNaud.', 'Deux abonnements distincts (organisations séparées) comptent chacun leurs unités.'];
@@ -44053,6 +44061,7 @@ function errTxt(e){
 }
 function lvl(prod){
   if(!isCloud()) return 'edit';
+  if(prod === 'cybersec') return ST.org.role === 'admin' ? 'edit' : 'none';   /* Agent cybersec : réservé aux administrateurs de l'organisation */
   var o = ST.org; if(!o['active_' + prod]) return 'none';
   if(o.role === 'admin') return 'edit';
   return (o.access && o.access[prod]) || 'none';
@@ -44081,7 +44090,7 @@ function del(coll, ids){
   return rpc('ops_rec_del', { p_org: ST.org.id, p_product: ST.prod, p_coll: coll, p_ids: ids }).catch(function(e){ toast(errTxt(e)); loadAll().then(function(){ render(); }); });
 }
 function audit(action, detail){
-  if(isCloud()){ rpc('ops_audit_add', { p_org: ST.org.id, p_product: ST.prod, p_action: action, p_detail: detail || '' }).catch(function(){}); return; }
+  if(isCloud()){ rpc('ops_audit_add', { p_org: ST.org.id, p_product: ST.prod === 'cybersec' ? 'itaf' : ST.prod, p_action: action, p_detail: detail || '' }).catch(function(){}); return; }
   var a = J(AUDK, []); a.unshift({ at: new Date().toISOString(), who: 'cet appareil', product: ST.prod, action: action, detail: detail || '' }); S(AUDK, a.slice(0, 200));
 }
 function loadAll(){ return loadData().then(loadUsage); }
@@ -44109,7 +44118,8 @@ function usageLine(){
 function loadData(){
   if(!isCloud()){ localLoad(); return Promise.resolve(); }
   var prod = ST.prod, o = ST.org; ST.loadedProd = prod;
-  if(lvl(prod) === 'none'){ COLLS.forEach(function(c){ ST.cache[c] = []; }); return Promise.resolve(); }
+  if(prod === 'cybersec') prod = 'itaf';   /* signaux TAISO/iTAF en lecture seule */
+  if(lvl(ST.prod) === 'none'){ COLLS.forEach(function(c){ ST.cache[c] = []; }); return Promise.resolve(); }
   function page(c, off, acc){
     return rpc('ops_rec_page', { p_org: o.id, p_product: prod, p_coll: c, p_offset: off, p_limit: 1000 }).then(function(d){
       d = Array.isArray(d) ? d : []; acc = acc.concat(d);
@@ -44216,6 +44226,7 @@ OPS.v = { tbl:tbl, badge:badge, btn:btn, ib:ib, kpi:kpi, filterBar:filterBar, F:
 /* ---------- gabarit des deux produits ---------- */
 var INTRO = {
   taiso: 'Traitement automatique intelligent des services et des opérations : factures, commandes, paiements, fournisseurs, boîte courriel et rapprochement bancaire de votre organisation.',
+  cybersec: 'Agent IA de cyberdéfense : analyse en lecture seule des événements de sécurité de votre organisation dans HelpNaud (connexions, accès, actions sensibles, signaux TAISO/iTAF), priorisation des alertes, registre d’incidents et guides de réponse. Les personnes habilitées décident et interviennent.',
   itaf: 'Intelligence et traitement automatique des factures : repérage des erreurs, des anomalies et des indices de fraude (à vérifier, jamais une preuve), analyse des paiements par carte et par dépôt direct, réconciliation intelligente.'
 };
 function root(prod){ return $('view-' + prod); }
@@ -44225,12 +44236,14 @@ function ctxBar(prod){
   ST.orgs.forEach(function(o){ h += '<option value="' + esc(o.id) + '"' + (ST.org && ST.org.id === o.id ? ' selected' : '') + '>' + esc(o.name) + (o.role === 'admin' ? ' (admin)' : '') + '</option>'; });
   h += '</select></label> ';
   var curSel = SET().curCode || 'CAD', curRo = lvl(prod) !== 'edit';
+  if(prod === 'cybersec') return h + btn('↻', 'reload', null, 'ops-sm') + '</div>';
   h += '<label title="Devise d’affichage des montants. Aucune conversion de taux n’est appliquée aux données saisies.">Devise&nbsp;<select data-cursel' + (curRo ? ' disabled' : '') + '>';
   CURS.forEach(function(c){ h += '<option value="' + c[0] + '"' + (c[0] === curSel ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; });
   h += '</select></label> ' + btn('+ Organisation / Abonnement', 'org-new', null, 'ops-sm') + ' ' + btn('↻', 'reload', null, 'ops-sm') + '</div>';
   return h;
 }
 function lockScreen(prod){
+  if(prod === 'cybersec') return '<div class="card"><h2>Accès réservé aux administrateurs</h2><p class="hint">Agent cybersec analyse le journal d’activité et les accès de l’organisation : il est réservé aux administrateurs de « ' + esc(ST.org.name) + ' ».</p></div>';
   var o = ST.org, why = !o['active_' + prod];
   return '<div class="card"><h2>' + (why ? 'Essai terminé ou produit non inclus' : 'Accès non accordé') + '</h2><p class="hint">' + (why
     ? PNAME[prod] + ' n’est pas actif pour « ' + esc(o.name) + ' » (essai de 14 jours terminé ou produit non inclus). ' + (o.role === 'admin' ? 'Choisissez un abonnement pour l’activer. ' + esc(PRICE_NOTE) + '</p><p>' + btn('Choisir un abonnement', 'org-billing', null, 'primary') : 'Demandez à l’administrateur de l’organisation de l’activer.')
@@ -44243,14 +44256,14 @@ function statusLine(prod){
   return '<div class="ops-note">Organisation « ' + esc(o.name) + ' » · ' + (o.role === 'admin' ? 'administrateur' : 'employé (' + (lvl(prod) === 'edit' ? 'modification' : 'lecture seule') + ')') + ' · ' + esc(until) + ' · ' + o.members + ' compte(s) ' + (o.role === 'admin' ? btn('Abonnement', 'org-billing', null, 'ops-sm') : '') + '</div>';
 }
 function render(){
-  ['taiso', 'itaf'].forEach(function(prod){
+  ['taiso', 'itaf', 'cybersec'].forEach(function(prod){
     var el = root(prod); if(!el || el.hidden) return;
     ST.prod = prod;
     var tabs = OPS.tabs[prod], u = UI[prod];
     var h = '<div class="ops-wrap"><div class="ops-head"><div><h1 class="ops-h1">' + PNAME[prod] + '</h1><p class="hint" style="margin:2px 0 0;">' + esc(INTRO[prod]) + '</p></div>' + ctxBar(prod) + '</div>';
     if(ST.loading){ el.innerHTML = h + '<p class="hint">Chargement…</p></div>'; return; }
     if(ST.err && !ST.orgs.length && ST.err.indexOf('SQL') > -1) h += '<div class="ops-note warn">' + esc(ST.err) + ' Le mode local reste utilisable.</div>';
-    h += statusLine(prod) + usageLine();
+    h += statusLine(prod) + (prod === 'cybersec' ? '' : usageLine());
     (ST.invites || []).forEach(function(iv){ h += '<div class="ops-note warn">Invitation de l’organisation « ' + esc(iv.org) + ' » (' + (iv.role === 'admin' ? 'administrateur' : 'employé') + ') — valable jusqu’au ' + esc(String(iv.expires).slice(0, 10)) + '. ' + btn('Accepter', 'invite-accept', { id: iv.id }, 'primary ops-sm') + ' ' + btn('Refuser', 'invite-decline', { id: iv.id }, 'ops-sm') + '</div>'; });
     if(isCloud() && lvl(prod) === 'none'){ el.innerHTML = h + lockScreen(prod) + '</div>'; bindCtx(el); return; }
     h += '<nav class="ops-tabs">' + tabs.map(function(t){ return '<button type="button" class="' + (u.tab === t.id ? 'on' : '') + '" data-act="tab" data-tab="' + t.id + '">' + t.label + '</button>'; }).join('') + '</nav>';
@@ -44270,7 +44283,7 @@ function bindCtx(){}
 
 /* ---------- événements ---------- */
 function curProd(el){ var v = el.closest ? el.closest('.view') : null; return v && v.id ? v.id.replace('view-', '') : ST.prod; }
-['taiso', 'itaf'].forEach(function(prod){
+['taiso', 'itaf', 'cybersec'].forEach(function(prod){
   var el = root(prod); if(!el) return;
   el.addEventListener('click', function(e){
     var a = e.target.closest('[data-act]'); if(!a) return;
@@ -45597,6 +45610,403 @@ OPS.E.file = function(input, prod){
 
 </script>
 <!--OPS-END-->
+<script id="hn-cyber-js">
+/* ===================== Agent cybersec — cyberdéfense, lecture seule ===================== */
+(function(){
+'use strict';
+var OPS = window.__ops; if(!OPS || !OPS.d || !OPS.tabs || !OPS.tabs.cybersec) return;
+var D = OPS.d, U = OPS.u, V = OPS.v, M = OPS.m, A = OPS.A, T = OPS.tabs.cybersec, E = OPS.E;
+var esc = U.esc, badge = V.badge, btn = V.btn, kpi = V.kpi, tbl = V.tbl;
+function ib(icon, act, data, title){ var a = ''; if(data) for(var k in data) a += ' data-' + k + '="' + esc(data[k]) + '"'; return '<button type="button" class="ops-ib" title="' + esc(title || '') + '" data-act="' + act + '"' + a + '>' + icon + '</button>'; }
+function ST(){ return D.ST; }
+function okey(){ var s = ST(); return s.demo ? 'demo' : (s.org ? s.org.id : 'local'); }
+function J(k, d){ try{ var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; }catch(e){ return d; } }
+function S(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } }
+function toast(t){ try{ if(U.toast) return U.toast(t); }catch(e){} }
+function fmtD(ms){ var d = new Date(ms); return d.toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' }); }
+function audit(action, detail){ try{ D.audit('cyber:' + action, detail); }catch(e){} }
+
+/* ---------- réglages (par organisation, sur cet appareil) ---------- */
+function cfg(){ var c = J('hn_cyber_cfg_' + okey(), {}); return { from: isFinite(c.from) ? +c.from : 7, to: isFinite(c.to) ? +c.to : 19, burst: +c.burst > 1 ? +c.burst : 5, burstCrit: +c.burstCrit > 1 ? +c.burstCrit : 10, days: +c.days > 0 ? +c.days : 30 }; }
+
+/* ---------- état et chargement ---------- */
+var C = { key: '', ready: false, loading: false, audit: [], members: null, err: '', an: null, showDis: false, ai: { text: '', busy: false, ctx: '' } };
+function uaSig(){
+  var ua = navigator.userAgent || '', b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Autre';
+  var o = /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Autre';
+  var tz = ''; try{ tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; }catch(e){}
+  return 'appareil=' + b + '/' + o + '; fuseau=' + (tz || '?') + '; langue=' + (navigator.language || '?');
+}
+function norm(a){
+  var at = Date.parse(a.at || a.created_at || ''); if(!isFinite(at)) return null;
+  return { at: at, who: String(a.who || a.email || a.user || '').toLowerCase(), action: String(a.action || ''), detail: String(a.detail || ''), product: a.product || '' };
+}
+function demoEvents(){
+  var n = Date.now(), H = 3600000, ev = [];
+  function add(h, who, action, detail){ ev.push({ at: new Date(n - h * H).toISOString(), who: who, action: action, detail: detail || '', product: 'itaf' }); }
+  add(300, 'sophie@exemple.org', 'connexion', 'appareil=Chrome/Windows; fuseau=America/Toronto; langue=fr-CA');
+  add(200, 'sophie@exemple.org', 'connexion', 'appareil=Chrome/Windows; fuseau=America/Toronto; langue=fr-CA');
+  add(120, 'marc@exemple.org', 'connexion', 'appareil=Edge/Windows; fuseau=America/Toronto; langue=fr-CA');
+  add(70, 'marc@exemple.org', 'inv_create', '2025-0412 · Fournisseur Orion');
+  add(30, 'marc@exemple.org', 'connexion', 'appareil=Edge/Windows; fuseau=America/Toronto; langue=fr-CA');
+  add(7.2, 'marc@exemple.org', 'connexion', 'appareil=Safari/iOS; fuseau=Europe/Bucharest; langue=ro-RO');
+  add(7.0, 'marc@exemple.org', 'member_update', 'rôle : employé → administrateur (nouveau compte)');
+  add(6.8, 'marc@exemple.org', 'settings', 'règles iTAF : 3 règles désactivées');
+  add(6.6, 'marc@exemple.org', 'export_csv', '8 fichiers');
+  for(var i = 0; i < 6; i++) add(6.4 - i * 0.05, 'marc@exemple.org', 'pay_delete', 'paiement ' + (900 + i));
+  add(26, 'sophie@exemple.org', 'connexion', 'appareil=Chrome/Windows; fuseau=America/Toronto; langue=fr-CA');
+  return ev;
+}
+function ensureLoad(force){
+  var key = okey();
+  if(!force && C.ready && C.key === key) return;
+  if(C.loading) return;
+  C.loading = true; C.key = key; C.err = '';
+  var s = ST(), p;
+  if(s.demo){ C.audit = demoEvents(); C.members = null; p = Promise.resolve(); }
+  else if(!s.org){ C.audit = (U.J('hn_ops_audit', []) || []).slice(); C.members = null; p = Promise.resolve(); }
+  else {
+    var flag = 'hn_cyber_conn_' + s.org.id, logged = false; try{ logged = !!sessionStorage.getItem(flag); }catch(e){}
+    p = (logged ? Promise.resolve() : D.rpc('ops_audit_add', { p_org: s.org.id, p_product: 'itaf', p_action: 'connexion', p_detail: uaSig() }).then(function(){ try{ sessionStorage.setItem(flag, '1'); }catch(e){} }).catch(function(){}))
+      .then(function(){ return Promise.all([D.rpc('ops_audit_list', { p_org: s.org.id, p_limit: 500 }).catch(function(e){ C.err = D.errTxt(e); return []; }), D.rpc('ops_members_list', { p_org: s.org.id }).catch(function(){ return null; })]); })
+      .then(function(a){ C.audit = Array.isArray(a[0]) ? a[0] : []; C.members = Array.isArray(a[1]) ? a[1] : null; });
+  }
+  p.then(function(){ C.an = null; C.ready = true; C.loading = false; OPS.render(); }, function(e){ C.err = String(e && e.message || e); C.ready = true; C.loading = false; OPS.render(); });
+}
+OPS.cyber = { reload: function(){ C.ready = false; ensureLoad(true); } };
+
+/* ---------- moteur d'analyse (règles explicites, lecture seule) ---------- */
+var RX = { del: /(delete|_del\b|^del_|wipe|effac|supprim)/i, exp: /(export|backup|sauvegarde|restore|restaur)/i, acc: /(member|mem_|invite|invit|role|rôle|access|acces|accès|admin)/i, cfg: /^(settings|set_|param|reglage|règle|seuil)/i };
+function isSens(a){ return RX.del.test(a) || RX.exp.test(a) || RX.acc.test(a) || RX.cfg.test(a); }
+function catOf(a){ return RX.del.test(a) ? 'suppression' : RX.exp.test(a) ? 'export' : RX.acc.test(a) ? 'acces' : RX.cfg.test(a) ? 'reglage' : ''; }
+var CATTXT = {
+  appareil: ['Connexion depuis un appareil jamais vu pour ce compte', 'Une connexion avec un autre navigateur ou système que d’habitude peut être légitime (nouvel appareil) ou signaler un accès par un tiers.', 'Confirmer avec la personne qu’elle a bien changé d’appareil.', 'Contacter la personne par un autre canal (téléphone) ; en cas de doute, désactiver le compte le temps de vérifier et faire changer le mot de passe.'],
+  fuseau: ['Connexion depuis un fuseau horaire inhabituel', 'Un fuseau horaire différent peut indiquer un déplacement, un VPN ou un accès depuis un autre pays.', 'Vérifier si la personne voyage ou utilise un VPN.', 'Confirmer avec la personne ; si ce n’est pas elle, désactiver le compte et lancer le guide « Compte potentiellement compromis ».'],
+  horaire: ['Activité en dehors des heures habituelles', 'Une activité de nuit ou hors plage de travail est un indice faible à lui seul ; il devient pertinent combiné à d’autres signaux.', 'Vérifier si la personne travaillait à ces heures (fuseau, urgence).', 'Aucune action si explication confirmée ; sinon, suivre les autres signaux de ce compte.'],
+  suppression: ['Série de suppressions', 'Plusieurs suppressions rapprochées peuvent être un nettoyage légitime, une erreur ou une tentative d’effacer des traces.', 'Vérifier quels éléments ont été supprimés et par qui, et s’ils sont récupérables (sauvegarde/export).', 'Suspendre les droits de modification du compte le temps de vérifier ; restaurer depuis une sauvegarde si nécessaire.'],
+  export: ['Export de données', 'Un export de données est normal dans le travail, mais il peut aussi servir à sortir des informations.', 'Confirmer la raison de l’export, son destinataire et le lieu de stockage du fichier.', 'Documenter l’export ; si injustifié, traiter comme fuite potentielle (guide « Fuite ou export de données »).'],
+  acces: ['Changement d’accès ou de rôle', 'Les changements de droits sont des actions sensibles : une élévation de privilèges est une étape fréquente des compromissions.', 'Vérifier que la demande venait bien de la direction ou du responsable, et que le niveau accordé est nécessaire.', 'Ramener les droits au minimum nécessaire ; conserver la preuve de la demande.'],
+  reglage: ['Modification de règles ou de réglages', 'Désactiver des règles de contrôle ou modifier des seuils peut affaiblir la détection.', 'Comparer les règles et seuils avant/après et vérifier l’autorisation du changement.', 'Rétablir les règles désactivées sans justification.'],
+  posture: ['Posture des comptes', 'La gestion des comptes administrateurs influence directement le risque.', '', ''],
+  signal: ['Signal financier ou de fraude', 'Un contrôle TAISO/iTAF a relevé une anomalie qui peut aussi avoir une dimension de sécurité (fraude, contournement de contrôle).', 'Ouvrir la pièce concernée et suivre la procédure de vérification indépendante (appeler le fournisseur sur un numéro connu).', 'Ne modifier ni paiement ni coordonnées bancaires avant vérification.'],
+  courriel: ['Courriel à risque', 'Le courriel présente des indices de fraude (changement de coordonnées bancaires, urgence ou domaine différent).', 'Vérifier l’expéditeur par un autre canal ; ne pas cliquer sur les liens ni ouvrir de pièce douteuse.', 'Ne rien payer ni modifier avant confirmation ; signaler à l’équipe.']
+};
+var SEVN = { critique: 3, attention: 2, info: 1 };
+function analyze(){
+  var c = cfg(), now = Date.now(), since = now - c.days * 86400000, evs = (C.audit || []).map(norm).filter(Boolean).sort(function(a, b){ return a.at - b.at; });
+  var F = [], dis = J('hn_cyber_dis_' + okey(), {});
+  function add(f){ f.key = f.key || (f.cat + '|' + (f.who || '') + '|' + f.at); f.sev = f.sev || 'attention'; f.dismissed = !!dis[f.key]; F.push(f); }
+  /* connexions : appareil / fuseau jamais vus */
+  var seen = {};
+  evs.forEach(function(e){
+    if(e.action !== 'connexion') return;
+    var m = /appareil=([^;]+);\s*fuseau=([^;]+)/.exec(e.detail), dv = m && m[1].trim(), tz = m && m[2].trim(); if(!m) return;
+    var w = seen[e.who] || (seen[e.who] = { dv: {}, tz: {}, n: 0 });
+    if(w.n >= 1 && e.at >= since){
+      if(!w.dv[dv]) add({ cat: 'appareil', who: e.who, at: e.at, sev: 'attention', title: CATTXT.appareil[0] + ' (' + dv + ')', evs: [e] });
+      if(!w.tz[tz]) add({ cat: 'fuseau', who: e.who, at: e.at, sev: 'attention', title: CATTXT.fuseau[0] + ' (' + tz + ')', evs: [e] });
+    }
+    w.dv[dv] = 1; w.tz[tz] = 1; w.n++;
+  });
+  /* actions sensibles, heures, rafales */
+  var dels = {}, exps = {};
+  evs.forEach(function(e){
+    if(e.at < since || /^cyber:/.test(e.action)) return;
+    var ct = catOf(e.action), h = new Date(e.at).getHours(), off = c.from < c.to ? (h < c.from || h >= c.to) : (h < c.from && h >= c.to);
+    if(ct === 'acces') add({ cat: 'acces', who: e.who, at: e.at, sev: 'attention', title: CATTXT.acces[0] + ' — ' + e.action, detail: e.detail, evs: [e] });
+    if(ct === 'reglage') add({ cat: 'reglage', who: e.who, at: e.at, sev: 'info', title: CATTXT.reglage[0], detail: e.detail, evs: [e] });
+    if(ct === 'suppression'){ (dels[e.who] = dels[e.who] || []).push(e); }
+    if(ct === 'export'){ (exps[e.who] = exps[e.who] || []).push(e); }
+    if(ct && off) add({ cat: 'horaire', who: e.who, at: e.at, sev: 'attention', title: 'Action sensible hors des heures habituelles (' + e.action + ')', detail: e.detail, evs: [e], key: 'horaire|' + e.who + '|' + e.at });
+  });
+  Object.keys(dels).forEach(function(w){ var a = dels[w], i = 0, used = {};
+    for(i = 0; i < a.length; i++){ var win = a.filter(function(x){ return x.at >= a[i].at && x.at - a[i].at <= 900000; }); if(win.length >= c.burst && !used[a[i].at]){ win.forEach(function(x){ used[x.at] = 1; }); add({ cat: 'suppression', who: w, at: a[i].at, sev: win.length >= c.burstCrit ? 'critique' : 'attention', title: win.length + ' suppressions en 15 minutes', evs: win }); } } });
+  Object.keys(exps).forEach(function(w){ var a = exps[w];
+    a.forEach(function(e, i){ var win = a.filter(function(x){ return Math.abs(x.at - e.at) <= 3600000; }); if(win.length >= 2 && win[0] === e) add({ cat: 'export', who: w, at: e.at, sev: 'attention', title: win.length + ' exports en moins d’une heure', evs: win }); else if(win.length < 2) add({ cat: 'export', who: w, at: e.at, sev: 'info', title: 'Export de données (' + e.action + ')', detail: e.detail, evs: [e] }); }); });
+  /* posture des comptes */
+  var mem = C.members;
+  if(mem){
+    var adm = mem.filter(function(m){ return m.role === 'admin' && m.active && m.joined; });
+    if(adm.length === 1) add({ cat: 'posture', who: '', at: now, sev: 'attention', key: 'posture|1admin', title: 'Un seul administrateur actif', why: 'Si ce compte est perdu ou compromis, l’organisation n’a plus de recours ; à l’inverse, un compte unique concentre tous les pouvoirs.', check: 'Vérifier qu’une seconde personne de confiance peut administrer l’organisation.', action: 'Nommer un second administrateur et activer l’authentification forte sur les comptes administrateurs.' });
+    if(adm.length > 3) add({ cat: 'posture', who: '', at: now, sev: 'attention', key: 'posture|nadmin', title: adm.length + ' administrateurs actifs', why: 'Plus il y a d’administrateurs, plus la surface d’attaque est grande (principe du moindre privilège).', check: 'Confirmer que chaque administrateur en a réellement besoin.', action: 'Rétrograder en « employé » les comptes qui n’administrent pas.' });
+    mem.filter(function(m){ return !m.joined && m.expired; }).forEach(function(m){ add({ cat: 'posture', who: m.email, at: now, sev: 'info', key: 'posture|exp|' + m.email, title: 'Invitation expirée non révoquée : ' + m.email, why: 'Une invitation en attente peut être utilisée par quelqu’un d’autre si le courriel est compromis.', check: 'Vérifier si la personne doit encore être invitée.', action: 'Révoquer l’invitation ou la renvoyer.' }); });
+    mem.filter(function(m){ return m.joined && m.active && m.role !== 'admin' && m.access && m.access.taiso === 'edit' && m.access.itaf === 'edit'; }).forEach(function(m){ add({ cat: 'posture', who: m.email, at: now, sev: 'info', key: 'posture|edit2|' + m.email, title: 'Employé avec modification sur TAISO et iTAF : ' + (m.name || m.email), why: 'Saisir et contrôler avec les mêmes droits affaiblit la séparation des tâches.', check: 'Vérifier si l’accès en modification aux deux produits est nécessaire.', action: 'Limiter iTAF à la lecture si possible.' }); });
+  }
+  /* signaux TAISO/iTAF et courriels à risque */
+  try{
+    var SIG = { sod: 1, dd_dup: 1, dd_return: 1, card_test: 1, card_dup: 1, card_refund: 1, card_unknown: 1, dd_first: 1, overpaid: 1, sup_blocked: 1, dup_exact: 1 };
+    (E.scan ? E.scan() : []).filter(function(f){ return SIG[f.rule] || f.sev === 'critique'; }).slice(0, 25).forEach(function(f){ add({ cat: 'signal', who: '', at: now, sev: f.sev === 'critique' ? 'critique' : 'attention', key: 'signal|' + f.key, title: f.msg, evs: [] }); });
+    D.L('mail').filter(function(m){ return (m.risk || []).length; }).slice(0, 15).forEach(function(m){ var bec = (m.risk || []).some(function(r){ return /coordonn/i.test(r); }); add({ cat: 'courriel', who: String(m.from || ''), at: Date.parse(m.date) || now, sev: bec ? 'critique' : 'attention', key: 'courriel|' + m.id, title: (m.subject || '(sans objet)') + ' — ' + (m.risk || []).join(' ; '), evs: [] }); });
+  }catch(e){}
+  /* regroupement par compte (24 h) */
+  var BEH = { appareil: 1, fuseau: 1, horaire: 1, suppression: 1, export: 1, acces: 1, reglage: 1 }, by = {}, out = [];
+  F.forEach(function(f){ if(BEH[f.cat] && f.who){ (by[f.who] = by[f.who] || []).push(f); } else out.push(f); });
+  Object.keys(by).forEach(function(w){
+    var a = by[w].sort(function(x, y){ return x.at - y.at; }), cur = null;
+    a.forEach(function(f){ if(cur && f.at - cur.last <= 86400000){ cur.items.push(f); cur.last = f.at; } else { cur = { who: w, items: [f], first: f.at, last: f.at }; out.push({ cluster: cur }); } });
+  });
+  var items = out.map(function(o){
+    if(!o.cluster){ var f = o, tx = CATTXT[f.cat] || ['', '', '', '']; f.why = f.why || tx[1]; f.check = f.check || tx[2]; f.action = f.action || tx[3]; return f; }
+    var cl = o.cluster, cats = {}; cl.items.forEach(function(x){ cats[x.cat] = 1; });
+    var unusual = cats.appareil || cats.fuseau, sensit = cats.acces || cats.export || cats.suppression || cats.reglage;
+    var sev = cl.items.reduce(function(m, x){ return SEVN[x.sev] > SEVN[m] ? x.sev : m; }, 'info'); if(unusual && sensit) sev = 'critique';
+    var single = cl.items.length === 1 ? cl.items[0] : null, cl2 = Object.keys(cats);
+    var title = single ? single.title : (unusual && sensit ? 'Connexion inhabituelle suivie d’actions sensibles' : 'Plusieurs signaux liés') + ' — ' + cl.who;
+    var why = single ? (CATTXT[single.cat][1]) : (unusual && sensit ? 'Une connexion inhabituelle suivie, peu après, d’actions sensibles (accès, exports, suppressions, réglages) est un schéma typique de compte compromis. Chaque signal pris seul peut être innocent ; leur enchaînement mérite une vérification rapide.' : 'Plusieurs signaux concernent le même compte en moins de 24 h : ils sont regroupés pour être examinés ensemble.');
+    var chk = single ? CATTXT[single.cat][2] : 'Contacter ' + cl.who + ' par un autre canal et confirmer chaque action : connexion, changement de droits, exports, suppressions.';
+    var act = single ? CATTXT[single.cat][3] : (unusual && sensit ? 'Si la personne ne reconnaît pas ces actions : désactiver le compte, forcer le changement de mot de passe, révoquer les accès ajoutés, conserver les preuves (guide « Compte potentiellement compromis »).' : CATTXT[cl2[0]][3]);
+    var evl = []; cl.items.forEach(function(x){ (x.evs || []).forEach(function(e){ if(evl.indexOf(e) < 0) evl.push(e); }); }); evl.sort(function(x, y){ return x.at - y.at; });
+    var key = 'cl|' + cl.who + '|' + cl.first + '|' + cl2.sort().join(',');
+    return { key: key, cat: single ? single.cat : 'groupe', who: cl.who, at: cl.last, sev: sev, title: title, why: why, check: chk, action: act, evs: evl, cats: cl2, dismissed: !!dis[key], detail: single && single.detail };
+  });
+  items.sort(function(a, b){ return SEVN[b.sev] - SEVN[a.sev] || b.at - a.at; });
+  var conn = evs.filter(function(e){ return e.action === 'connexion' && e.at >= since; }).length;
+  return { items: items, conn: conn, events: evs.length, since: since };
+}
+function getAn(){ if(!C.an) C.an = analyze(); return C.an; }
+
+/* ---------- incidents (registre sur cet appareil) ---------- */
+function incs(){ return J('hn_cyber_inc_' + okey(), []); }
+function saveIncs(a){ if(!S('hn_cyber_inc_' + okey(), a)) toast('Espace de stockage plein : exportez le registre.'); }
+function incNo(a){ var n = a.length + 1; return 'INC-' + ('000' + n).slice(-4); }
+var STAT = ['nouveau', 'en analyse', 'confiné', 'résolu', 'clos'], SEVS = ['critique', 'attention', 'info'];
+function who(){ return (ST().email || 'cet appareil'); }
+function newIncident(pre){
+  var a = incs(), inc = { id: U.uid(), no: incNo(a), title: pre.title || '', sev: pre.sev || 'attention', status: 'nouveau', owner: '', created: Date.now(), detected: pre.detected || Date.now(), facts: pre.facts || '', signals: pre.signals || [], timeline: [{ at: Date.now(), by: who(), text: 'Incident créé.' }] };
+  return inc;
+}
+function incForm(inc, isNew){
+  var members = (C.members || []).filter(function(m){ return m.joined && m.active; }).map(function(m){ return m.email; });
+  var owners = [['', '— à attribuer —']].concat(members.map(function(e){ return [e, e]; }));
+  if(inc.owner && members.indexOf(inc.owner) < 0) owners.push([inc.owner, inc.owner]);
+  M.form({ title: isNew ? 'Nouvel incident' : 'Incident ' + inc.no, rec: inc, free: true, wide: true, fields: [
+    { k: 'title', l: 'Titre', req: true, wide: true }, { k: 'sev', l: 'Gravité', t: 'select', opts: SEVS }, { k: 'status', l: 'Statut', t: 'select', opts: STAT },
+    { k: 'owner', l: 'Responsable', t: 'select', opts: owners }, { k: 'facts', l: 'Faits constatés (ce qui est observé, sans interprétation)', t: 'textarea', rows: 5, wide: true }],
+    onSave: function(o){
+      var a = incs(), i = -1; a.forEach(function(x, k){ if(x.id === inc.id) i = k; });
+      var cur = i > -1 ? a[i] : inc, ch = [];
+      if(!isNew){ ['status', 'sev', 'owner'].forEach(function(k){ if(String(cur[k] || '') !== String(o[k] || '')) ch.push(k + ' : ' + (cur[k] || '—') + ' → ' + (o[k] || '—')); }); }
+      for(var k in o) cur[k] = o[k];
+      cur.timeline = cur.timeline || []; if(ch.length) cur.timeline.push({ at: Date.now(), by: who(), text: 'Modification — ' + ch.join(' ; ') });
+      if(cur.status === 'résolu' && !cur.resolved) cur.resolved = Date.now();
+      if(i > -1) a[i] = cur; else a.unshift(cur);
+      saveIncs(a); audit(isNew ? 'incident_create' : 'incident_update', cur.no + ' · ' + cur.status); OPS.render();
+    } });
+}
+A['cy-inc-new'] = function(){ incForm(newIncident({}), true); };
+A['cy-inc-from'] = function(a){
+  var key = a.getAttribute('data-k'), it = getAn().items.filter(function(x){ return x.key === key; })[0]; if(!it) return;
+  var inc = newIncident({ title: it.title, sev: it.sev, detected: it.at, signals: [it.key], facts: itemText(it, true) });
+  incForm(inc, true);
+};
+A['cy-inc-open'] = function(a){ var id = a.getAttribute('data-id'), inc = incs().filter(function(x){ return x.id === id; })[0]; if(inc) incDetail(inc); };
+function incDetail(inc){
+  var h = '<p>' + badge(inc.sev, inc.sev === 'critique' ? 'bad' : inc.sev === 'attention' ? 'warn' : '') + ' ' + badge(inc.status, inc.status === 'clos' || inc.status === 'résolu' ? 'ok' : '') + ' · Responsable : <b>' + esc(inc.owner || 'à attribuer') + '</b> · Détecté le ' + esc(fmtD(inc.detected)) + '</p>' +
+    '<div class="ops-pre">' + esc(inc.facts || '(aucun fait consigné)') + '</div><h3 class="ops-h3">Chronologie</h3>' +
+    '<div id="cy-tl">' + (inc.timeline || []).slice().reverse().map(function(t){ return '<div class="hint" style="margin:0 0 4px"><b>' + esc(fmtD(t.at)) + '</b> — ' + esc(t.by) + ' : ' + esc(t.text) + '</div>'; }).join('') + '</div>' +
+    '<label class="ops-fl" for="cy-note">Ajouter une mesure prise ou une observation</label><textarea id="cy-note" rows="3"></textarea>';
+  M.modal(inc.no + ' — ' + inc.title, h, [{ label: 'Ajouter à la chronologie', cls: 'primary', fn: function(d){
+    var t = d.querySelector('#cy-note').value.trim(); if(!t) return false;
+    var a = incs(); a.forEach(function(x){ if(x.id === inc.id){ x.timeline = x.timeline || []; x.timeline.push({ at: Date.now(), by: who(), text: t }); } }); saveIncs(a); audit('incident_note', inc.no); OPS.render();
+  } }, { label: 'Modifier', fn: function(){ setTimeout(function(){ incForm(inc, false); }, 0); } }, { label: 'Fermer' }], true);
+}
+A['cy-inc-del'] = function(a){ if(!confirm('Supprimer cet incident du registre de cet appareil ?')) return; var id = a.getAttribute('data-id'); var x = incs().filter(function(i){ return i.id === id; })[0]; saveIncs(incs().filter(function(i){ return i.id !== id; })); audit('incident_delete', x ? x.no : id); OPS.render(); };
+A['cy-inc-export'] = function(){
+  var a = incs(); if(!a.length) return toast('Aucun incident à exporter.');
+  V.exportCsv('incidents-cybersec', ['N°', 'Titre', 'Gravité', 'Statut', 'Responsable', 'Détecté', 'Résolu', 'Faits', 'Chronologie'], a.map(function(i){ return [i.no, i.title, i.sev, i.status, i.owner, new Date(i.detected).toISOString(), i.resolved ? new Date(i.resolved).toISOString() : '', i.facts, (i.timeline || []).map(function(t){ return new Date(t.at).toISOString() + ' ' + t.by + ' : ' + t.text; }).join(' | ')]; }));
+};
+
+/* ---------- onglet : tableau de bord ---------- */
+function itemText(it, long){
+  var t = '[' + it.sev.toUpperCase() + '] ' + it.title + (it.who ? ' — compte : ' + it.who : '') + ' — ' + fmtD(it.at) + '\nPourquoi : ' + it.why + '\nÀ vérifier : ' + it.check + '\nAction proposée : ' + it.action;
+  if(long && it.evs && it.evs.length) t += '\nÉvénements :\n' + it.evs.slice(0, 20).map(function(e){ return '- ' + fmtD(e.at) + ' · ' + e.who + ' · ' + e.action + (e.detail ? ' · ' + e.detail : ''); }).join('\n');
+  return t;
+}
+function loadingBox(){ return '<p class="hint">Chargement de l’analyse…</p>'; }
+function scopeNote(){
+  var s = ST();
+  return '<details class="ops-note"><summary style="cursor:pointer;font-weight:600">Ce que l’agent observe, et ses limites</summary><ul class="hint" style="margin:6px 0 0 18px">' +
+    '<li><b>Observé (lecture seule)</b> : le journal d’activité de l’organisation (actions sensibles, changements d’accès), les comptes et leurs droits, les connexions enregistrées, et certains signaux TAISO/iTAF (fraude, séparation des tâches, courriels à risque).</li>' +
+    '<li><b>Connexions</b> : une ligne est enregistrée quand un administrateur ouvre TAISO, iTAF ou Agent cybersec (navigateur, système, fuseau horaire et langue ; jamais l’adresse IP). Les connexions à d’autres parties de HelpNaud ne sont pas encore couvertes.</li>' +
+    '<li><b>Non observé</b> : réseau, postes de travail, serveurs, adresses IP, outils de sécurité déjà en place. Ces sources demandent des intégrations autorisées par chaque organisation.</li>' +
+    '<li><b>Pas de surveillance continue</b> : l’analyse se fait à l’ouverture de cet écran ou sur actualisation ; aucune alerte automatique n’est envoyée pour l’instant.</li>' +
+    '<li>Les signaux sont des <b>indices à vérifier, jamais des preuves</b>. L’agent ne modifie rien : les personnes habilitées décident et interviennent.</li>' +
+    (s.org ? '' : '<li>Mode ' + (s.demo ? 'démonstration : événements d’exemple fictifs.' : 'local : seul le journal de cet appareil est disponible.') + '</li>') + '</ul></details>';
+}
+T.push({ id: 'dash', label: '🛡️ Tableau de bord', render: function(){
+  ensureLoad(); if(!C.ready) return loadingBox();
+  var an = getAn(), c = cfg(), act = an.items.filter(function(i){ return !i.dismissed; }), cr = act.filter(function(i){ return i.sev === 'critique'; }).length, at = act.filter(function(i){ return i.sev === 'attention'; }).length, open = incs().filter(function(i){ return i.status !== 'clos' && i.status !== 'résolu'; }).length;
+  var adm = C.members ? C.members.filter(function(m){ return m.role === 'admin' && m.active && m.joined; }).length : null;
+  var h = scopeNote() + (C.err ? '<div class="ops-note warn">' + esc(C.err) + '</div>' : '') +
+    '<div class="ops-act">' + btn('↻ Actualiser l’analyse', 'cy-refresh', null, 'primary') + btn('+ Ouvrir un incident', 'cy-inc-new') + '</div>' +
+    '<div class="ops-kg">' + kpi('Critiques', cr, 'à examiner en premier', cr ? 'bad' : 'ok') + kpi('À vérifier', at, 'signaux d’attention', at ? 'warn' : 'ok') + kpi('Incidents ouverts', open, 'registre', open ? 'warn' : 'ok', 'inc') + kpi('Connexions (' + c.days + ' j)', an.conn, an.events + ' événements analysés') + (adm == null ? '' : kpi('Administrateurs actifs', adm, 'comptes', adm === 1 ? 'warn' : '', 'acc')) + '</div>';
+  var shown = act.concat(C.showDis ? an.items.filter(function(i){ return i.dismissed; }) : []);
+  if(!shown.length) h += '<div class="ops-note">Aucun signal à examiner sur les ' + c.days + ' derniers jours, d’après les données disponibles. Cela ne prouve pas l’absence de menace : voir « Ce que l’agent observe, et ses limites ».</div>';
+  h += shown.map(function(it){
+    var col = it.sev === 'critique' ? 'bad' : it.sev === 'attention' ? 'warn' : '';
+    return '<div class="card" style="margin:10px 0' + (it.dismissed ? ';opacity:.6' : '') + '"><div>' + badge(it.sev === 'critique' ? 'Critique' : it.sev === 'attention' ? 'À vérifier' : 'Information', col) + ' <b>' + esc(it.title) + '</b></div>' +
+      '<div class="hint" style="margin:4px 0">' + (it.who ? 'Compte : <b>' + esc(it.who) + '</b> · ' : '') + esc(fmtD(it.at)) + (it.detail ? ' · ' + esc(it.detail) : '') + '</div>' +
+      '<p style="margin:6px 0"><b>Pourquoi vérifier :</b> ' + esc(it.why) + '</p>' + (it.check ? '<p style="margin:6px 0"><b>À vérifier :</b> ' + esc(it.check) + '</p>' : '') + (it.action ? '<p style="margin:6px 0"><b>Action proposée :</b> ' + esc(it.action) + '</p>' : '') +
+      (it.evs && it.evs.length ? '<details><summary class="hint" style="cursor:pointer">Événements (' + it.evs.length + ')</summary><div class="hint">' + it.evs.slice(0, 20).map(function(e){ return esc(fmtD(e.at)) + ' · ' + esc(e.who) + ' · <b>' + esc(e.action) + '</b>' + (e.detail ? ' · ' + esc(e.detail) : ''); }).join('<br>') + '</div></details>' : '') +
+      '<div class="ops-act" style="margin-top:8px">' + btn('Ouvrir un incident', 'cy-inc-from', { k: it.key }, 'primary') + btn('Demander à l’assistant', 'cy-ask', { k: it.key }) + (it.dismissed ? btn('Réactiver', 'cy-undis', { k: it.key }) : btn('Écarter (faux positif)', 'cy-dis', { k: it.key })) + '</div></div>';
+  }).join('');
+  var nd = an.items.filter(function(i){ return i.dismissed; }).length;
+  if(nd) h += '<p class="hint">' + nd + ' signal(aux) écarté(s). ' + btn(C.showDis ? 'Masquer' : 'Afficher', 'cy-showdis', null, 'ops-sm') + '</p>';
+  return h;
+} });
+A['cy-refresh'] = function(){ C.ready = false; ensureLoad(true); OPS.render(); };
+A['cy-showdis'] = function(){ C.showDis = !C.showDis; OPS.render(); };
+A['cy-dis'] = function(a){ var d = J('hn_cyber_dis_' + okey(), {}); d[a.getAttribute('data-k')] = { at: Date.now(), by: who() }; S('hn_cyber_dis_' + okey(), d); audit('signal_ecarte', a.getAttribute('data-k').slice(0, 80)); C.an = null; OPS.render(); };
+A['cy-undis'] = function(a){ var d = J('hn_cyber_dis_' + okey(), {}); delete d[a.getAttribute('data-k')]; S('hn_cyber_dis_' + okey(), d); C.an = null; OPS.render(); };
+A['cy-ask'] = function(a){ var it = getAn().items.filter(function(x){ return x.key === a.getAttribute('data-k'); })[0]; if(!it) return; C.ai.ctx = itemText(it, true); C.ai.q = 'Analyse ce signal : qu’est-ce qui est observé, qu’est-ce qui reste à vérifier, et quelles étapes proposes-tu ?'; C.ai.text = ''; OPS.d.UI.cybersec.tab = 'ia'; OPS.render(); };
+
+/* ---------- onglet : registre d'incidents ---------- */
+T.push({ id: 'inc', label: '📓 Registre d’incidents', render: function(){
+  ensureLoad(); var a = incs(), f = D.UI.cybersec.f.inc || {}, st = f.st || '';
+  var list = a.filter(function(i){ return !st || i.status === st; });
+  var h = '<div class="ops-act">' + btn('+ Nouvel incident', 'cy-inc-new', null, 'primary') + btn('Exporter CSV', 'cy-inc-export') + '</div>' +
+    '<div class="ops-note">Le registre est enregistré <b>sur cet appareil</b> (par organisation). Le partage du registre entre les administrateurs demande un fichier SQL côté Supabase : il n’est pas encore en service.</div>' +
+    '<div class="ops-fb"><label>Statut <select data-f="st"><option value="">Tous</option>' + STAT.map(function(x){ return '<option' + (x === st ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label></div><div class="ops-list">' + incList(list) + '</div>';
+  return h;
+}, list: function(){ var f = D.UI.cybersec.f.inc || {}, st = f.st || ''; return incList(incs().filter(function(i){ return !st || i.status === st; })); } });
+function incList(list){
+  return tbl(['N°', 'Titre', 'Gravité', 'Statut', 'Responsable', 'Détecté', ''], list.map(function(i){
+    return ['<b>' + esc(i.no) + '</b>', esc(i.title), badge(i.sev, i.sev === 'critique' ? 'bad' : i.sev === 'attention' ? 'warn' : ''), badge(i.status, i.status === 'clos' || i.status === 'résolu' ? 'ok' : ''), esc(i.owner || '—'), esc(fmtD(i.detected)), ib('📂', 'cy-inc-open', { id: i.id }, 'Ouvrir') + ib('🗑', 'cy-inc-del', { id: i.id }, 'Supprimer')];
+  }), 'Aucun incident enregistré.');
+}
+
+/* ---------- onglet : assistant IA ---------- */
+var QUICK = ['Résume les alertes prioritaires et propose un ordre de traitement.', 'Que vérifier pour savoir si un compte est compromis ?', 'Propose un plan de réponse pour les signaux critiques.', 'Rédige un message d’information interne sobre à l’équipe (sans détails sensibles).'];
+function digest(){
+  var an = getAn(), act = an.items.filter(function(i){ return !i.dismissed; }).slice(0, 12);
+  var t = act.map(function(i, k){ return (k + 1) + '. ' + itemText(i, true); }).join('\n\n');
+  return t.slice(0, 7000) || 'Aucun signal actif.';
+}
+T.push({ id: 'ia', label: '🤖 Assistant IA', render: function(){
+  ensureLoad(); if(!C.ready) return loadingBox();
+  var ai = C.ai;
+  return '<div class="ops-note">L’assistant explique et priorise les signaux <b>à partir des données ci-dessus uniquement</b> (envoyées pour cette analyse). Il ne surveille rien, ne modifie rien et refuse les demandes offensives. Chaque analyse consomme des crédits HelpNaud (niveau Médiane, 2 crédits). Ses réponses sont des aides à la décision à vérifier.</div>' +
+    (ai.ctx ? '<div class="ops-note">Contexte : un signal sélectionné. ' + btn('Utiliser tous les signaux actifs', 'cy-ctx-all', null, 'ops-sm') + '</div>' : '') +
+    '<div class="ops-act">' + QUICK.map(function(q, i){ return btn(esc(q.length > 52 ? q.slice(0, 50) + '…' : q), 'cy-quick', { i: i }, 'ops-sm'); }).join('') + '</div>' +
+    '<label class="ops-fl" for="cy-q">Votre question</label><textarea id="cy-q" rows="3" placeholder="Ex. : Ce changement de rôle est-il suspect ? Que dois-je vérifier avant de désactiver le compte ?">' + esc(ai.q || '') + '</textarea>' +
+    '<div class="ops-act">' + btn(ai.busy ? 'Analyse en cours…' : 'Analyser', 'cy-ai', null, 'primary') + '</div><div id="cy-ai-status" class="hint"></div>' +
+    (ai.text ? '<div class="card" style="margin-top:10px"><div class="ops-pre" style="white-space:pre-wrap">' + esc(ai.text) + '</div><div class="ops-act">' + btn('Copier', 'cy-ai-copy', null, 'ops-sm') + btn('Ajouter à un incident', 'cy-ai-inc', null, 'ops-sm') + '</div></div>' : '');
+} });
+A['cy-ctx-all'] = function(){ C.ai.ctx = ''; OPS.render(); };
+A['cy-quick'] = function(a){ C.ai.q = QUICK[+a.getAttribute('data-i')]; OPS.render(); };
+A['cy-ai-copy'] = function(){ try{ navigator.clipboard.writeText(C.ai.text); toast('Copié.'); }catch(e){ toast('Copie impossible.'); } };
+A['cy-ai-inc'] = function(){
+  var a = incs(); if(!a.length) return toast('Créez d’abord un incident.');
+  var opts = a.map(function(i){ return '<option value="' + esc(i.id) + '">' + esc(i.no + ' — ' + i.title) + '</option>'; }).join('');
+  M.modal('Ajouter l’analyse à un incident', '<label class="ops-fl">Incident</label><select id="cy-pick">' + opts + '</select>', [{ label: 'Ajouter', cls: 'primary', fn: function(d){
+    var id = d.querySelector('#cy-pick').value, x = incs(); x.forEach(function(i){ if(i.id === id){ i.timeline = i.timeline || []; i.timeline.push({ at: Date.now(), by: 'Agent cybersec (analyse IA, à vérifier)', text: C.ai.text.slice(0, 4000) }); } }); saveIncs(x); audit('incident_analyse_ia', id); toast('Ajouté à la chronologie.');
+  } }, { label: 'Annuler' }]);
+};
+A['cy-ai'] = function(){
+  var ai = C.ai, q = (document.getElementById('cy-q') || {}).value || ''; q = q.trim(); if(!q) return toast('Écrivez votre question.');
+  if(ai.busy) return; if(!window.__hn || !window.__hn.requireSample) return toast('L’assistant IA n’est pas disponible.');
+  ai.q = q; ai.busy = true; ai.text = ''; var st = document.getElementById('cy-ai-status');
+  var data = ai.ctx || digest();
+  var prompt = 'Question de l’administrateur : ' + q + '\n\n<donnees>\n' + data + '\n</donnees>';
+  window.__hn.requireSample(st).then(function(cap){
+    if(!cap) throw { code: 'ai_unavailable' };
+    return cap(prompt, { modelTier: 'default', cache: false });
+  }).then(function(r){ ai.text = String(r && r.text || '').trim() || 'Aucune réponse.'; ai.busy = false; audit('analyse_ia', q.slice(0, 80)); OPS.render(); }).catch(function(e){ ai.busy = false; ai.text = 'L’analyse n’a pas pu être complétée (' + ((e && e.code) || 'erreur') + ').'; OPS.render(); });
+  OPS.render();
+};
+
+/* ---------- onglet : guides de réponse ---------- */
+var PB = [
+  { id: 'conn', t: 'Connexion inhabituelle', sev: 'attention', d: 'Une connexion depuis un appareil, un lieu ou une heure inhabituels.', steps: [
+    ['Détecter', ['Noter le compte, l’heure, l’appareil et le fuseau observés.', 'Regarder s’il y a d’autres événements du même compte juste après (accès, exports, suppressions).']],
+    ['Vérifier', ['Contacter la personne par un autre canal (téléphone, en personne) — pas par le courriel du compte.', 'Lui demander si elle a changé d’appareil, voyagé ou utilisé un VPN.']],
+    ['Contenir (si non reconnue)', ['Désactiver le compte dans « Équipe & accès » (TAISO › 👥).', 'Faire réinitialiser le mot de passe depuis la page de connexion et activer la vérification en deux étapes si disponible.']],
+    ['Corriger', ['Révoquer les droits ou invitations ajoutés pendant la période suspecte.', 'Vérifier les opérations faites par ce compte.']],
+    ['Documenter', ['Ouvrir un incident, consigner les faits et les mesures, puis le clore avec la conclusion.']] ] },
+  { id: 'comp', t: 'Compte potentiellement compromis', sev: 'critique', d: 'Indices qu’une personne non autorisée utilise un compte.', steps: [
+    ['Détecter', ['Rassembler les événements : connexions, changements de droits, exports, suppressions.', 'Conserver une copie du journal (export CSV) avant toute modification.']],
+    ['Contenir', ['Désactiver immédiatement le compte.', 'Faire changer le mot de passe du courriel associé et de tout compte réutilisant le même mot de passe.', 'Suspendre temporairement les droits de modification sensibles si nécessaire.']],
+    ['Évaluer l’impact', ['Lister ce que le compte a pu voir ou modifier (factures, paiements, coordonnées bancaires, exports).', 'Vérifier que les coordonnées bancaires des fournisseurs n’ont pas changé.']],
+    ['Corriger', ['Restaurer les données modifiées depuis une sauvegarde ou l’historique.', 'Révoquer les accès ajoutés ; réactiver le compte seulement après vérification d’identité.']],
+    ['Documenter et informer', ['Consigner la chronologie dans le registre d’incidents.', 'Informer la direction et, si des données personnelles sont concernées, le responsable de la protection des renseignements pour évaluer les obligations de notification.']] ] },
+  { id: 'acces', t: 'Changement d’accès suspect', sev: 'attention', d: 'Élévation de privilèges ou nouveau compte non attendu.', steps: [
+    ['Vérifier', ['Qui a fait le changement, quand, et sur quel compte.', 'Confirmer la demande auprès de la direction ou du responsable par un autre canal.']],
+    ['Contenir', ['Ramener les droits au niveau précédent si la demande n’est pas confirmée.', 'Désactiver un compte inconnu.']],
+    ['Corriger', ['Appliquer le moindre privilège : seuls les droits nécessaires.', 'Prévoir une revue des accès régulière (au moins chaque trimestre).']],
+    ['Documenter', ['Conserver la preuve de l’autorisation ; ouvrir un incident si le changement n’était pas autorisé.']] ] },
+  { id: 'bec', t: 'Courriel de fraude (changement de coordonnées bancaires)', sev: 'critique', d: 'Demande de modifier un compte bancaire ou de payer en urgence.', steps: [
+    ['Ne pas agir', ['Ne pas répondre, ne pas cliquer sur les liens, ne pas ouvrir de pièce jointe douteuse.', 'Ne modifier aucun paiement ni coordonnée avant vérification.']],
+    ['Vérifier', ['Appeler le fournisseur ou le dirigeant sur un numéro déjà connu (pas celui du courriel).', 'Comparer le domaine de l’expéditeur avec celui du fournisseur enregistré.']],
+    ['Contenir', ['Si un paiement a déjà été fait : contacter immédiatement la banque pour tenter un rappel de fonds.', 'Bloquer l’expéditeur dans la messagerie.']],
+    ['Signaler', ['Informer l’équipe de sécurité et la direction ; signaler au Centre antifraude du Canada si une perte est survenue.']],
+    ['Documenter', ['Ouvrir un incident avec le courriel (en-têtes) et les décisions prises ; sensibiliser les équipes.']] ] },
+  { id: 'fuite', t: 'Fuite ou export de données', sev: 'critique', d: 'Données sorties de l’organisation sans justification.', steps: [
+    ['Qualifier', ['Quel export, par qui, quelles données (personnelles, financières), vers où.', 'Le fichier a-t-il été partagé ou stocké hors de l’organisation ?']],
+    ['Contenir', ['Retirer l’accès aux liens ou dossiers partagés ; suspendre le compte concerné.', 'Faire supprimer les copies détenues par des tiers si possible.']],
+    ['Évaluer', ['Déterminer si des renseignements personnels sont en cause et s’il existe un risque de préjudice sérieux.', 'Consulter le responsable de la protection des renseignements ou un conseiller juridique pour les obligations de notification.']],
+    ['Documenter', ['Conserver un registre de l’incident et des décisions.']] ] },
+  { id: 'paie', t: 'Paiement frauduleux ou en double', sev: 'attention', d: 'Paiement sans pièce, doublon ou dépôt suivi d’un retrait identique.', steps: [
+    ['Vérifier', ['Retrouver la commande, la facture et le reçu associés.', 'Confirmer le bénéficiaire par un canal indépendant.']],
+    ['Contenir', ['Suspendre les paiements au bénéficiaire concerné (fournisseur « bloqué » dans TAISO).', 'Contacter la banque pour un rappel de fonds si nécessaire.']],
+    ['Corriger', ['Rectifier le rapprochement et les écritures ; renforcer l’approbation à deux personnes.']],
+    ['Documenter', ['Ouvrir un incident et conserver les pièces.']] ] },
+  { id: 'perte', t: 'Appareil perdu ou volé', sev: 'attention', d: 'Un appareil utilisé pour accéder à HelpNaud n’est plus sous contrôle.', steps: [
+    ['Contenir', ['Fermer les sessions et changer le mot de passe du compte depuis un autre appareil.', 'Désactiver le compte le temps de vérifier.']],
+    ['Évaluer', ['Quelles données étaient accessibles depuis l’appareil (navigateur connecté, données locales de TAISO/iTAF en mode local).']],
+    ['Corriger', ['Effacer l’appareil à distance si possible ; réémettre les accès.']],
+    ['Documenter', ['Consigner l’incident et les mesures dans le registre.']] ] }
+];
+T.push({ id: 'guides', label: '📘 Guides de réponse', render: function(){
+  var open = D.UI.cybersec.f.guide || '';
+  return '<p class="hint">Des guides pas à pas : détecter, vérifier, contenir, corriger, documenter. Ce sont des aides à la décision : adaptez-les aux politiques de votre organisation. L’agent n’agit pas à votre place.</p>' + PB.map(function(p){
+    return '<details class="card" style="margin:8px 0"' + (open === p.id ? ' open' : '') + '><summary style="cursor:pointer"><b>' + esc(p.t) + '</b> ' + badge(p.sev === 'critique' ? 'Critique' : 'À vérifier', p.sev === 'critique' ? 'bad' : 'warn') + '<span class="hint" style="display:block;margin:2px 0 0">' + esc(p.d) + '</span></summary>' +
+      p.steps.map(function(s){ return '<h3 class="ops-h3">' + esc(s[0]) + '</h3><ul style="margin:0 0 4px 18px">' + s[1].map(function(x){ return '<li class="hint" style="margin:2px 0">' + esc(x) + '</li>'; }).join('') + '</ul>'; }).join('') +
+      '<div class="ops-act" style="margin-top:8px">' + btn('Ouvrir un incident avec ce guide', 'cy-pb-inc', { id: p.id }, 'primary') + btn('Copier le guide', 'cy-pb-copy', { id: p.id }, 'ops-sm') + '</div></details>';
+  }).join('');
+} });
+function pbText(p){ return p.t + '\n' + p.d + '\n\n' + p.steps.map(function(s){ return s[0] + ' :\n' + s[1].map(function(x){ return '- ' + x; }).join('\n'); }).join('\n\n'); }
+A['cy-pb-inc'] = function(a){ var p = PB.filter(function(x){ return x.id === a.getAttribute('data-id'); })[0]; if(!p) return; var inc = newIncident({ title: p.t, sev: p.sev, facts: 'Guide appliqué : ' + p.t + '\n(À compléter : faits observés, compte concerné, heure de détection.)' }); incForm(inc, true); };
+A['cy-pb-copy'] = function(a){ var p = PB.filter(function(x){ return x.id === a.getAttribute('data-id'); })[0]; if(!p) return; try{ navigator.clipboard.writeText(pbText(p)); toast('Guide copié.'); }catch(e){ toast('Copie impossible.'); } };
+
+/* ---------- onglet : accès et comptes ---------- */
+T.push({ id: 'acc', label: '🔑 Accès & comptes', render: function(){
+  ensureLoad(); if(!C.ready) return loadingBox();
+  if(!ST().org) return '<div class="ops-note">La revue des accès nécessite une <b>organisation</b> (comptes administrateurs et employés). En mode local ou démonstration, il n’y a qu’un seul utilisateur.</div>';
+  if(!C.members) return '<div class="ops-note warn">Liste des comptes indisponible.</div>';
+  var lab = { none: 'Aucun', view: 'Lecture', edit: 'Modification' };
+  return '<p class="hint">Revue en lecture seule. Pour modifier un compte : TAISO ou iTAF › 👥 Équipe & accès.</p>' + tbl(['Compte', 'Rôle', 'TAISO', 'iTAF', 'État'], C.members.map(function(m){
+    return ['<b>' + esc(m.name || m.email) + '</b><br><span class="hint" style="margin:0">' + esc(m.email) + '</span>', m.role === 'admin' ? badge('Administrateur', 'warn') : 'Employé', m.role === 'admin' ? 'Tout' : lab[m.access && m.access.taiso || 'none'], m.role === 'admin' ? 'Tout' : lab[m.access && m.access.itaf || 'none'], !m.joined ? badge(m.expired ? 'Invitation expirée' : 'Invitation en attente', 'warn') : (m.active ? badge('Actif', 'ok') : badge('Désactivé', 'bad'))];
+  }), 'Aucun compte.');
+} });
+
+/* ---------- onglet : journal ---------- */
+T.push({ id: 'jrn', label: '📜 Journal', render: function(){
+  ensureLoad(); if(!C.ready) return loadingBox();
+  var f = D.UI.cybersec.f.jrn || {}, q = String(f.q || '').toLowerCase();
+  var rows = (C.audit || []).map(norm).filter(Boolean).sort(function(a, b){ return b.at - a.at; }).filter(function(e){ return !q || (e.who + ' ' + e.action + ' ' + e.detail).toLowerCase().indexOf(q) > -1; });
+  return '<div class="ops-act">' + btn('Exporter CSV', 'cy-jrn-export') + '</div><div class="ops-fb"><label>Rechercher <input data-f="q" value="' + esc(f.q || '') + '"></label></div><div class="ops-list">' + jrnList(rows) + '</div>';
+}, list: function(){ var f = D.UI.cybersec.f.jrn || {}, q = String(f.q || '').toLowerCase(); return jrnList((C.audit || []).map(norm).filter(Boolean).sort(function(a, b){ return b.at - a.at; }).filter(function(e){ return !q || (e.who + ' ' + e.action + ' ' + e.detail).toLowerCase().indexOf(q) > -1; })); } });
+function jrnList(rows){ return tbl(['Date', 'Qui', 'Action', 'Détail'], rows.slice(0, 300).map(function(e){ return [esc(fmtD(e.at)), esc(e.who), (isSens(e.action) ? badge(e.action, 'warn') : esc(e.action)), esc(e.detail)]; }), 'Aucun événement.'); }
+A['cy-jrn-export'] = function(){ var r = (C.audit || []).map(norm).filter(Boolean); if(!r.length) return toast('Aucun événement.'); audit('export_journal', r.length + ' événements'); V.exportCsv('journal-activite', ['Date', 'Qui', 'Action', 'Détail'], r.map(function(e){ return [new Date(e.at).toISOString(), e.who, e.action, e.detail]; })); };
+
+/* ---------- onglet : seuils ---------- */
+T.push({ id: 'cfg', label: '⚙️ Seuils', render: function(){
+  var c = cfg();
+  return '<p class="hint">Ces seuils règlent la sensibilité de l’analyse. Ils sont enregistrés sur cet appareil pour cette organisation.</p><div class="ops-form">' +
+    '<div class="ops-fw"><label class="ops-fl">Début des heures habituelles (heure locale)</label><input id="cy-c-from" type="number" min="0" max="23" value="' + c.from + '"></div>' +
+    '<div class="ops-fw"><label class="ops-fl">Fin des heures habituelles</label><input id="cy-c-to" type="number" min="1" max="24" value="' + c.to + '"></div>' +
+    '<div class="ops-fw"><label class="ops-fl">Suppressions en 15 min : à vérifier dès</label><input id="cy-c-burst" type="number" min="2" value="' + c.burst + '"></div>' +
+    '<div class="ops-fw"><label class="ops-fl">…critique dès</label><input id="cy-c-crit" type="number" min="2" value="' + c.burstCrit + '"></div>' +
+    '<div class="ops-fw"><label class="ops-fl">Période analysée (jours)</label><input id="cy-c-days" type="number" min="1" max="365" value="' + c.days + '"></div></div><p>' + btn('Enregistrer', 'cy-cfg-save', null, 'primary') + '</p>';
+} });
+A['cy-cfg-save'] = function(){
+  function g(id){ return Number((document.getElementById(id) || {}).value); }
+  S('hn_cyber_cfg_' + okey(), { from: g('cy-c-from'), to: g('cy-c-to'), burst: g('cy-c-burst'), burstCrit: g('cy-c-crit'), days: g('cy-c-days') });
+  audit('seuils', 'modifiés'); C.an = null; toast('Seuils enregistrés.'); OPS.render();
+};
+})();
+
+</script>
 <style id="hn-incog-css">
   #incog-bar{ position:fixed; top:0; left:0; right:0; height:34px; z-index:80; background:#16304A; color:#fff; display:flex; align-items:center; gap:10px; padding:0 12px; font-size:13px; }
   #incog-bar[hidden]{ display:none; }
