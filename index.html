@@ -44226,7 +44226,7 @@ OPS.v = { tbl:tbl, badge:badge, btn:btn, ib:ib, kpi:kpi, filterBar:filterBar, F:
 /* ---------- gabarit des deux produits ---------- */
 var INTRO = {
   taiso: 'Traitement automatique intelligent des services et des opérations : factures, commandes, paiements, fournisseurs, boîte courriel et rapprochement bancaire de votre organisation.',
-  cybersec: 'Agent IA de cyberdéfense : analyse en lecture seule des événements de sécurité de votre organisation dans HelpNaud (connexions, accès, actions sensibles, signaux TAISO/iTAF), priorisation des alertes, registre d’incidents et guides de réponse. Les personnes habilitées décident et interviennent.',
+  cybersec: 'Agent IA de cyberdéfense, strictement défensif (détection, prévention, réponse aux incidents, durcissement, conformité) : analyse en lecture seule des événements de sécurité de votre organisation dans HelpNaud (connexions, accès, actions sensibles, signaux TAISO/iTAF), priorisation des alertes, registre d’incidents et guides de réponse. Les personnes habilitées décident et interviennent.',
   itaf: 'Intelligence et traitement automatique des factures : repérage des erreurs, des anomalies et des indices de fraude (à vérifier, jamais une preuve), analyse des paiements par carte et par dépôt direct, réconciliation intelligente.'
 };
 function root(prod){ return $('view-' + prod); }
@@ -44236,7 +44236,7 @@ function ctxBar(prod){
   ST.orgs.forEach(function(o){ h += '<option value="' + esc(o.id) + '"' + (ST.org && ST.org.id === o.id ? ' selected' : '') + '>' + esc(o.name) + (o.role === 'admin' ? ' (admin)' : '') + '</option>'; });
   h += '</select></label> ';
   var curSel = SET().curCode || 'CAD', curRo = lvl(prod) !== 'edit';
-  if(prod === 'cybersec') return h + btn('↻', 'reload', null, 'ops-sm') + '</div>';
+  if(prod === 'cybersec') return h + btn('+ Organisation / Abonnement', 'org-new', null, 'ops-sm') + ' ' + btn('↻', 'reload', null, 'ops-sm') + '</div>';
   h += '<label title="Devise d’affichage des montants. Aucune conversion de taux n’est appliquée aux données saisies.">Devise&nbsp;<select data-cursel' + (curRo ? ' disabled' : '') + '>';
   CURS.forEach(function(c){ h += '<option value="' + c[0] + '"' + (c[0] === curSel ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; });
   h += '</select></label> ' + btn('+ Organisation / Abonnement', 'org-new', null, 'ops-sm') + ' ' + btn('↻', 'reload', null, 'ops-sm') + '</div>';
@@ -45825,7 +45825,7 @@ function itemText(it, long){
 function loadingBox(){ return '<p class="hint">Chargement de l’analyse…</p>'; }
 function scopeNote(){
   var s = ST();
-  return '<details class="ops-note"><summary style="cursor:pointer;font-weight:600">Ce que l’agent observe, et ses limites</summary><ul class="hint" style="margin:6px 0 0 18px">' +
+  return '<div class="ops-note"><b>Périmètre : strictement défensif.</b> Détection, prévention, réponse aux incidents, durcissement, conformité. Aucun outil d’attaque, de test d’intrusion sur des tiers, de logiciel malveillant ni d’exploit.</div><details class="ops-note"><summary style="cursor:pointer;font-weight:600">Ce que l’agent observe, et ses limites</summary><ul class="hint" style="margin:6px 0 0 18px">' +
     '<li><b>Observé (lecture seule)</b> : le journal d’activité de l’organisation (actions sensibles, changements d’accès), les comptes et leurs droits, les connexions enregistrées, et certains signaux TAISO/iTAF (fraude, séparation des tâches, courriels à risque).</li>' +
     '<li><b>Connexions</b> : une ligne est enregistrée quand un administrateur ouvre TAISO, iTAF ou Agent cybersec (navigateur, système, fuseau horaire et langue ; jamais l’adresse IP). Les connexions à d’autres parties de HelpNaud ne sont pas encore couvertes.</li>' +
     '<li><b>Non observé</b> : réseau, postes de travail, serveurs, adresses IP, outils de sécurité déjà en place. Ces sources demandent des intégrations autorisées par chaque organisation.</li>' +
@@ -45967,6 +45967,61 @@ T.push({ id: 'guides', label: '📘 Guides de réponse', render: function(){
 function pbText(p){ return p.t + '\n' + p.d + '\n\n' + p.steps.map(function(s){ return s[0] + ' :\n' + s[1].map(function(x){ return '- ' + x; }).join('\n'); }).join('\n\n'); }
 A['cy-pb-inc'] = function(a){ var p = PB.filter(function(x){ return x.id === a.getAttribute('data-id'); })[0]; if(!p) return; var inc = newIncident({ title: p.t, sev: p.sev, facts: 'Guide appliqué : ' + p.t + '\n(À compléter : faits observés, compte concerné, heure de détection.)' }); incForm(inc, true); };
 A['cy-pb-copy'] = function(a){ var p = PB.filter(function(x){ return x.id === a.getAttribute('data-id'); })[0]; if(!p) return; try{ navigator.clipboard.writeText(pbText(p)); toast('Guide copié.'); }catch(e){ toast('Copie impossible.'); } };
+
+/* ---------- onglet : durcissement et conformité (auto-évaluation) ---------- */
+var HARD = [
+  ['Comptes et accès', [
+    ['acc1', 'Deux ou trois administrateurs de confiance (ni un seul, ni davantage)', 'Un seul administrateur concentre le risque et bloque l’organisation s’il est perdu ; trop d’administrateurs élargissent la surface d’attaque.', 'adm'],
+    ['acc6', 'Aucun employé n’a la modification sur TAISO et iTAF à la fois (moindre privilège)', 'Saisir et contrôler avec les mêmes droits affaiblit la séparation des tâches.', 'edit2'],
+    ['acc2', 'Mot de passe long et unique pour chaque compte, avec un gestionnaire de mots de passe', 'Un mot de passe réutilisé compromet tous les comptes qui le partagent.'],
+    ['acc3', 'Vérification en deux étapes activée sur le courriel de chaque administrateur', 'Le courriel permet de réinitialiser les autres comptes : il doit être le mieux protégé.'],
+    ['acc4', 'Revue des accès au moins chaque trimestre (onglet « Accès & comptes »)', 'Les droits s’accumulent avec le temps : une revue régulière retire ce qui n’est plus nécessaire.'],
+    ['acc5', 'Le compte d’une personne qui part est désactivé le jour même', 'Les comptes oubliés sont une porte d’entrée classique.']]],
+  ['Fraude et courriels', [
+    ['fr1', 'Tout changement de coordonnées bancaires est confirmé par un appel à un numéro déjà connu', 'C’est la parade la plus efficace contre la fraude au changement de coordonnées.'],
+    ['fr2', 'Les paiements au-dessus d’un seuil sont approuvés par une deuxième personne', 'Évite qu’une seule personne (ou un seul compte compromis) déclenche un paiement important.'],
+    ['fr3', 'Sensibilisation à l’hameçonnage au moins une fois par an', 'Les personnes sont la première ligne de défense.']]],
+  ['Données et sauvegardes', [
+    ['dat1', 'Une sauvegarde est exportée régulièrement et sa restauration a été testée', 'Une sauvegarde jamais testée n’est pas une garantie.'],
+    ['dat2', 'Les exports de données sont limités aux besoins et consignés', 'Réduit le risque de fuite et facilite l’enquête.'],
+    ['dat3', 'Les appareils ont un disque chiffré et un verrouillage automatique de l’écran', 'Protège les données locales en cas de perte ou de vol.']]],
+  ['Réponse aux incidents', [
+    ['ir1', 'Une personne responsable est désignée avec les coordonnées de l’équipe de crise', 'Le jour d’un incident, personne ne doit se demander qui décide.'],
+    ['ir2', 'Les guides de réponse ont été lus et un exercice est fait au moins une fois par an', 'S’exercer à froid raccourcit la réaction réelle.'],
+    ['ir3', 'Les incidents et décisions sont consignés dans le registre', 'La traçabilité sert l’amélioration et les obligations de rapport.', 'inc']]],
+  ['Conformité (aide à la préparation, pas une certification)', [
+    ['cf1', 'Une politique de protection des renseignements personnels est publiée et un responsable est désigné', 'Exigence courante des lois de protection des renseignements personnels : à confirmer avec votre conseiller.'],
+    ['cf2', 'Une procédure existe pour évaluer et notifier un incident de confidentialité', 'Les délais de notification dépendent de la loi applicable : à confirmer avec un conseiller juridique.'],
+    ['cf3', 'Les durées de conservation des données sont définies', 'Conserver moins longtemps réduit l’exposition.']]]
+];
+function hardAuto(code){
+  var m = C.members;
+  if(code === 'adm'){ if(!m) return null; var n = m.filter(function(x){ return x.role === 'admin' && x.active && x.joined; }).length; return n >= 2 && n <= 3 ? 'oui' : 'non'; }
+  if(code === 'edit2'){ if(!m) return null; return m.some(function(x){ return x.joined && x.active && x.role !== 'admin' && x.access && x.access.taiso === 'edit' && x.access.itaf === 'edit'; }) ? 'non' : 'oui'; }
+  if(code === 'inc') return incs().length ? 'partiel' : null;
+  return null;
+}
+function hardState(){ return J('hn_cyber_hard_' + okey(), {}); }
+T.push({ id: 'hard', label: '🧱 Durcissement & conformité', render: function(){
+  ensureLoad(); var st = hardState(), tot = 0, pts = 0, h = '';
+  var body = HARD.map(function(g){
+    return '<h3 class="ops-h3">' + esc(g[0]) + '</h3>' + g[1].map(function(it){
+      var auto = it[3] ? hardAuto(it[3]) : null, v = auto || st[it[0]] || '';
+      if(v && v !== 'na'){ tot++; pts += v === 'oui' ? 1 : v === 'partiel' ? 0.5 : 0; } else if(!v){ tot++; }
+      var opts = ['', 'oui', 'partiel', 'non', 'na'], lab = { '': '— à évaluer —', oui: 'Oui', partiel: 'En partie', non: 'Non', na: 'Sans objet' };
+      return '<div class="card" style="margin:6px 0"><div>' + (v === 'oui' ? badge('Oui', 'ok') : v === 'partiel' ? badge('En partie', 'warn') : v === 'non' ? badge('Non', 'bad') : v === 'na' ? badge('Sans objet') : badge('À évaluer')) + ' ' + esc(it[1]) + (auto ? ' <span class="hint" style="margin:0">(vérifié automatiquement)</span>' : '') + '</div>' +
+        (v !== 'oui' && v !== 'na' ? '<div class="hint" style="margin:4px 0 0"><b>Pourquoi :</b> ' + esc(it[2]) + '</div>' : '') +
+        (auto ? '' : '<select data-hard="' + it[0] + '" style="margin-top:6px">' + opts.map(function(o){ return '<option value="' + o + '"' + (o === v ? ' selected' : '') + '>' + lab[o] + '</option>'; }).join('') + '</select>') + '</div>';
+    }).join('');
+  }).join('');
+  var pct = tot ? Math.round(pts / tot * 100) : 0;
+  h += '<p class="hint">Auto-évaluation de votre posture de sécurité. Les réponses sont enregistrées sur cet appareil pour cette organisation. Les points « vérifiés automatiquement » viennent des comptes de l’organisation. <b>Ce n’est pas une certification ni un avis juridique.</b></p>' +
+    '<div class="ops-kg">' + kpi('Score de posture', pct + ' %', 'sur les points applicables', pct >= 75 ? 'ok' : pct >= 40 ? 'warn' : 'bad') + '</div><div class="ops-act">' + btn('Exporter CSV', 'cy-hard-export') + '</div>' + body;
+  return h;
+} });
+OPS.E.cyHard = function(t){ var k = t.getAttribute('data-hard'); if(!k) return; var s = hardState(); if(t.value) s[k] = t.value; else delete s[k]; S('hn_cyber_hard_' + okey(), s); audit('durcissement', k + ' = ' + (t.value || '—')); OPS.render(); };
+document.addEventListener('change', function(e){ var t = e.target; if(t && t.hasAttribute && t.hasAttribute('data-hard')) OPS.E.cyHard(t); });
+A['cy-hard-export'] = function(){ var st = hardState(), rows = []; HARD.forEach(function(g){ g[1].forEach(function(it){ var a = it[3] ? hardAuto(it[3]) : null; rows.push([g[0], it[1], a || st[it[0]] || 'à évaluer', a ? 'automatique' : 'manuel']); }); }); V.exportCsv('posture-securite', ['Catégorie', 'Point', 'Réponse', 'Source'], rows); };
 
 /* ---------- onglet : accès et comptes ---------- */
 T.push({ id: 'acc', label: '🔑 Accès & comptes', render: function(){
