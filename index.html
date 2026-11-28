@@ -45663,13 +45663,13 @@ function ensureLoad(force){
   if(C.loading) return;
   C.loading = true; C.key = key; C.err = '';
   var s = ST(), p;
-  if(s.demo){ C.audit = demoEvents(); C.members = null; p = Promise.resolve(); }
-  else if(!s.org){ C.audit = (U.J('hn_ops_audit', []) || []).slice(); C.members = null; p = Promise.resolve(); }
+  if(s.demo){ SH.on = false; SH.why = ''; C.audit = demoEvents(); C.members = null; p = Promise.resolve(); }
+  else if(!s.org){ SH.on = false; SH.why = ''; C.audit = (U.J('hn_ops_audit', []) || []).slice(); C.members = null; p = Promise.resolve(); }
   else {
     var flag = 'hn_cyber_conn_' + s.org.id, logged = false; try{ logged = !!sessionStorage.getItem(flag); }catch(e){}
     p = (logged ? Promise.resolve() : D.rpc('ops_audit_add', { p_org: s.org.id, p_product: 'itaf', p_action: 'connexion', p_detail: uaSig() }).then(function(){ try{ sessionStorage.setItem(flag, '1'); }catch(e){} }).catch(function(){}))
       .then(function(){ return Promise.all([D.rpc('ops_audit_list', { p_org: s.org.id, p_limit: 500 }).catch(function(e){ C.err = D.errTxt(e); return []; }), D.rpc('ops_members_list', { p_org: s.org.id }).catch(function(){ return null; })]); })
-      .then(function(a){ C.audit = Array.isArray(a[0]) ? a[0] : []; C.members = Array.isArray(a[1]) ? a[1] : null; });
+      .then(function(a){ C.audit = Array.isArray(a[0]) ? a[0] : []; C.members = Array.isArray(a[1]) ? a[1] : null; return loadShared(); });
   }
   p.then(function(){ C.an = null; C.ready = true; C.loading = false; OPS.render(); }, function(e){ C.err = String(e && e.message || e); C.ready = true; C.loading = false; OPS.render(); });
 }
@@ -45766,13 +45766,40 @@ function analyze(){
 function getAn(){ if(!C.an) C.an = analyze(); return C.an; }
 
 /* ---------- incidents (registre sur cet appareil) ---------- */
-function incs(){ return J('hn_cyber_inc_' + okey(), []); }
-function saveIncs(a){ if(!S('hn_cyber_inc_' + okey(), a)) toast('Espace de stockage plein : exportez le registre.'); }
+/* Registre : PARTAGÉ côté serveur (administrateurs de l'organisation) quand le fichier SQL est activé ; sinon sur cet appareil. */
+var SH = { on: false, list: [], why: '', busy: false, key: '' };
+function localIncs(){ return J('hn_cyber_inc_' + okey(), []); }
+function incs(){ return SH.on ? SH.list : localIncs(); }
+function saveIncs(a){ if(SH.on) return; if(!S('hn_cyber_inc_' + okey(), a)) toast('Espace de stockage plein : exportez le registre.'); }
 function incNo(a){ var n = a.length + 1; return 'INC-' + ('000' + n).slice(-4); }
+function noTxt(n){ return 'INC-' + ('0000' + n).slice(-4); }
+function mapRow(r){ return { id: r.id, no: noTxt(r.no), title: r.title, sev: r.sev, status: r.status, owner: r.owner || '', facts: r.facts || '', detected: r.detected, resolved: r.resolved, created: r.created, rev: r.rev, timeline: r.timeline || [], signals: [] }; }
+function shErr(e){
+  var m = String((e && (e.message || e.error_description)) || e || '');
+  if(/not_admin|not_authenticated/.test(m)) return 'Accès refusé : seuls les administrateurs de l’organisation peuvent utiliser le registre.';
+  if(/conflict/.test(m)) return 'Cet incident a été modifié par un autre administrateur : la liste est rechargée, refaites votre modification.';
+  if(/not_found/.test(m)) return 'Incident introuvable (peut-être supprimé par un autre administrateur).';
+  if(/invalid_title/.test(m)) return 'Le titre est obligatoire.';
+  if(/timeline_full/.test(m)) return 'La chronologie de cet incident est pleine (300 entrées).';
+  return D.errTxt(e);
+}
+function shMissing(e){ return /does not exist|could not find the function|schema cache|PGRST202|42883/i.test(String((e && e.message) || e || '')); }
+function loadShared(){
+  var s = ST(); if(s.demo || !s.org){ SH.on = false; SH.why = ''; SH.list = []; return Promise.resolve(); }
+  var org = s.org.id;
+  return D.rpc('cyber_inc_list', { p_org: org }).then(function(a){ if(okey() !== org) return; SH.on = true; SH.why = ''; SH.key = org; SH.list = (Array.isArray(a) ? a : []).map(mapRow); }, function(e){
+    SH.on = false; SH.list = []; SH.why = shMissing(e) ? 'sql' : /not_admin/.test(String(e && e.message)) ? 'admin' : 'err'; if(SH.why === 'err') SH.errTxt = D.errTxt(e);
+  });
+}
+function shRun(label, p, ok){
+  if(SH.busy) return; SH.busy = true;
+  p.then(function(r){ SH.busy = false; if(ok) ok(r); OPS.render(); }, function(e){ SH.busy = false; toast(shErr(e)); if(/conflict|not_found/.test(String(e && e.message))) loadShared().then(function(){ OPS.render(); }); else OPS.render(); });
+}
+function shPut(list, row){ var r = mapRow(row), f = false; list.forEach(function(x, i){ if(x.id === r.id){ list[i] = r; f = true; } }); if(!f) list.unshift(r); list.sort(function(a, b){ return (b.no > a.no) - (b.no < a.no); }); }
 var STAT = ['nouveau', 'en analyse', 'confiné', 'résolu', 'clos'], SEVS = ['critique', 'attention', 'info'];
 function who(){ return (ST().email || 'cet appareil'); }
 function newIncident(pre){
-  var a = incs(), inc = { id: U.uid(), no: incNo(a), title: pre.title || '', sev: pre.sev || 'attention', status: 'nouveau', owner: '', created: Date.now(), detected: pre.detected || Date.now(), facts: pre.facts || '', signals: pre.signals || [], timeline: [{ at: Date.now(), by: who(), text: 'Incident créé.' }] };
+  var a = incs(), inc = { id: U.uid(), no: SH.on ? '(attribué à l’enregistrement)' : incNo(a), title: pre.title || '', sev: pre.sev || 'attention', status: 'nouveau', owner: '', created: Date.now(), detected: pre.detected || Date.now(), facts: pre.facts || '', signals: pre.signals || [], timeline: [{ at: Date.now(), by: who(), text: 'Incident créé.' }] };
   return inc;
 }
 function incForm(inc, isNew){
@@ -45783,6 +45810,11 @@ function incForm(inc, isNew){
     { k: 'title', l: 'Titre', req: true, wide: true }, { k: 'sev', l: 'Gravité', t: 'select', opts: SEVS }, { k: 'status', l: 'Statut', t: 'select', opts: STAT },
     { k: 'owner', l: 'Responsable', t: 'select', opts: owners }, { k: 'facts', l: 'Faits constatés (ce qui est observé, sans interprétation)', t: 'textarea', rows: 5, wide: true }],
     onSave: function(o){
+      if(SH.on){
+        var cur0 = SH.list.filter(function(x){ return x.id === inc.id; })[0], rev = cur0 ? cur0.rev : inc.rev;
+        shRun('put', D.rpc('cyber_inc_put', { p_org: ST().org.id, p_id: isNew ? null : inc.id, p_title: o.title, p_sev: o.sev, p_status: o.status, p_owner: o.owner || '', p_facts: o.facts || '', p_detected_ms: inc.detected || null, p_rev: isNew ? null : rev }), function(row){ shPut(SH.list, row); audit(isNew ? 'incident_create' : 'incident_update', noTxt(row.no) + ' · ' + row.status); toast('Enregistré dans le registre partagé.'); });
+        return;
+      }
       var a = incs(), i = -1; a.forEach(function(x, k){ if(x.id === inc.id) i = k; });
       var cur = i > -1 ? a[i] : inc, ch = [];
       if(!isNew){ ['status', 'sev', 'owner'].forEach(function(k){ if(String(cur[k] || '') !== String(o[k] || '')) ch.push(k + ' : ' + (cur[k] || '—') + ' → ' + (o[k] || '—')); }); }
@@ -45807,10 +45839,13 @@ function incDetail(inc){
     '<label class="ops-fl" for="cy-note">Ajouter une mesure prise ou une observation</label><textarea id="cy-note" rows="3"></textarea>';
   M.modal(inc.no + ' — ' + inc.title, h, [{ label: 'Ajouter à la chronologie', cls: 'primary', fn: function(d){
     var t = d.querySelector('#cy-note').value.trim(); if(!t) return false;
+    if(SH.on){ shRun('note', D.rpc('cyber_inc_note', { p_org: ST().org.id, p_id: inc.id, p_text: t }), function(row){ shPut(SH.list, row); audit('incident_note', inc.no); }); return; }
     var a = incs(); a.forEach(function(x){ if(x.id === inc.id){ x.timeline = x.timeline || []; x.timeline.push({ at: Date.now(), by: who(), text: t }); } }); saveIncs(a); audit('incident_note', inc.no); OPS.render();
   } }, { label: 'Modifier', fn: function(){ setTimeout(function(){ incForm(inc, false); }, 0); } }, { label: 'Fermer' }], true);
 }
-A['cy-inc-del'] = function(a){ if(!confirm('Supprimer cet incident du registre de cet appareil ?')) return; var id = a.getAttribute('data-id'); var x = incs().filter(function(i){ return i.id === id; })[0]; saveIncs(incs().filter(function(i){ return i.id !== id; })); audit('incident_delete', x ? x.no : id); OPS.render(); };
+A['cy-inc-del'] = function(a){ if(!confirm(SH.on ? 'Supprimer cet incident du registre partagé ? Les autres administrateurs ne le verront plus.' : 'Supprimer cet incident du registre de cet appareil ?')) return; var id = a.getAttribute('data-id'); var x = incs().filter(function(i){ return i.id === id; })[0];
+  if(SH.on){ shRun('del', D.rpc('cyber_inc_del', { p_org: ST().org.id, p_id: id }), function(){ SH.list = SH.list.filter(function(i){ return i.id !== id; }); audit('incident_delete', x ? x.no : id); }); return; }
+  saveIncs(incs().filter(function(i){ return i.id !== id; })); audit('incident_delete', x ? x.no : id); OPS.render(); };
 A['cy-inc-export'] = function(){
   var a = incs(); if(!a.length) return toast('Aucun incident à exporter.');
   V.exportCsv('incidents-cybersec', ['N°', 'Titre', 'Gravité', 'Statut', 'Responsable', 'Détecté', 'Résolu', 'Faits', 'Chronologie'], a.map(function(i){ return [i.no, i.title, i.sev, i.status, i.owner, new Date(i.detected).toISOString(), i.resolved ? new Date(i.resolved).toISOString() : '', i.facts, (i.timeline || []).map(function(t){ return new Date(t.at).toISOString() + ' ' + t.by + ' : ' + t.text; }).join(' | ')]; }));
@@ -45865,10 +45900,36 @@ T.push({ id: 'inc', label: '📓 Registre d’incidents', render: function(){
   ensureLoad(); var a = incs(), f = D.UI.cybersec.f.inc || {}, st = f.st || '';
   var list = a.filter(function(i){ return !st || i.status === st; });
   var h = '<div class="ops-act">' + btn('+ Nouvel incident', 'cy-inc-new', null, 'primary') + btn('Exporter CSV', 'cy-inc-export') + '</div>' +
-    '<div class="ops-note">Le registre est enregistré <b>sur cet appareil</b> (par organisation). Le partage du registre entre les administrateurs demande un fichier SQL côté Supabase : il n’est pas encore en service.</div>' +
+    regNote() + importBanner() +
     '<div class="ops-fb"><label>Statut <select data-f="st"><option value="">Tous</option>' + STAT.map(function(x){ return '<option' + (x === st ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label></div><div class="ops-list">' + incList(list) + '</div>';
   return h;
 }, list: function(){ var f = D.UI.cybersec.f.inc || {}, st = f.st || ''; return incList(incs().filter(function(i){ return !st || i.status === st; })); } });
+function impKey(){ return 'hn_cyber_imp_' + okey(); }
+function regNote(){
+  var s = ST();
+  if(SH.on) return '<div class="ops-note"><b>Registre partagé</b> entre les administrateurs de l’organisation (enregistré sur le serveur ; les numéros, les auteurs et les heures de la chronologie sont attribués par le serveur). Les membres sans rôle administrateur n’y ont pas accès.</div>';
+  if(s.org && !s.demo){
+    if(SH.why === 'sql') return '<div class="ops-note">Registre <b>sur cet appareil</b> : le partage entre administrateurs sera actif après l’exécution du fichier SQL « supabase-cyber-incidents.sql » dans Supabase.</div>';
+    if(SH.why === 'admin') return '<div class="ops-note">Accès au registre partagé refusé pour ce compte (administrateur de l’organisation requis). Registre local de cet appareil affiché.</div>';
+    if(SH.why === 'err') return '<div class="ops-note">Registre partagé indisponible (' + esc(SH.errTxt || 'erreur') + '). Registre local de cet appareil affiché.</div>';
+  }
+  return '<div class="ops-note">Le registre est enregistré <b>sur cet appareil</b>' + (s.demo ? ' (mode démonstration).' : ' (mode local).') + '</div>';
+}
+function importBanner(){
+  if(!SH.on) return '';
+  var loc = localIncs(); if(!loc.length) return '';
+  var done = J(impKey(), null); if(done) return '';
+  return '<div class="ops-note"><b>Reprise facultative.</b> ' + loc.length + ' incident(s) sont enregistrés sur cet appareil. Vous pouvez les reprendre dans le registre partagé : les incidents déjà repris ne sont jamais recréés en double, et les copies locales sont conservées.<div class="ops-act" style="margin-top:8px">' + btn('Reprendre ces incidents', 'cy-inc-import', null, 'primary') + btn('Ne pas reprendre', 'cy-inc-import-skip', null, 'ops-sm') + '</div></div>';
+}
+A['cy-inc-import'] = function(){
+  var loc = localIncs(); if(!loc.length || !SH.on) return;
+  var items = loc.map(function(i){ return { title: i.title, sev: i.sev, status: i.status, owner: i.owner || '', facts: i.facts || '', detected: i.detected, created: i.created || i.detected, timeline: (i.timeline || []).map(function(t){ return { at: t.at, by: t.by, text: t.text }; }) }; });
+  shRun('import', D.rpc('cyber_inc_import', { p_org: ST().org.id, p_items: items }), function(r){
+    S(impKey(), { at: Date.now(), created: r && r.created, skipped: r && r.skipped }); audit('incident_import', (r && r.created || 0) + ' repris, ' + (r && r.skipped || 0) + ' déjà présents');
+    toast((r && r.created || 0) + ' incident(s) repris, ' + (r && r.skipped || 0) + ' déjà présent(s).'); loadShared().then(function(){ OPS.render(); });
+  });
+};
+A['cy-inc-import-skip'] = function(){ S(impKey(), { at: Date.now(), skipped_by_user: true }); OPS.render(); };
 function incList(list){
   return tbl(['N°', 'Titre', 'Gravité', 'Statut', 'Responsable', 'Détecté', ''], list.map(function(i){
     return ['<b>' + esc(i.no) + '</b>', esc(i.title), badge(i.sev, i.sev === 'critique' ? 'bad' : i.sev === 'attention' ? 'warn' : ''), badge(i.status, i.status === 'clos' || i.status === 'résolu' ? 'ok' : ''), esc(i.owner || '—'), esc(fmtD(i.detected)), ib('📂', 'cy-inc-open', { id: i.id }, 'Ouvrir') + ib('🗑', 'cy-inc-del', { id: i.id }, 'Supprimer')];
@@ -45899,7 +45960,9 @@ A['cy-ai-inc'] = function(){
   var a = incs(); if(!a.length) return toast('Créez d’abord un incident.');
   var opts = a.map(function(i){ return '<option value="' + esc(i.id) + '">' + esc(i.no + ' — ' + i.title) + '</option>'; }).join('');
   M.modal('Ajouter l’analyse à un incident', '<label class="ops-fl">Incident</label><select id="cy-pick">' + opts + '</select>', [{ label: 'Ajouter', cls: 'primary', fn: function(d){
-    var id = d.querySelector('#cy-pick').value, x = incs(); x.forEach(function(i){ if(i.id === id){ i.timeline = i.timeline || []; i.timeline.push({ at: Date.now(), by: 'Agent cybersec (analyse IA, à vérifier)', text: C.ai.text.slice(0, 4000) }); } }); saveIncs(x); audit('incident_analyse_ia', id); toast('Ajouté à la chronologie.');
+    var id = d.querySelector('#cy-pick').value;
+    if(SH.on){ shRun('note', D.rpc('cyber_inc_note', { p_org: ST().org.id, p_id: id, p_text: 'Agent cybersec (analyse IA, à vérifier) : ' + C.ai.text.slice(0, 3900) }), function(row){ shPut(SH.list, row); audit('incident_analyse_ia', id); toast('Ajouté à la chronologie.'); }); return; }
+    var x = incs(); x.forEach(function(i){ if(i.id === id){ i.timeline = i.timeline || []; i.timeline.push({ at: Date.now(), by: 'Agent cybersec (analyse IA, à vérifier)', text: C.ai.text.slice(0, 4000) }); } }); saveIncs(x); audit('incident_analyse_ia', id); toast('Ajouté à la chronologie.');
   } }, { label: 'Annuler' }]);
 };
 A['cy-ai'] = function(){
