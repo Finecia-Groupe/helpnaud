@@ -1,16 +1,16 @@
 {
-  "v": "6892dca82f",
-  "total": 13354,
-  "sensitive": 1305,
+  "v": "12eecc2db6",
+  "total": 13531,
+  "sensitive": 1304,
   "langs": {
     "en": {
       "status": "automatique",
-      "phrases": 13354,
+      "phrases": 13531,
       "manquantes": 0,
       "sensibles_manquantes": 0,
-      "v": "6892dca82f",
+      "v": "12eecc2db6",
       "revue": null
     }
   },
-  "built": "2026-11-23T01:22:55.311Z"
+  "built": "2026-11-29T20:30:56.762Z"
 }
