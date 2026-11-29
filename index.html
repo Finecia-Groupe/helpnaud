@@ -1,4 +1,6 @@
-<!doctype html><html><head><script>(function(){var r=document.documentElement;try{var t=localStorage.getItem("helpnaud_theme"),m={"clair":"light","sombre":"dark","dégradé":"degrade"};if(!t)r.setAttribute("data-theme","light");else if(m[t])r.setAttribute("data-theme",m[t]);}catch(e){r.setAttribute("data-theme","light")}})();</script><style>html{background:#fff}html:not([data-theme="dark"]){background:linear-gradient(180deg,#fff 0%,#F3F6FA 55%,#E9EEF5 100%) fixed}html[data-theme="dark"]{background:#0A0F1C}html:not([data-theme="dark"]) body{background:transparent}</style><script>if(/[?&]private=1(&|$)/.test(location.search)){document.documentElement.classList.add("hn-private-tab");}</script><style>html.hn-private-tab:not(.hn-private-ready) body{visibility:hidden}</style><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+<!doctype html><html><head>
+<script>/* Lien de réinitialisation du mot de passe : repéré avant que le client d'authentification ne nettoie l'adresse. */
+(function(){ try{ var q = new URLSearchParams(location.search); window.__hnRecHint = q.get('account') === 'reset' && (!!q.get('code') || /(^|[#&])type=recovery(&|$)/.test(String(location.hash || ''))); window.__hnRecErr = q.get('account') === 'reset' && /(^|[#&?])error(_code)?=/.test(String(location.hash || '') + '&' + location.search); }catch(e){ window.__hnRecHint = false; } })();</script><script>(function(){var r=document.documentElement;try{var t=localStorage.getItem("helpnaud_theme"),m={"clair":"light","sombre":"dark","dégradé":"degrade"};if(!t)r.setAttribute("data-theme","light");else if(m[t])r.setAttribute("data-theme",m[t]);}catch(e){r.setAttribute("data-theme","light")}})();</script><style>html{background:#fff}html:not([data-theme="dark"]){background:linear-gradient(180deg,#fff 0%,#F3F6FA 55%,#E9EEF5 100%) fixed}html[data-theme="dark"]{background:#0A0F1C}html:not([data-theme="dark"]) body{background:transparent}</style><script>if(/[?&]private=1(&|$)/.test(location.search)){document.documentElement.classList.add("hn-private-tab");}</script><style>html.hn-private-tab:not(.hn-private-ready) body{visibility:hidden}</style><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
   .fghlab-navbar{ position:sticky; top:0; z-index:30; display:flex; align-items:center; gap:8px; margin:0 0 10px; padding:6px 8px; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,.06); }
   .fghlab-navbar .btn{ padding:5px 12px; font-size:13px; white-space:nowrap; }
   .fghlab-navbar .btn:disabled{ opacity:.4; cursor:default; }
@@ -14084,7 +14086,7 @@
     }catch(e){ custSb = null; }
     return custSb;
   }
-  var custUser = null, custProfile = null, custBusy = false, custRecovery = false;
+  var custUser = null, custProfile = null, custBusy = false, custRecovery = !!window.__hnRecHint;
   var hnEntryHome = null;
   function cEl(id){ return document.getElementById(id); }
   function custMsg(kind, text){
@@ -14266,6 +14268,33 @@
       var pf = $('fghlab-ownercloud-newpw-form');
       if(pf && pf.style.display !== 'none' && !document.getElementById('hn-oc-dlg')){ ocDialog(fghlabSb || fghlabOwnerSbInit(), 'recover'); }
     }, 1500);
+  })();
+  /* Accès propriétaire : le champ « code » n'apparaît que si le courriel saisi est celui du propriétaire (empreinte SHA-256, jamais le courriel en clair).
+     Simple confort d'affichage : la vraie vérification du code reste faite par la base (owner_code_verify). */
+  (function ocOwnerReveal(){
+    var OWNER_HASH = '9a650ddf2e90a9821a1270ab89aa4c9b7988dc84bf62f3bbcbfcf4b74346d2f6';
+    function $(i){ return document.getElementById(i); }
+    function sha(t){ try{ if(!window.crypto || !crypto.subtle) return Promise.resolve(''); return crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)).then(function(b){ return Array.prototype.map.call(new Uint8Array(b), function(x){ return ('0' + x.toString(16)).slice(-2); }).join(''); }); }catch(e){ return Promise.resolve(''); } }
+    function isOwner(mail){ mail = String(mail || '').trim().toLowerCase(); if(!mail) return Promise.resolve(false); return sha(mail).then(function(h){ return !!h && h === OWNER_HASH; }); }
+    function setCust(on){
+      var w = $('cust-oc-wrap'), t = $('cust-oc-toggle'), c = $('cust-login-code'); if(!w) return;
+      if(t) t.style.display = 'none';
+      w.hidden = !on; w.style.display = on ? 'flex' : 'none';
+      if(c){ c.disabled = !on; if(!on) c.value = ''; }
+    }
+    function setOwnerCard(on){
+      ['fghlab-ownercloud-code', 'fghlab-ownercloud-codeforgot-btn'].forEach(function(id){ var e = $(id); if(!e) return; e.style.display = on ? '' : 'none'; if('disabled' in e) e.disabled = !on; if(!on && id === 'fghlab-ownercloud-code') e.value = ''; });
+    }
+    var last = { a: null, b: null };
+    function tick(){
+      var a = $('cust-login-email'), b = $('fghlab-ownercloud-email');
+      var va = a ? a.value : '', vb = b ? b.value : '';
+      if(va !== last.a){ last.a = va; isOwner(va).then(function(ok){ if((a ? a.value : '') === va) setCust(ok); }); }
+      if(vb !== last.b){ last.b = vb; isOwner(vb).then(function(ok){ if((b ? b.value : '') === vb) setOwnerCard(ok); }); }
+    }
+    setCust(false); setOwnerCard(false);
+    ['cust-login-email', 'fghlab-ownercloud-email'].forEach(function(id){ var e = $(id); if(e){ ['input', 'change', 'blur', 'keyup'].forEach(function(ev){ e.addEventListener(ev, tick); }); } });
+    setInterval(tick, 1000);   /* remplissage automatique du navigateur sans événement */
   })();
   function custSignIn(email, pw){
     var cs = custSbInit();
@@ -15278,20 +15307,31 @@
       if(pw.length < 8){ custMsg('error', 'Mot de passe : 8 caractères minimum.'); return; }
       cs.auth.updateUser({ password: pw }).then(function(res){
         if(res.error) throw res.error;
-        custRecovery = false; cEl('cust-reset-pw').value = ''; custMsg('ok', 'Mot de passe modifié.'); return custRefreshSession();
+        custRecovery = false; cEl('cust-reset-pw').value = ''; try{ history.replaceState(null, '', location.pathname); }catch(e){} custMsg('ok', 'Mot de passe modifié. Vous êtes connecté.'); return custRefreshSession().then(function(){ try{ hnEntrySync(); }catch(e){} });
       }).catch(function(e){ custMsg('error', custErrText(e)); });
     });
     var cs = custSbInit();
     if(cs) cs.auth.onAuthStateChange(function(event){
       setTimeout(function(){
-        if(event === 'PASSWORD_RECOVERY'){ custRecovery = true; custRender(); try{ showView('settings'); }catch(e){} }
+        if(event === 'PASSWORD_RECOVERY'){ custRecovery = true; window.__hnRecDone = true; custRender(); try{ hnEntrySync(); }catch(e){} }
         else if(event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED'){ if(!custBusy) custRefreshSession(); }
         else if(event === 'SIGNED_OUT'){ custUser = null; custProfile = null; custRender(); }
       }, 0);
     });
     custRender();
     var q = ''; try{ q = new URLSearchParams(location.search).get('account') || ''; }catch(e){}
-    if(q === 'confirmed' || q === 'reset'){ setTimeout(function(){ try{ showView('settings'); }catch(e){} if(q === 'confirmed') custMsg('ok', 'Courriel confirmé : vous pouvez vous connecter.'); }, 600); }
+    if(q === 'confirmed'){ setTimeout(function(){ try{ showView('settings'); }catch(e){} custMsg('ok', 'Courriel confirmé : vous pouvez vous connecter.'); }, 600); }
+    if(q === 'reset'){
+      /* Réinitialisation : on reste sur la page d'entrée (connexion), jamais dans Réglages. */
+      if(window.__hnRecErr){ custRecovery = false; setTimeout(function(){ custRender(); try{ hnEntrySync(); }catch(e){} custMsg('error', 'Ce lien de réinitialisation est invalide, expiré ou déjà utilisé. Demandez-en un nouveau avec « Mot de passe oublié ».'); }, 400); }
+      else if(custRecovery){
+        setTimeout(function(){ try{ hnEntrySync(); }catch(e){} }, 0);
+        setTimeout(function(){ if(window.__hnRecDone || !custRecovery) return; var c = custSbInit(); if(!c) return;
+          c.auth.getSession().then(function(g){ if(g && g.data && g.data.session){ window.__hnRecDone = true; return; }
+            custRecovery = false; custRender(); try{ hnEntrySync(); }catch(e){}
+            custMsg('error', 'Le lien n’a pas pu être validé (expiré, déjà utilisé ou ouvert dans un autre navigateur). Demandez-en un nouveau avec « Mot de passe oublié » et ouvrez-le dans le même navigateur.'); }); }, 6000);
+      }
+    }
   })();
   /* ----- Page d'entrée : l'application ne s'ouvre qu'après connexion -----
      Sans session (compte client, équipe ou propriétaire), la carte « Mon compte HelpNaud » est déplacée dans une page
@@ -15321,8 +15361,8 @@
   }
   function hnEntrySync(){
     if(!document.getElementById('hn-gate')) return;
+    if(custRecovery && custSbInit()){ hnEntryOpen(); return; }   /* réinitialisation : toujours la page d'entrée, même sur un appareil équipe */
     if(hnEntryBypass() || !custSbInit()){ hnEntryClose(); return; }
-    if(custRecovery){ hnEntryOpen(); return; }
     aiServerSession().then(function(s){ if(s) hnEntryClose(); else hnEntryOpen(); }).catch(function(){ hnEntryOpen(); });
   }
   hnEntrySync();
