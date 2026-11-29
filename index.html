@@ -6391,7 +6391,7 @@
   try{
     var hnQs = new URLSearchParams(location.search || '');
     if(hnQs.get('equipe') === '1'){
-      try{ localStorage.setItem(HN_TEAM_KEY, '1'); }catch(e){}
+      try{ localStorage.setItem(HN_TEAM_KEY, '1'); localStorage.setItem('helpnaud_team_ui_src', '1'); }catch(e){}
       hnQs.delete('equipe');
       var hnQsOut = hnQs.toString();
       try{ history.replaceState(null, '', location.pathname + (hnQsOut ? '?' + hnQsOut : '') + (location.hash || '')); }catch(e){}
@@ -6400,21 +6400,26 @@
   /* Lien d'équipe https://helpnaud.ai/FGH-COLAB : mémorise l'appareil (comme /?equipe=1) et ouvre l'écran de connexion FGH-Colab. */
   try{
     if(/^\/fgh-colab\/?$/i.test(location.pathname || '')){
-      try{ localStorage.setItem(HN_TEAM_KEY, '1'); sessionStorage.setItem('hn_fghcolab_entry', '1'); }catch(e){}
+      try{ localStorage.setItem(HN_TEAM_KEY, '1'); localStorage.setItem('helpnaud_team_ui_src', '1'); sessionStorage.setItem('hn_fghcolab_entry', '1'); }catch(e){}
       try{ history.replaceState(null, '', '/'); }catch(e){}
       setTimeout(function(){ try{ showView('fghlab'); }catch(e){} }, 600);
     }
   }catch(e){}
+  /* Les espaces propriétaire/équipe ne sont mémorisés que si l'appareil a été activé volontairement (/?equipe=1, lien d'équipe, ou connexion propriétaire vérifiée).
+     Un ancien repère sans provenance (ex. posé par erreur lors d'une réinitialisation de mot de passe) est retiré : le propriétaire le retrouve en ouvrant /?equipe=1 ou en se connectant. */
+  try{ if(localStorage.getItem(HN_TEAM_KEY) === '1' && localStorage.getItem('helpnaud_team_ui_src') !== '1') localStorage.removeItem(HN_TEAM_KEY); }catch(e){}
   (function(){ var b = document.getElementById('fghcolab-link-copy'); if(!b) return;
     b.addEventListener('click', function(){ var i = document.getElementById('fghcolab-link'); var v = i ? i.value : 'https://helpnaud.ai/FGH-COLAB';
       var ok = function(){ b.textContent = 'Copié ✓'; setTimeout(function(){ b.textContent = 'Copier le lien'; }, 1600); };
       try{ navigator.clipboard.writeText(v).then(ok, function(){ i.select(); document.execCommand('copy'); ok(); }); }catch(e){ try{ i.select(); document.execCommand('copy'); ok(); }catch(x){} } }); })();
   function hnApplyTeamUi(){
-    var ownerNow = !!fghlabOwnerCloud || !!fghlabOwnerRecovery;
-    if(ownerNow && !hnTeamForceHide){ try{ localStorage.setItem(HN_TEAM_KEY, '1'); }catch(e){} }
+    var ownerNow = !!fghlabOwnerCloud || window.__hnCustTeam === 'owner';   /* jamais déduit d'un simple lien de réinitialisation */
+    if(ownerNow && !hnTeamForceHide){ try{ localStorage.setItem(HN_TEAM_KEY, '1'); localStorage.setItem('helpnaud_team_ui_src', '1'); }catch(e){} }
     var flag = false;
     try{ flag = localStorage.getItem(HN_TEAM_KEY) === '1'; }catch(e){}
-    var showOwner = !hnTeamForceHide && (ownerNow || flag);
+    /* Client connecté sans rôle d'équipe : aucun espace propriétaire/équipe, même sur un appareil mémorisé par l'équipe. */
+    var custPlain = window.__hnCustPlain === true && !fghlabOwnerCloud && !fghlabCloudRole;
+    var showOwner = !hnTeamForceHide && (ownerNow || (flag && !custPlain));
     var showAdmin = showOwner || fghlabCloudRole === 'admin';
     // Logo de profil : propriétaire, ou tout membre de l'équipe connecté (membre ou administrateur).
     var activeMember = null;
@@ -6672,7 +6677,7 @@
     if(gotoBtn) gotoBtn.addEventListener('click', function(){
       // Sur un nouvel appareil (ou une autre adresse, ex. helpnaud.netlify.app), la carte propriétaire est
       // masquée par défaut : ce bouton la révèle sur cet appareil avant d'y amener.
-      try{ localStorage.setItem(HN_TEAM_KEY, '1'); }catch(e){}
+      try{ localStorage.setItem(HN_TEAM_KEY, '1'); localStorage.setItem('helpnaud_team_ui_src', '1'); }catch(e){}
       hnTeamForceHide = false;
       try{ hnApplyTeamUi(); }catch(e){}
       showView('settings');
@@ -14205,7 +14210,14 @@
   }
 
   /* ===== Code accès propriétaire (3e facteur) — vérifié par la base (RPC owner_code_*), jamais dans ce fichier ===== */
-  var ocRoleCache = {};
+  var ocRoleCache = {}, ocTeamCache = {};
+  /* Rôle d'équipe du compte client connecté (confirmé par la base) : sans rôle => client ordinaire => les espaces propriétaire/équipe restent masqués. */
+  function ocSetCustTeam(role){
+    var plain = role === undefined ? false : !role;
+    if(window.__hnCustPlain === plain && window.__hnCustTeam === (role || null)) return;
+    window.__hnCustPlain = plain; window.__hnCustTeam = role || null;
+    try{ hnApplyTeamUi(); }catch(e){}
+  }
   function ocApplyCustOwner(v){ v = !!v; if(hnCustOwner === v) return; hnCustOwner = v; try{ applyFghlabVisibility(); if(window.__hnRebuildTier) window.__hnRebuildTier(); }catch(e){} }
   function ocFriendly(msg){ var e = new Error(msg); e.hnFriendly = true; return e; }
   function ocSignOutThen(client, msg){ return client.auth.signOut().then(function(){ throw ocFriendly(msg); }, function(){ throw ocFriendly(msg); }); }
@@ -14278,12 +14290,24 @@
       var b = $('cust-oc-change'), ci = $('cust-in'); if(!b || !ci) return;
       if(ci.style.display === 'none'){ b.style.display = 'none'; ocApplyCustOwner(false); return; }
       var cs = custSbInit(); if(!cs) return;
-      cs.auth.getSession().then(function(g){ var se = g && g.data && g.data.session; if(!se){ b.style.display = 'none'; ocApplyCustOwner(false); return; }
-        if(ocRoleCache[se.user.id] !== undefined){ b.style.display = ocRoleCache[se.user.id] ? 'inline-block' : 'none'; ocApplyCustOwner(!!ocRoleCache[se.user.id]); return; }
+      cs.auth.getSession().then(function(g){ var se = g && g.data && g.data.session; if(!se){ b.style.display = 'none'; ocApplyCustOwner(false); ocSetCustTeam(undefined); return; }
+        if(ocRoleCache[se.user.id] !== undefined){ b.style.display = ocRoleCache[se.user.id] ? 'inline-block' : 'none'; ocApplyCustOwner(!!ocRoleCache[se.user.id]); ocSetCustTeam(ocTeamCache[se.user.id]); return; }
         ocRoleCache[se.user.id] = false;
-        cs.rpc('current_team_role').then(function(r){ ocRoleCache[se.user.id] = !r.error && r.data === 'owner'; ocApplyCustOwner(ocRoleCache[se.user.id]); });
+        cs.rpc('current_team_role').then(function(r){ var role = (!r.error && r.data) ? String(r.data) : null; ocTeamCache[se.user.id] = role; ocRoleCache[se.user.id] = role === 'owner'; ocApplyCustOwner(ocRoleCache[se.user.id]); ocSetCustTeam(role); });
       });
     }, 2500);
+    /* Rôle d'équipe du compte client connecté : détecté indépendamment de l'affichage de la carte « Mon compte ». */
+    function teamWatch(){
+      var cs = custSbInit(); if(!cs) return;
+      cs.auth.getSession().then(function(g){ var se = g && g.data && g.data.session;
+        if(!se || !se.user){ ocSetCustTeam(undefined); return; }
+        var uid = se.user.id;
+        if(ocTeamCache[uid] !== undefined){ ocSetCustTeam(ocTeamCache[uid]); return; }
+        if(ocTeamCache['_p' + uid]) return; ocTeamCache['_p' + uid] = 1;
+        cs.rpc('current_team_role').then(function(r){ var role = (!r.error && r.data) ? String(r.data) : null; ocTeamCache[uid] = role; ocRoleCache[uid] = role === 'owner'; ocSetCustTeam(role); }, function(){ ocTeamCache[uid] = null; ocSetCustTeam(null); });
+      }).catch(function(){});
+    }
+    setTimeout(teamWatch, 500); setInterval(teamWatch, 2500);
     /* retour du lien « Code accès oublié ? » : dès que la session de récupération est ouverte, proposer le nouveau code */
     var tries = 0, iv = setInterval(function(){
       var ts = 0; try{ ts = +localStorage.getItem('hn_oc_reset') || 0; }catch(e){}
@@ -14606,7 +14630,7 @@
   })();
 
   /* ----- Équipe : autorisations d'outils HelpNaud, registre de journée, journal d'activité (SQL 3t) ----- */
-  var HNT_LABELS = { dashboard:'Tableau de bord', catalogue:'Catalogue', assistant:'Chat / Assistant', cowork:'Co-work', hstat:'Consult', report:'Rapport', hweb:'H-Web', database:'Bases de données', hntools:'Outils HelpNaud', ifhelp:'Interface Help', taiso:'TAISO', itaf:'iTAF' };
+  var HNT_LABELS = { dashboard:'Tableau de bord', catalogue:'Catalogue', assistant:'Chat / Assistant', cowork:'Co-work', hstat:'Consult', report:'Rapport', hweb:'H-Web', database:'Bases de données', hntools:'Outils HelpNaud', ifhelp:'Interface Help', taiso:'TAISO', itaf:'iTAF', cybersec:'Agent cybersec' };
   var hnT = { day:null, grants:[], policy:null, grantsAll:[], team:[], report:[], activity:[], busy:false, timer:null };
   function hnTeamRole(){ return (fghlabCloudRole === 'member' || fghlabCloudRole === 'admin') ? fghlabCloudRole : null; }
   function hnTeamToast(t){ try{ var d = document.createElement('div'); d.textContent = t; d.setAttribute('role','status'); d.style.cssText = 'position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:10px;font-size:13px;z-index:99999;max-width:90vw;'; document.body.appendChild(d); setTimeout(function(){ if(d.parentNode) d.parentNode.removeChild(d); }, 5000); }catch(e){} }
