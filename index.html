@@ -45624,7 +45624,15 @@ function J(k, d){ try{ var v = JSON.parse(localStorage.getItem(k) || 'null'); re
 function S(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } }
 function toast(t){ try{ if(U.toast) return U.toast(t); }catch(e){} }
 function fmtD(ms){ var d = new Date(ms); return d.toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' }); }
-function audit(action, detail){ try{ D.audit('cyber:' + action, detail); }catch(e){} }
+function audit(action, detail){
+  var s = ST();
+  if(s.org && !s.demo){
+    if(SH.on && /^incident_(create|update|note|delete|import|analyse_ia)$/.test(action)) return;   /* journalisé par le serveur lui-même */
+    D.rpc('cyber_audit_add', { p_org: s.org.id, p_action: 'cyber:' + action, p_detail: detail || '' }).catch(function(){ try{ D.audit('cyber:' + action, detail); }catch(e){} });
+    return;
+  }
+  try{ D.audit('cyber:' + action, detail); }catch(e){}
+}
 
 /* ---------- réglages (par organisation, sur cet appareil) ---------- */
 function cfg(){ var c = J('hn_cyber_cfg_' + okey(), {}); return { from: isFinite(c.from) ? +c.from : 7, to: isFinite(c.to) ? +c.to : 19, burst: +c.burst > 1 ? +c.burst : 5, burstCrit: +c.burstCrit > 1 ? +c.burstCrit : 10, days: +c.days > 0 ? +c.days : 30 }; }
@@ -45667,7 +45675,7 @@ function ensureLoad(force){
   else if(!s.org){ SH.on = false; SH.why = ''; C.audit = (U.J('hn_ops_audit', []) || []).slice(); C.members = null; p = Promise.resolve(); }
   else {
     var flag = 'hn_cyber_conn_' + s.org.id, logged = false; try{ logged = !!sessionStorage.getItem(flag); }catch(e){}
-    p = (logged ? Promise.resolve() : D.rpc('ops_audit_add', { p_org: s.org.id, p_product: 'itaf', p_action: 'connexion', p_detail: uaSig() }).then(function(){ try{ sessionStorage.setItem(flag, '1'); }catch(e){} }).catch(function(){}))
+    p = (logged ? Promise.resolve() : D.rpc('cyber_audit_add', { p_org: s.org.id, p_action: 'connexion', p_detail: uaSig() }).catch(function(){ return D.rpc('ops_audit_add', { p_org: s.org.id, p_product: 'itaf', p_action: 'connexion', p_detail: uaSig() }); }).then(function(){ try{ sessionStorage.setItem(flag, '1'); }catch(e){} }).catch(function(){}))
       .then(function(){ return Promise.all([D.rpc('ops_audit_list', { p_org: s.org.id, p_limit: 500 }).catch(function(e){ C.err = D.errTxt(e); return []; }), D.rpc('ops_members_list', { p_org: s.org.id }).catch(function(){ return null; })]); })
       .then(function(a){ C.audit = Array.isArray(a[0]) ? a[0] : []; C.members = Array.isArray(a[1]) ? a[1] : null; return loadShared(); });
   }
