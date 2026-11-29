@@ -36,9 +36,9 @@ let opsPriceCache = { at: 0, data: null };
 async function opsPublicPrices() {
   if (opsPriceCache.data && Date.now() - opsPriceCache.at < 300000) return opsPriceCache.data;
   const p = await L.fetchPrices(L.OPS_KEYS), amt = k => p[k] ? { amount: p[k].unit_amount, currency: p[k].currency } : null;
-  const data = { plans: {}, seat: {}, lots: {} };
+  const data = { plans: {}, seat: {}, lots: {}, cyber: {} };
   L.OPS_PLANS.forEach(pl => { data.plans[pl] = { mensuel: amt(L.opsPlanKey(pl, 'mensuel')), annuel: amt(L.opsPlanKey(pl, 'annuel')) }; });
-  L.INTERVALS.forEach(i => { data.seat[i] = amt(L.opsSeatKey(i)); });
+  L.INTERVALS.forEach(i => { data.seat[i] = amt(L.opsSeatKey(i)); data.cyber[i] = amt(L.opsCyberKey(i)); });
   Object.keys(L.OPS_LOTS).forEach(k => { data.lots[k] = amt(L.OPS_LOTS[k].key); });
   opsPriceCache = { at: Date.now(), data };
   return data;
@@ -49,14 +49,15 @@ async function adminOrg(user, orgId) {
   if (!UUID.test(String(orgId || ''))) return null;
   const m = await rest('GET', 'ops_members?org_id=eq.' + eq(orgId) + '&user_id=eq.' + eq(user.id) + '&active=eq.true&role=eq.admin&select=id', null);
   if (!m || !m.length) return null;
-  const o = await rest('GET', 'ops_orgs?id=eq.' + eq(orgId) + '&select=id,name,paid_until,stripe_subscription,stripe_customer,seats', null);
+  const o = await rest('GET', 'ops_orgs?id=eq.' + eq(orgId) + '&select=id,name,paid_until,stripe_subscription,stripe_customer,seats,cyber_paid_until,cyber_stripe_subscription', null);
   return o && o[0] || null;
 }
 const orgActive = o => !!(o.stripe_subscription && o.paid_until && new Date(o.paid_until) > new Date());
+const cyberActive = o => !!(o.cyber_stripe_subscription && o.cyber_paid_until && new Date(o.cyber_paid_until) > new Date());
 async function opsAction(action, body, user) {
   const org = await adminOrg(user, body.org_id);
   if (!org) return reply(403, { error: 'forbidden', message: 'Réservé à l’administrateur de l’organisation.' });
-  if (action === 'ops_status') return reply(200, { ok: true, subscribed: orgActive(org), hasCustomer: !!org.stripe_customer, seats: org.seats, extraSeats: Math.max(0, (org.seats || 5) - 5), paidUntil: org.paid_until });
+  if (action === 'ops_status') return reply(200, { ok: true, subscribed: orgActive(org), hasCustomer: !!org.stripe_customer, seats: org.seats, extraSeats: Math.max(0, (org.seats || 5) - 5), paidUntil: org.paid_until, cyberSubscribed: cyberActive(org), cyberPaidUntil: org.cyber_paid_until });
   if (action === 'ops_portal') {
     if (!org.stripe_customer) return reply(404, { error: 'no_customer', message: 'Aucun abonnement à gérer pour cette organisation.' });
     const s = await stripe('POST', 'billing_portal/sessions', { customer: org.stripe_customer, return_url: L.SITE + '/?stripe=portal' });
@@ -85,14 +86,25 @@ async function opsAction(action, body, user) {
   if (action === 'ops_checkout') {
     const kind = String(body.kind || ''), cust = await ensureCustomer(user);
     const base = Object.assign({},L.CONSENT,{ customer: cust.id, client_reference_id: user.id, allow_promotion_codes: true, billing_address_collection: 'auto', cancel_url: L.SITE + '/?stripe=cancel' });
+    if (kind === 'plan' && String(body.plan || '') === 'cybersec') {   // Agent cybersec seul : abonnement autonome (aucun abonnement TAISO / iTAF requis)
+      const interval = String(body.interval || '');
+      if (L.INTERVALS.indexOf(interval) < 0) return reply(400, { error: 'bad_request', message: 'Demande invalide.' });
+      if (cyberActive(org)) return reply(409, { error: 'already_subscribed', message: 'Agent cybersec est déjà abonné pour cette organisation : utilisez « Gérer l’abonnement ».' });
+      const ck = L.opsCyberKey(interval), cp = await L.fetchPrices([ck]);
+      if (!cp[ck]) return reply(502, { error: 'price_missing', message: 'Tarif introuvable (' + ck + ').' });
+      const cmd = { uid: user.id, org_id: org.id, plan: 'cybersec', interval };
+      const cs = await stripe('POST', 'checkout/sessions', Object.assign(base, { mode: 'subscription', line_items: [{ price: cp[ck].id, quantity: 1 }], metadata: cmd, subscription_data: { metadata: cmd }, success_url: L.SITE + '/?stripe=success&kind=ops_cybersec' }));
+      return reply(200, { ok: true, url: cs.url });
+    }
     if (kind === 'plan') {
       const plan = String(body.plan || ''), interval = String(body.interval || ''), extra = Math.floor(Number(body.extra_seats || 0));
+      const withCyber = body.with_cybersec === true && !cyberActive(org);   // option « Ajouter Agent Cybersec » (décochée par défaut côté écran)
       if (L.OPS_PLANS.indexOf(plan) < 0 || L.INTERVALS.indexOf(interval) < 0 || !(extra >= 0 && extra <= L.OPS_MAX_EXTRA_SEATS)) return reply(400, { error: 'bad_request', message: 'Demande invalide (jusqu’à ' + L.OPS_MAX_EXTRA_SEATS + ' utilisateurs supplémentaires ; au-delà : Institution sur devis).' });
       if (orgActive(org)) return reply(409, { error: 'already_subscribed', message: 'Cette organisation a déjà un abonnement : utilisez « Gérer l’abonnement » pour le modifier.' });
-      const keys = [L.opsPlanKey(plan, interval)].concat(extra > 0 ? [L.opsSeatKey(interval)] : []), prices = await L.fetchPrices(keys);
-      const miss = keys.filter(k => !prices[k])[0]; if (miss) return reply(502, { error: 'price_missing', message: 'Tarif introuvable (' + miss + ').' });
-      const li = [{ price: prices[keys[0]].id, quantity: 1 }].concat(extra > 0 ? [{ price: prices[keys[1]].id, quantity: extra }] : []);
-      const md = { uid: user.id, org_id: org.id, plan, interval };
+      const keys = [L.opsPlanKey(plan, interval)].concat(extra > 0 ? [L.opsSeatKey(interval)] : []), prices = await L.fetchPrices(keys.concat(withCyber ? [L.opsCyberKey(interval)] : []));
+      const miss = keys.concat(withCyber ? [L.opsCyberKey(interval)] : []).filter(k => !prices[k])[0]; if (miss) return reply(502, { error: 'price_missing', message: 'Tarif introuvable (' + miss + ').' });
+      const li = [{ price: prices[keys[0]].id, quantity: 1 }].concat(extra > 0 ? [{ price: prices[keys[1]].id, quantity: extra }] : []).concat(withCyber ? [{ price: prices[L.opsCyberKey(interval)].id, quantity: 1 }] : []);
+      const md = { uid: user.id, org_id: org.id, plan, interval, with_cybersec: withCyber ? '1' : '0' };
       const s = await stripe('POST', 'checkout/sessions', Object.assign(base, { mode: 'subscription', line_items: li, metadata: md, subscription_data: { metadata: md }, success_url: L.SITE + '/?stripe=success&kind=ops_plan' }));
       return reply(200, { ok: true, url: s.url });
     }
