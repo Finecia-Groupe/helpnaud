@@ -30,15 +30,29 @@ async function applyOrgSubscription(sub) {
   const st = sub.status, live = st === 'active' || st === 'trialing', dead = st === 'canceled' || st === 'unpaid' || st === 'incomplete_expired';
   if (live) {
     const pi = L.opsFromSubscription(sub);
-    if (!pi.plan) throw new Error('forfait TAISO/iTAF introuvable pour ' + sub.id);
+    if (!pi.plan && !pi.cyber) throw new Error('forfait TAISO/iTAF ou Agent cybersec introuvable pour ' + sub.id);
     const pe = sub.current_period_end || (sub.items && sub.items.data[0] && sub.items.data[0].current_period_end);
     if (!pe) throw new Error('fin de période inconnue pour ' + sub.id);
-    const ok = await rpc('svc_ops_apply_subscription', { p_org: orgId, p_plan: pi.plan, p_interval: pi.interval, p_paid_until: iso(pe + 2 * 86400),   // 2 jours de grâce pour le renouvellement
-      p_extra_seats: Math.min(pi.extra, L.OPS_MAX_EXTRA_SEATS), p_customer: customerId || null, p_sub: sub.id });
-    if (!ok) throw new Error('organisation introuvable : ' + orgId);
-    return 'organisation ' + pi.plan + ' (+' + pi.extra + ' utilisateur(s))';
+    const out = [];
+    if (pi.plan) {
+      const ok = await rpc('svc_ops_apply_subscription', { p_org: orgId, p_plan: pi.plan, p_interval: pi.interval, p_paid_until: iso(pe + 2 * 86400),   // 2 jours de grâce pour le renouvellement
+        p_extra_seats: Math.min(pi.extra, L.OPS_MAX_EXTRA_SEATS), p_customer: customerId || null, p_sub: sub.id });
+      if (!ok) throw new Error('organisation introuvable : ' + orgId);
+      out.push('organisation ' + pi.plan + ' (+' + pi.extra + ' utilisateur(s))');
+    }
+    if (pi.cyber) {   // Agent cybersec : abonnement propre (seul, ou dans le même paiement que TAISO / iTAF)
+      const okc = await rpc('svc_ops_cyber_apply', { p_org: orgId, p_interval: pi.cyber, p_paid_until: iso(pe + 2 * 86400), p_customer: customerId || null, p_sub: sub.id });
+      if (!okc) throw new Error('organisation introuvable (cybersec) : ' + orgId);
+      out.push('Agent cybersec ' + pi.cyber);
+    } else {
+      await rpc('svc_ops_cyber_end', { p_org: orgId, p_sub: sub.id });   // l'option a été retirée de cet abonnement : sans effet si elle n'en dépendait pas
+    }
+    return out.join(' + ');
   }
-  if (dead) { const ok = await rpc('svc_ops_end_subscription', { p_org: orgId, p_sub: sub.id }); return ok ? 'abonnement d’organisation terminé' : 'ancien abonnement d’organisation ignoré'; }
+  if (dead) {
+    const e1 = await rpc('svc_ops_end_subscription', { p_org: orgId, p_sub: sub.id }), e2 = await rpc('svc_ops_cyber_end', { p_org: orgId, p_sub: sub.id });
+    return (e1 || e2) ? 'abonnement d’organisation terminé' + (e2 ? ' (Agent cybersec inclus)' : '') : 'ancien abonnement d’organisation ignoré';
+  }
   return 'organisation : état ' + st;
 }
 
