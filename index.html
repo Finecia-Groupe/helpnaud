@@ -44055,7 +44055,8 @@ var PLANS = [
   ['trial', 'Essai gratuit de 14 jours', 'TAISO + iTAF, sans carte bancaire : 2 utilisateurs, 50 unités, 5 analyses IA', 'Gratuit'],
   ['taiso', 'TAISO', 'Gestion et rapprochement des opérations', '199 $ US/mois (annuel) · 249 $ US/mois (mensuel)'],
   ['itaf', 'iTAF', 'Contrôles et analyse des anomalies', '149 $ US/mois (annuel) · 189 $ US/mois (mensuel)'],
-  ['both', 'TAISO + iTAF', 'Suite intégrée', '299 $ US/mois (annuel) · 379 $ US/mois (mensuel)']
+  ['both', 'TAISO + iTAF', 'Suite intégrée', '299 $ US/mois (annuel) · 379 $ US/mois (mensuel)'],
+  ['cybersec', 'Agent Cybersec seul', 'Cyberdéfense des événements de compte et d’audit HelpNaud, registre d’incidents partagé, guides de réponse. Aucun abonnement TAISO ou iTAF requis.', '99 $ US/mois ou 990 $ US/an par organisation · essai gratuit de 14 jours · analyses IA en crédits (2 par analyse)']
 ];
 
 /* ---------- utilitaires ---------- */
@@ -44358,9 +44359,21 @@ function lockScreen(prod){
     ? PNAME[prod] + ' n’est pas actif pour « ' + esc(o.name) + ' » (essai de 14 jours terminé ou produit non inclus). ' + (o.role === 'admin' ? 'Choisissez un abonnement pour l’activer. ' + esc(PRICE_NOTE) + '</p><p>' + btn('Choisir un abonnement', 'org-billing', null, 'primary') : 'Demandez à l’administrateur de l’organisation de l’activer.')
     : 'Votre administrateur ne vous a pas encore donné accès à ' + PNAME[prod] + '. Demandez-lui d’ouvrir vos accès dans « Équipe & accès ».') + '</p></div>';
 }
+function cyberUntil(o){
+  if(o.cyber_paid_until && new Date(o.cyber_paid_until) > new Date()) return 'Abonnement Agent cybersec actif jusqu’au ' + String(o.cyber_paid_until).slice(0, 10);
+  if(o.cyber_trial_until && new Date(o.cyber_trial_until) > new Date()) return 'Essai gratuit Agent cybersec jusqu’au ' + String(o.cyber_trial_until).slice(0, 10);
+  return o.cyber_trial_until ? 'Essai Agent cybersec terminé' : 'Agent cybersec non activé';
+}
+function cyberGate(){
+  var o = ST.org; if(!isCloud() || !o || o.role !== 'admin' || o.active_cybersec) return '';
+  var tarif = '99 $ US/mois ou 990 $ US/an, par organisation (même tarif seul ou avec TAISO / iTAF). Les analyses de l’assistant IA se paient en crédits HelpNaud (2 crédits par analyse), en plus de l’abonnement.';
+  if(!o.cyber_trial_until) return '<div class="ops-note warn"><b>Agent cybersec n’est pas encore activé pour « ' + esc(o.name) + ' ».</b> Essai gratuit de 14 jours, sans carte bancaire, ou abonnement : ' + esc(tarif) + '<br>' + btn('Démarrer l’essai de 14 jours', 'cy-trial', null, 'primary ops-sm') + ' ' + btn('S’abonner à Agent Cybersec', 'org-billing', { plan: 'cybersec' }, 'ops-sm') + '</div>';
+  return '<div class="ops-note warn"><b>L’essai d’Agent cybersec est terminé.</b> Le registre, le journal et les comptes restent consultables ; pour créer ou modifier des incidents, abonnez-vous : ' + esc(tarif) + '<br>' + btn('S’abonner à Agent Cybersec', 'org-billing', { plan: 'cybersec' }, 'primary ops-sm') + '</div>';
+}
 function statusLine(prod){
   if(ST.demo) return '<div class="ops-note warn">Espace de démonstration : données d’exemple séparées de vos vraies données. ' + btn('Réinitialiser la démonstration', 'demo-clear', null, 'ops-sm') + '</div>';
   if(!isCloud()) return '<div class="ops-note warn"><b>Mode local = essai personnel.</b> Les données restent uniquement dans ce navigateur : elles peuvent être perdues (navigateur vidé, autre appareil) et ne sont partagées avec personne. <b>Pour une utilisation professionnelle, créez une organisation</b> (données sauvegardées sur le serveur, comptes administrateurs et employés) avec « + Organisation / Abonnement ».</div>';
+  if(prod === 'cybersec'){ var oc = ST.org; return '<div class="ops-note">Organisation « ' + esc(oc.name) + ' » · ' + (oc.role === 'admin' ? 'administrateur' : 'employé') + ' · ' + esc(cyberUntil(oc)) + ' · ' + oc.members + ' compte(s) ' + (oc.role === 'admin' ? btn('Abonnement', 'org-billing', { plan: 'cybersec' }, 'ops-sm') : '') + '</div>'; }
   var o = ST.org, until = o.paid_until && new Date(o.paid_until) > new Date() ? 'Abonnement actif jusqu’au ' + String(o.paid_until).slice(0, 10) : (new Date(o.trial_until) > new Date() ? 'Essai gratuit jusqu’au ' + String(o.trial_until).slice(0, 10) : 'Essai terminé');
   return '<div class="ops-note">Organisation « ' + esc(o.name) + ' » · ' + (o.role === 'admin' ? 'administrateur' : 'employé (' + (lvl(prod) === 'edit' ? 'modification' : 'lecture seule') + ')') + ' · ' + esc(until) + ' · ' + o.members + ' compte(s) ' + (o.role === 'admin' ? btn('Abonnement', 'org-billing', null, 'ops-sm') : '') + '</div>';
 }
@@ -44372,7 +44385,7 @@ function render(){
     var h = '<div class="ops-wrap"><div class="ops-head"><div><h1 class="ops-h1">' + PNAME[prod] + '</h1><p class="hint" style="margin:2px 0 0;">' + esc(INTRO[prod]) + '</p></div>' + ctxBar(prod) + '</div>';
     if(ST.loading){ el.innerHTML = h + '<p class="hint">Chargement…</p></div>'; return; }
     if(ST.err && !ST.orgs.length && ST.err.indexOf('SQL') > -1) h += '<div class="ops-note warn">' + esc(ST.err) + ' Le mode local reste utilisable.</div>';
-    h += statusLine(prod) + (prod === 'cybersec' ? '' : usageLine());
+    h += statusLine(prod) + (prod === 'cybersec' ? cyberGate() : usageLine());
     (ST.invites || []).forEach(function(iv){ h += '<div class="ops-note warn">Invitation de l’organisation « ' + esc(iv.org) + ' » (' + (iv.role === 'admin' ? 'administrateur' : 'employé') + ') — valable jusqu’au ' + esc(String(iv.expires).slice(0, 10)) + '. ' + btn('Accepter', 'invite-accept', { id: iv.id }, 'primary ops-sm') + ' ' + btn('Refuser', 'invite-decline', { id: iv.id }, 'ops-sm') + '</div>'; });
     if(isCloud() && lvl(prod) === 'none'){ el.innerHTML = h + lockScreen(prod) + '</div>'; bindCtx(el); return; }
     h += '<nav class="ops-tabs">' + tabs.map(function(t){ return '<button type="button" class="' + (u.tab === t.id ? 'on' : '') + '" data-act="tab" data-tab="' + t.id + '">' + t.label + '</button>'; }).join('') + '</nav>';
@@ -44426,13 +44439,15 @@ OPS.A['org-new'] = function(){
   }
   var h = '<div class="ops-form"><div class="ops-fw w2"><label class="ops-fl">1. Nom de l’entreprise ou de l’institution *</label><input id="ops-on" placeholder="Ex. Entreprise Alpha inc."></div></div>' +
     '<p class="ops-fl" style="margin-top:12px">2. Votre choix</p>' + PLANS.map(function(p, i){ return '<label class="ops-note" style="display:block;cursor:pointer"><input type="radio" name="ops-plan" value="' + p[0] + '"' + (i === 0 ? ' checked' : '') + '> <b>' + esc(p[1]) + '</b> — ' + esc(p[3]) + '<br><span class="hint" style="margin:0">' + esc(p[2]) + '</span></label>'; }).join('') +
+    '<label class="ops-note" style="display:block;cursor:pointer"><input type="checkbox" id="ops-add-cyber"> <b>Ajouter Agent Cybersec</b> (essai gratuit de 14 jours, puis 99 $ US/mois ou 990 $ US/an ; ignoré si vous choisissez « Agent Cybersec seul »)</label>' +
     '<p class="hint">* ' + esc(PRICE_NOTE) + '</p><p class="hint"><b>Règles de décompte :</b></p><ul class="hint" style="margin:0 0 8px 18px">' + UNIT_RULES.map(function(r){ return '<li>' + esc(r) + '</li>'; }).join('') + '</ul><p class="hint"><b>Entreprises et institutions : utilisez une organisation.</b> Ses données sont enregistrées sur le serveur, séparées de celles des autres clients et accessibles selon les droits de chaque compte ; le mode local, lui, est réservé à l’essai personnel.</p><p class="hint">Vous êtes l’administrateur de l’organisation. L’essai gratuit de 14 jours (2 utilisateurs, 50 unités, 5 analyses IA, sans carte bancaire) est offert une seule fois par organisation et par domaine professionnel, sans renouvellement automatique. Pour un abonnement, vous passez ensuite au paiement sécurisé par Stripe : l’accès est activé par le serveur après confirmation du paiement, jamais par la seule page « paiement réussi ».</p><p class="hint">En créant l’organisation, vous acceptez les <a href="/conditions" target="_blank" rel="noopener">Conditions d’utilisation</a> et la <a href="/confidentialite" target="_blank" rel="noopener">Politique de confidentialité</a>.</p>';
   modal('Organisation et abonnement', h, [{ label: 'Créer l’organisation', cls: 'primary', fn: function(d){
     var name = d.querySelector('#ops-on').value.trim(), plan = (d.querySelector('input[name=ops-plan]:checked') || {}).value || 'trial';
     if(name.length < 2){ toast('Nom requis.'); return false; }
-    var pr = plan === 'taiso' ? ['taiso'] : (plan === 'itaf' ? ['itaf'] : ['taiso', 'itaf']);
+    var addCy = !!(d.querySelector('#ops-add-cyber') || {}).checked;
+    var pr = plan === 'cybersec' ? ['cybersec'] : (plan === 'taiso' ? ['taiso'] : (plan === 'itaf' ? ['itaf'] : ['taiso', 'itaf'])).concat(addCy ? ['cybersec'] : []);
     var noTrial = false;
-    rpc('ops_org_create', { p_name: name, p_products: pr }).then(function(r){ S(ORGK, r.id); noTrial = r.trial === false; return (plan === 'trial' ? Promise.resolve() : rpc('ops_org_request_plan', { p_org: r.id, p_plan: plan }).catch(function(){})).then(function(){ return loadOrgs(); }); }).then(function(){ pickOrg(); return loadAll(); }).then(function(){ render(); if(plan === 'trial' && !noTrial){ toast('Organisation créée — essai de 14 jours.'); return; } toast(noTrial ? 'Organisation créée. L’essai gratuit a déjà été utilisé pour ce domaine ou ce compte : choisissez un abonnement.' : 'Organisation créée : choisissez le paiement de votre abonnement.'); setTimeout(function(){ OPS.A['org-billing'](null, plan === 'trial' ? 'both' : plan); }, 300); }).catch(function(e){ toast(errTxt(e)); });
+    rpc('ops_org_create', { p_name: name, p_products: pr }).then(function(r){ S(ORGK, r.id); noTrial = r.trial === false; return (plan === 'trial' || plan === 'cybersec' ? Promise.resolve() : rpc('ops_org_request_plan', { p_org: r.id, p_plan: plan }).catch(function(){})).then(function(){ return loadOrgs(); }); }).then(function(){ pickOrg(); return loadAll(); }).then(function(){ render(); if(plan === 'cybersec'){ toast(ST.org && ST.org.active_cybersec ? 'Organisation créée — essai de 14 jours d’Agent cybersec.' : 'Organisation créée. L’essai gratuit d’Agent cybersec a déjà été utilisé : abonnez-vous pour l’utiliser.'); return; } if(plan === 'trial' && !noTrial){ toast('Organisation créée — essai de 14 jours.'); return; } toast(noTrial ? 'Organisation créée. L’essai gratuit a déjà été utilisé pour ce domaine ou ce compte : choisissez un abonnement.' : 'Organisation créée : choisissez le paiement de votre abonnement.'); setTimeout(function(){ OPS.A['org-billing'](null, plan === 'trial' ? 'both' : plan); }, 300); }).catch(function(e){ toast(errTxt(e)); });
   } }, { label: 'Annuler' }], true);
 };
 
@@ -44467,13 +44482,32 @@ OPS.A['org-billing'] = function(a, pref){
   Promise.all([opsApi({ action: 'ops_prices' }), opsApi({ action: 'ops_status', org_id: org.id }), rpc('ops_usage_status', { p_org: org.id }).catch(function(){ return null; })]).then(function(res){
     var pr = res[0] && res[0].prices, st = res[1], us = res[2];
     if(!pr || !st || !st.ok){ body.innerHTML = '<p class="ops-note warn">' + esc((st && st.message) || (res[0] && res[0].message) || 'Le paiement en ligne est momentanément indisponible. Réessayez dans un instant.') + '</p>'; return; }
+    if(pref === 'cybersec'){
+      var cy = pr.cyber || {}, hc = '<p class="ops-note">' + esc(cyberUntil(org)) + '</p>';
+      if(st.cyberSubscribed){
+        hc += '<h3 class="ops-h3">Gérer l’abonnement Agent Cybersec</h3><p class="hint">Changer de rythme de paiement, mettre à jour la carte, consulter les factures ou annuler.</p><p><button type="button" class="btn" data-b="portal">Gérer l’abonnement et les factures</button></p>';
+        body.innerHTML = hc;
+        body.addEventListener('click', function(e){ var el = e.target.closest && e.target.closest('[data-b]'); if(el && el.getAttribute('data-b') === 'portal') go({ action: 'ops_portal', org_id: org.id }, el); });
+        return;
+      }
+      hc += '<h3 class="ops-h3">S’abonner à Agent Cybersec</h3><p class="hint">Abonnement propre à l’organisation « ' + esc(org.name) + ' », avec ou sans TAISO / iTAF. Prix en dollars US, hors taxes. Les analyses de l’assistant IA se paient en crédits HelpNaud (2 crédits par analyse), en plus de l’abonnement.</p>' +
+        '<label class="ops-note" style="display:block;cursor:pointer"><input type="radio" name="ops-cbi" value="annuel" checked> <b>Annuel</b> — ' + esc(cy.annuel ? usd(cy.annuel) + ' / an' : 'tarif indisponible') + '</label>' +
+        '<label class="ops-note" style="display:block;cursor:pointer"><input type="radio" name="ops-cbi" value="mensuel"> <b>Mensuel</b> — ' + esc(cy.mensuel ? usd(cy.mensuel) + ' / mois' : 'tarif indisponible') + '</label>' +
+        '<p class="hint">En payant, vous acceptez les <a href="/conditions" target="_blank" rel="noopener">Conditions d’utilisation</a> et la <a href="/confidentialite" target="_blank" rel="noopener">Politique de confidentialité</a>.</p>';
+      body.innerHTML = hc;
+      if(cy.annuel && cy.mensuel && payBtn) payBtn.hidden = false;
+      pay = function(m){ go({ action: 'ops_checkout', kind: 'plan', org_id: org.id, plan: 'cybersec', interval: (body.querySelector('input[name=ops-cbi]:checked') || {}).value || 'annuel' }, m.querySelector('.ops-mfoot .btn')); };
+      return;
+    }
     var until = org.paid_until && new Date(org.paid_until) > new Date() ? 'Abonnement actif jusqu’au ' + String(org.paid_until).slice(0, 10) : (new Date(org.trial_until) > new Date() ? 'Essai gratuit jusqu’au ' + String(org.trial_until).slice(0, 10) : 'Essai terminé');
     var h = '<p class="ops-note">' + esc(until) + ' · ' + (org.seats || 5) + ' utilisateur(s) autorisé(s)</p>';
     if(st.subscribed){
-      var packs = us ? 'Lots disponibles : ' + (us.docs_packs || 0) + ' unité(s) documentaire(s), ' + (us.ai_packs || 0) + ' analyse(s) IA (valables 12 mois, utilisés après les unités du mois).' : '';
+      var cy2 = pr.cyber || {}, packs = us ? 'Lots disponibles : ' + (us.docs_packs || 0) + ' unité(s) documentaire(s), ' + (us.ai_packs || 0) + ' analyse(s) IA (valables 12 mois, utilisés après les unités du mois).' : '';
       h += '<h3 class="ops-h3">Gérer l’abonnement</h3><p class="hint">Changer de forfait ou de rythme de paiement, mettre à jour la carte, consulter les factures ou annuler.</p><p><button type="button" class="btn" data-b="portal">Gérer l’abonnement et les factures</button></p>' +
         '<h3 class="ops-h3">Utilisateurs supplémentaires</h3><p class="hint">5 utilisateurs inclus. Chaque utilisateur supplémentaire : ' + esc(usd(pr.seat.mensuel)) + '/mois ou ' + esc(usd(pr.seat.annuel)) + '/an (jusqu’à 15 au total ; au-delà : Institution sur devis). Ajout : facturé et payé immédiatement au prorata du temps restant. Réduction : sans remboursement du mois en cours.</p>' +
         '<p><select id="ops-b-seats" style="width:auto">' + [0,1,2,3,4,5,6,7,8,9,10].map(function(n){ return '<option value="' + n + '"' + (n === st.extraSeats ? ' selected' : '') + '>' + n + ' supplémentaire(s) — ' + (5 + n) + ' au total</option>'; }).join('') + '</select> <button type="button" class="btn" data-b="seats">Mettre à jour</button></p>' +
+        '<h3 class="ops-h3">Agent Cybersec</h3>' + (st.cyberSubscribed ? '<p class="hint">Agent Cybersec est actif pour cette organisation (abonnement distinct).</p>' :
+          '<p class="hint">Option distincte, non incluse dans votre forfait : ' + esc(usd(cy2.mensuel)) + '/mois ou ' + esc(usd(cy2.annuel)) + '/an par organisation (essai gratuit de 14 jours disponible depuis l’onglet Agent cybersec). Les analyses IA se paient en crédits HelpNaud (2 par analyse).</p><p><select id="ops-b-cyi" style="width:auto"><option value="annuel">Annuel</option><option value="mensuel">Mensuel</option></select> <button type="button" class="btn" data-b="cyber">S’abonner à Agent Cybersec</button></p>') +
         '<h3 class="ops-h3">Lots supplémentaires</h3><p class="hint">Achat unique, valable 12 mois tant que l’abonnement est actif. ' + esc(packs) + '</p>' +
         BILL_LOTS.map(function(l){ return '<div class="ops-note" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><b>' + esc(l[1]) + '</b> — ' + esc(l[2]) + '</span><span>' + esc(usd(pr.lots[l[0]])) + ' <button type="button" class="btn ops-sm" data-b="lot" data-lot="' + l[0] + '">Acheter</button></span></div>'; }).join('');
       body.innerHTML = h;
@@ -44483,6 +44517,7 @@ OPS.A['org-billing'] = function(a, pref){
         if(k === 'portal') go({ action: 'ops_portal', org_id: org.id }, el);
         else if(k === 'seats') go({ action: 'ops_seats', org_id: org.id, extra: Number(body.querySelector('#ops-b-seats').value) }, el);
         else if(k === 'lot') go({ action: 'ops_checkout', kind: 'lot', org_id: org.id, lot: el.getAttribute('data-lot') }, el);
+        else if(k === 'cyber') go({ action: 'ops_checkout', kind: 'plan', org_id: org.id, plan: 'cybersec', interval: (body.querySelector('#ops-b-cyi') || {}).value || 'annuel' }, el);
       });
       return;
     }
@@ -44491,19 +44526,31 @@ OPS.A['org-billing'] = function(a, pref){
       '<p class="ops-fl" style="margin-top:12px">2. Forfait</p>' + BILL_PLANS.map(function(p, i){ return '<label class="ops-note" style="display:block;cursor:pointer"><input type="radio" name="ops-bp" value="' + p[0] + '"' + ((pref === p[0] || (pref === 'both' && p[0] === 'suite') || (!pref && i === 0)) ? ' checked' : '') + '> <b>' + esc(p[1]) + '</b> — <span data-pp="' + p[0] + '"></span><br><span class="hint" style="margin:0">' + esc(p[2]) + '</span></label>'; }).join('') +
       '<p class="ops-fl" style="margin-top:12px">3. Utilisateurs supplémentaires</p><p class="hint">5 inclus. ' + esc(usd(pr.seat.mensuel)) + '/mois ou ' + esc(usd(pr.seat.annuel)) + '/an par utilisateur de plus (jusqu’à 15 ; au-delà : Institution sur devis).</p>' +
       '<select id="ops-b-extra" style="width:auto">' + [0,1,2,3,4,5,6,7,8,9,10].map(function(n){ return '<option value="' + n + '">' + n + ' supplémentaire(s) — ' + (5 + n) + ' au total</option>'; }).join('') + '</select>' +
+      (st.cyberSubscribed ? '' : '<p class="ops-fl" style="margin-top:12px">4. Option</p><label class="ops-note" style="display:block;cursor:pointer"><input type="checkbox" id="ops-b-cy"> <b>Ajouter Agent Cybersec</b> — <span id="ops-b-cyp"></span><br><span class="hint" style="margin:0">Abonnement propre à l’organisation, facturé avec cette commande (sans essai gratuit). Les analyses IA se paient en crédits HelpNaud (2 crédits par analyse), en plus de l’abonnement.</span></label>') +
       '<p class="ops-note" style="margin-top:12px"><b id="ops-b-total"></b></p><p class="hint">Entreprises de plus de 15 utilisateurs et institutions : écrivez à contact@helpnaud.ai pour un devis.</p><p class="hint">En payant, vous acceptez les <a href="/conditions" target="_blank" rel="noopener">Conditions d’utilisation</a> et la <a href="/confidentialite" target="_blank" rel="noopener">Politique de confidentialité</a>.</p>';
     body.innerHTML = h;
-    function cur(){ return { i: (body.querySelector('input[name=ops-bi]:checked') || {}).value || 'annuel', p: (body.querySelector('input[name=ops-bp]:checked') || {}).value || 'taiso', x: Number(body.querySelector('#ops-b-extra').value) || 0 }; }
+    function cur(){ return { i: (body.querySelector('input[name=ops-bi]:checked') || {}).value || 'annuel', p: (body.querySelector('input[name=ops-bp]:checked') || {}).value || 'taiso', x: Number(body.querySelector('#ops-b-extra').value) || 0, cy: !!(body.querySelector('#ops-b-cy') || {}).checked }; }
     function refresh(){
       var c = cur(), per = c.i === 'annuel' ? ' / an' : ' / mois';
       BILL_PLANS.forEach(function(p){ var el = body.querySelector('[data-pp="' + p[0] + '"]'), pp = pr.plans[p[0]] && pr.plans[p[0]][c.i]; if(el) el.textContent = pp ? usd(pp) + per + (c.i === 'annuel' ? ' (soit ' + usd({ amount: Math.round(pp.amount / 12) }) + '/mois)' : '') : 'tarif indisponible'; });
-      var pp = pr.plans[c.p] && pr.plans[c.p][c.i], sp = pr.seat[c.i], t = body.querySelector('#ops-b-total');
-      t.textContent = pp ? 'Total : ' + usd({ amount: pp.amount + c.x * (sp ? sp.amount : 0) }) + per + ' (hors taxes)' : '';
+      var pp = pr.plans[c.p] && pr.plans[c.p][c.i], sp = pr.seat[c.i], t = body.querySelector('#ops-b-total'), cp = pr.cyber && pr.cyber[c.i], cyEl = body.querySelector('#ops-b-cyp'), cyBox = body.querySelector('#ops-b-cy');
+      if(cyEl) cyEl.textContent = cp ? '+ ' + usd(cp) + per : 'tarif indisponible';
+      if(cyBox && !cp){ cyBox.checked = false; cyBox.disabled = true; } else if(cyBox) cyBox.disabled = false;
+      t.textContent = pp ? 'Total : ' + usd({ amount: pp.amount + c.x * (sp ? sp.amount : 0) + (c.cy && cp ? cp.amount : 0) }) + per + ' (hors taxes)' : '';
     }
     body.addEventListener('change', refresh); refresh();
     if(payBtn) payBtn.hidden = false;
-    pay = function(m){ var c = cur(); go({ action: 'ops_checkout', kind: 'plan', org_id: org.id, plan: c.p, interval: c.i, extra_seats: c.x }, m.querySelector('.ops-mfoot .btn')); };
+    pay = function(m){ var c = cur(); go({ action: 'ops_checkout', kind: 'plan', org_id: org.id, plan: c.p, interval: c.i, extra_seats: c.x, with_cybersec: c.cy === true }, m.querySelector('.ops-mfoot .btn')); };
   });
+};
+OPS.A['cy-trial'] = function(a){
+  if(!ST.org || ST.org.role !== 'admin') return;
+  if(a && a.disabled) return; if(a) a.disabled = true;
+  rpc('ops_cyber_activate', { p_org: ST.org.id }).then(function(r){
+    if(r && r.ok === false){ if(a) a.disabled = false; toast(r.error === 'trial_used' ? 'L’essai gratuit d’Agent cybersec a déjà été utilisé pour ce propriétaire ou cette entreprise : abonnez-vous pour continuer.' : 'Activation impossible.'); return; }
+    toast(r && r.already ? 'Agent cybersec est déjà actif.' : 'Essai de 14 jours démarré.');
+    return loadOrgs().then(function(){ pickOrg(); return loadAll(); }).then(function(){ render(); });
+  }).catch(function(e){ if(a) a.disabled = false; toast(errTxt(e)); });
 };
 OPS.A['invite-accept'] = function(a){ rpc('ops_invite_accept', { p_member: a.getAttribute('data-id') }).then(function(){ return loadOrgs(); }).then(function(){ if(!ST.org && ST.orgs.length){ S(ORGK, ST.orgs[ST.orgs.length - 1].id); } pickOrg(); return loadAll(); }).then(function(){ render(); toast('Invitation acceptée.'); }).catch(function(e){ toast(errTxt(e)); }); };
 OPS.A['invite-decline'] = function(a){ if(!confirm('Refuser cette invitation ?')) return; rpc('ops_invite_decline', { p_member: a.getAttribute('data-id') }).then(function(){ return loadOrgs(); }).then(function(){ render(); }).catch(function(e){ toast(errTxt(e)); }); };
@@ -44513,7 +44560,7 @@ OPS.d.useDemo = function(){ S(ORGK, '__demo__'); pickOrg(); return loadAll(); };
 var team = { list: null, audit: null, busy: false };
 function teamLoad(){
   if(!isCloud() || ST.org.role !== 'admin') return;
-  Promise.all([rpc('ops_members_list', { p_org: ST.org.id }), rpc('ops_audit_list', { p_org: ST.org.id, p_limit: 100 })]).then(function(a){ team.list = a[0]; team.audit = a[1]; var b = document.getElementById('ops-team-body'); if(b) b.innerHTML = teamHtml(); }).catch(function(e){ toast(errTxt(e)); });
+  Promise.all([rpc('ops_members_list', { p_org: ST.org.id }), rpc('ops_audit_list', { p_org: ST.org.id, p_limit: 100 })]).then(function(a){ team.list = a[0]; team.audit = a[1]; var b = document.getElementById('ops-team-body'); if(b) b.innerHTML = teamHtml(); if(OPS.onTeam){ try{ OPS.onTeam(a[0]); }catch(e){} } }).catch(function(e){ toast(errTxt(e)); });
 }
 function accSel(id, v){ return '<select id="' + id + '"><option value="none"' + (v === 'none' ? ' selected' : '') + '>Aucun accès</option><option value="view"' + (v === 'view' ? ' selected' : '') + '>Lecture seule</option><option value="edit"' + (v === 'edit' ? ' selected' : '') + '>Lecture + modification</option></select>'; }
 function teamHtml(){
@@ -44546,7 +44593,7 @@ function memForm(m){
   var h = '<div class="ops-form">' +
     '<div class="ops-fw w2"><label class="ops-fl">Courriel *</label><input id="ops-m-email" type="email" value="' + esc(m.email || '') + '"' + (isNew ? '' : ' disabled') + '></div>' +
     '<div class="ops-fw w2"><label class="ops-fl">Nom</label><input id="ops-m-name" value="' + esc(m.name || '') + '"></div>' +
-    '<div class="ops-fw w2"><label class="ops-fl">Rôle</label><select id="ops-m-role"><option value="employee"' + (m.role === 'employee' ? ' selected' : '') + '>Employé (accès choisis ci-dessous)</option><option value="admin"' + (m.role === 'admin' ? ' selected' : '') + '>Administrateur (tout, y compris les comptes)</option></select></div>' +
+    '<div class="ops-fw w2"><label class="ops-fl">Rôle</label><select id="ops-m-role"><option value="employee"' + (m.role === 'employee' ? ' selected' : '') + '>' + (prods.length ? 'Employé (accès choisis ci-dessous)' : 'Employé (sans accès à Agent cybersec, réservé aux administrateurs)') + '</option><option value="admin"' + (m.role === 'admin' ? ' selected' : '') + '>Administrateur (tout, y compris les comptes)</option></select></div>' +
     (prods.indexOf('taiso') > -1 ? '<div class="ops-fw"><label class="ops-fl">Accès TAISO</label>' + accSel('ops-m-taiso', m.access && m.access.taiso || 'none') + '</div>' : '') +
     (prods.indexOf('itaf') > -1 ? '<div class="ops-fw"><label class="ops-fl">Accès iTAF</label>' + accSel('ops-m-itaf', m.access && m.access.itaf || 'none') + '</div>' : '') +
     (isNew ? '' : '<div class="ops-fw w2"><label class="ops-ck"><input type="checkbox" id="ops-m-active"' + (m.active ? ' checked' : '') + '> Compte actif</label></div>') + '</div>';
@@ -45893,6 +45940,7 @@ function noTxt(n){ return 'INC-' + ('0000' + n).slice(-4); }
 function mapRow(r){ return { id: r.id, no: noTxt(r.no), title: r.title, sev: r.sev, status: r.status, owner: r.owner || '', facts: r.facts || '', detected: r.detected, resolved: r.resolved, created: r.created, rev: r.rev, timeline: r.timeline || [], signals: [] }; }
 function shErr(e){
   var m = String((e && (e.message || e.error_description)) || e || '');
+  if(/not_subscribed/.test(m)) return 'Abonnement ou essai Agent cybersec requis pour modifier le registre. La consultation et l’export restent possibles.';
   if(/not_admin|not_authenticated/.test(m)) return 'Accès refusé : seuls les administrateurs de l’organisation peuvent utiliser le registre.';
   if(/conflict/.test(m)) return 'Cet incident a été modifié par un autre administrateur : la liste est rechargée, refaites votre modification.';
   if(/not_found/.test(m)) return 'Incident introuvable (peut-être supprimé par un autre administrateur).';
@@ -46204,15 +46252,31 @@ document.addEventListener('change', function(e){ var t = e.target; if(t && t.has
 A['cy-hard-export'] = function(){ var st = hardState(), rows = []; HARD.forEach(function(g){ g[1].forEach(function(it){ var a = it[3] ? hardAuto(it[3]) : null; rows.push([g[0], it[1], a || st[it[0]] || 'à évaluer', a ? 'automatique' : 'manuel']); }); }); V.exportCsv('posture-securite', ['Catégorie', 'Point', 'Réponse', 'Source'], rows); };
 
 /* ---------- onglet : accès et comptes ---------- */
-T.push({ id: 'acc', label: '🔑 Accès & comptes', render: function(){
+T.push({ id: 'acc', label: '🔑 Accès & comptes', after: function(){
+  var o = ST().org; if(!o || o.role !== 'admin' || !OPS.teamLoad) return;
+  if(C.teamAt && Date.now() - C.teamAt < 3000) return; C.teamAt = Date.now(); OPS.teamLoad();
+}, render: function(){
   ensureLoad(); if(!C.ready) return loadingBox();
   if(!ST().org) return '<div class="ops-note">La revue des accès nécessite une <b>organisation</b> (comptes administrateurs et employés). En mode local ou démonstration, il n’y a qu’un seul utilisateur.</div>';
   if(!C.members) return '<div class="ops-note warn">Liste des comptes indisponible.</div>';
+  var o = ST().org, adm = o.role === 'admin', pr = o.products || [], hasT = pr.indexOf('taiso') > -1, hasI = pr.indexOf('itaf') > -1;
   var lab = { none: 'Aucun', view: 'Lecture', edit: 'Modification' };
-  return '<p class="hint">Revue en lecture seule. Pour modifier un compte : TAISO ou iTAF › 👥 Équipe & accès.</p>' + tbl(['Compte', 'Rôle', 'TAISO', 'iTAF', 'État'], C.members.map(function(m){
-    return ['<b>' + esc(m.name || m.email) + '</b><br><span class="hint" style="margin:0">' + esc(m.email) + '</span>', m.role === 'admin' ? badge('Administrateur', 'warn') : 'Employé', m.role === 'admin' ? 'Tout' : lab[m.access && m.access.taiso || 'none'], m.role === 'admin' ? 'Tout' : lab[m.access && m.access.itaf || 'none'], !m.joined ? badge(m.expired ? 'Invitation expirée' : 'Invitation en attente', 'warn') : (m.active ? badge('Actif', 'ok') : badge('Désactivé', 'bad'))];
-  }), 'Aucun compte.');
+  var cols = ['Compte', 'Rôle'].concat(hasT ? ['TAISO'] : [], hasI ? ['iTAF'] : [], ['État'], adm ? [''] : []);
+  var rows = C.members.map(function(m){
+    var r = ['<b>' + esc(m.name || m.email) + '</b><br><span class="hint" style="margin:0">' + esc(m.email) + '</span>', m.role === 'admin' ? badge('Administrateur', 'warn') : 'Employé'];
+    if(hasT) r.push(m.role === 'admin' ? 'Tout' : lab[m.access && m.access.taiso || 'none']);
+    if(hasI) r.push(m.role === 'admin' ? 'Tout' : lab[m.access && m.access.itaf || 'none']);
+    r.push(!m.joined ? badge(m.expired ? 'Invitation expirée' : 'Invitation en attente', 'warn') : (m.active ? badge('Actif', 'ok') : badge('Désactivé', 'bad')));
+    if(adm) r.push(ib('✏️', 'mem-edit', { id: m.id }, 'Modifier') + (m.joined ? '' : ib('🔄', 'mem-reinvite', { id: m.id }, 'Renvoyer l’invitation')) + (m.self ? '' : ib('🗑', 'mem-del', { id: m.id }, m.joined ? 'Retirer' : 'Révoquer l’invitation')));
+    return r;
+  });
+  return (adm ? '<p>' + btn('+ Inviter un administrateur ou un employé', 'mem-new', null, 'primary') + '</p>' : '') +
+    '<p class="hint">Seuls les administrateurs utilisent Agent cybersec : invitez ici les personnes qui doivent partager le registre d’incidents (rôle administrateur). Une personne invitée se connecte avec le courriel invité et accepte l’invitation (valable 14 jours).</p>' + tbl(cols, rows, 'Aucun compte.');
 } });
+OPS.onTeam = function(list){
+  if(!Array.isArray(list) || ST().prod !== 'cybersec') return;
+  var j = JSON.stringify(list); if(j === C.mj) return; C.mj = j; C.members = list; OPS.render();
+};
 
 /* ---------- onglet : journal ---------- */
 T.push({ id: 'jrn', label: '📜 Journal', render: function(){
