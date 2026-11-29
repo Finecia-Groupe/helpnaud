@@ -1,6 +1,7 @@
 <!doctype html><html><head>
 <script>/* Lien de réinitialisation du mot de passe : repéré avant que le client d'authentification ne nettoie l'adresse. */
-(function(){ try{ var q = new URLSearchParams(location.search); window.__hnRecHint = q.get('account') === 'reset' && (!!q.get('code') || /(^|[#&])type=recovery(&|$)/.test(String(location.hash || ''))); window.__hnRecErr = q.get('account') === 'reset' && /(^|[#&?])error(_code)?=/.test(String(location.hash || '') + '&' + location.search); }catch(e){ window.__hnRecHint = false; } })();</script><script>(function(){var r=document.documentElement;try{var t=localStorage.getItem("helpnaud_theme"),m={"clair":"light","sombre":"dark","dégradé":"degrade"};if(!t)r.setAttribute("data-theme","light");else if(m[t])r.setAttribute("data-theme",m[t]);}catch(e){r.setAttribute("data-theme","light")}})();</script><style>html{background:#fff}html:not([data-theme="dark"]){background:linear-gradient(180deg,#fff 0%,#F3F6FA 55%,#E9EEF5 100%) fixed}html[data-theme="dark"]{background:#0A0F1C}html:not([data-theme="dark"]) body{background:transparent}</style><script>if(/[?&]private=1(&|$)/.test(location.search)){document.documentElement.classList.add("hn-private-tab");}</script><style>html.hn-private-tab:not(.hn-private-ready) body{visibility:hidden}</style><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+(function(){ try{ var q = new URLSearchParams(location.search); window.__hnRecHint = q.get('account') === 'reset' && (!!q.get('code') || /(^|[#&])type=recovery(&|$)/.test(String(location.hash || ''))); window.__hnJwt = function(t){ try{ var b = String(t || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); while(b.length % 4) b += '='; return JSON.parse(decodeURIComponent(escape(atob(b)))); }catch(e){ return null; } };
+  window.__hnRecErr = q.get('account') === 'reset' && /(^|[#&?])error(_code)?=/.test(String(location.hash || '') + '&' + location.search); }catch(e){ window.__hnRecHint = false; } })();</script><script>(function(){var r=document.documentElement;try{var t=localStorage.getItem("helpnaud_theme"),m={"clair":"light","sombre":"dark","dégradé":"degrade"};if(!t)r.setAttribute("data-theme","light");else if(m[t])r.setAttribute("data-theme",m[t]);}catch(e){r.setAttribute("data-theme","light")}})();</script><style>html{background:#fff}html:not([data-theme="dark"]){background:linear-gradient(180deg,#fff 0%,#F3F6FA 55%,#E9EEF5 100%) fixed}html[data-theme="dark"]{background:#0A0F1C}html:not([data-theme="dark"]) body{background:transparent}</style><script>if(/[?&]private=1(&|$)/.test(location.search)){document.documentElement.classList.add("hn-private-tab");}</script><style>html.hn-private-tab:not(.hn-private-ready) body{visibility:hidden}</style><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
   .fghlab-navbar{ position:sticky; top:0; z-index:30; display:flex; align-items:center; gap:8px; margin:0 0 10px; padding:6px 8px; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,.06); }
   .fghlab-navbar .btn{ padding:5px 12px; font-size:13px; white-space:nowrap; }
   .fghlab-navbar .btn:disabled{ opacity:.4; cursor:default; }
@@ -5280,6 +5281,7 @@
           </form>
         </div>
         <form id="cust-form-reset" style="display:none; gap:8px; flex-wrap:wrap; align-items:center;">
+          <p class="hint" id="cust-reset-who" style="width:100%; margin:0; font-weight:600;"></p>
           <input type="password" id="cust-reset-pw" autocomplete="new-password" placeholder="Nouveau mot de passe (8 caractères min.)" required minlength="8" style="border:1px solid var(--line); border-radius:9px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; width:260px;">
           <button type="submit" class="btn primary" style="padding:6px 12px; font-size:12.5px;">Enregistrer le mot de passe</button>
         </form>
@@ -6457,7 +6459,8 @@
     }else if(fghlabOwnerRecovery){
       showPw = true;
       text = 'Réinitialisation du mot de passe en cours.';
-      if(pwIntro) pwIntro.textContent = 'Choisissez un nouveau mot de passe pour votre compte propriétaire.';
+      var rcl = fghlabRecoveryTokens && window.__hnJwt ? window.__hnJwt(fghlabRecoveryTokens.access_token) : null;
+      if(pwIntro) pwIntro.textContent = rcl && rcl.email ? 'Compte concerné par ce lien : ' + rcl.email + '. Choisissez son nouveau mot de passe. Vous devrez ensuite vous reconnecter.' : 'Ce lien de réinitialisation n’est plus utilisable ici (déjà utilisé ou expiré). Redemandez-en un avec « Mot de passe oublié ».';
     }else if(fghlabOwnerCloud){
       showSigned = true;
       showPw = fghlabOwnerChangePwOpen;
@@ -6567,12 +6570,31 @@
     var wasRecovery = fghlabOwnerRecovery;
     fghlabOwnerMsg('', '');
     function fghlabTryUpdate(){ return sb.auth.updateUser({ password: pw1 }); }
-    // Secours : si aucune session n'existe (jeton non pris en compte automatiquement), on l'établit à partir des jetons du lien.
+    /* SÉCURITÉ : lors d'une réinitialisation, le mot de passe ne s'applique QU'AU compte du lien (jetons du lien), jamais à une session déjà ouverte sur cet appareil
+       (par exemple celle du propriétaire). On lie donc explicitement la session aux jetons du lien et on vérifie que le courriel correspond avant de modifier quoi que ce soit. */
+    if(wasRecovery){
+      var lk = fghlabRecoveryTokens, lc = lk && window.__hnJwt ? window.__hnJwt(lk.access_token) : null;
+      if(!lk || !lc || !lc.email){ var e0 = new Error('Ce lien de réinitialisation n’est plus utilisable (déjà utilisé, expiré ou ouvert dans un autre navigateur). Cliquez sur « Mot de passe oublié » pour en recevoir un nouveau, puis ouvrez-le une seule fois.'); e0.hnFriendly = true; return Promise.reject(e0).catch(function(e){ fghlabOwnerMsg('error', fghlabOwnerErrText(e)); }); }
+      return sb.auth.setSession(lk).then(function(r){
+        if(r && r.error) throw r.error;
+        var u = r && r.data && r.data.session && r.data.session.user;
+        if(!u || String(u.email || '').toLowerCase() !== String(lc.email).toLowerCase()){ var e1 = new Error('Vérification de sécurité : la session ne correspond pas au compte du lien. Aucun mot de passe n’a été modifié.'); e1.hnFriendly = true; throw e1; }
+        return fghlabTryUpdate().then(function(res){ if(res.error) throw res.error; return u.email; });
+      }).then(function(mail){
+        fghlabRecoveryTokens = null; fghlabOwnerRecovery = false; fghlabOwnerChangePwOpen = false;
+        try{ history.replaceState(null, '', location.pathname); }catch(e){}
+        var a = fghlabOwnerEl('fghlab-ownercloud-newpw'); if(a) a.value = '';
+        var b = fghlabOwnerEl('fghlab-ownercloud-newpw2'); if(b) b.value = '';
+        /* jamais de connexion automatique après une réinitialisation : on ferme la session et on demande de se reconnecter */
+        return sb.auth.signOut({ scope: 'local' }).catch(function(){}).then(function(){
+          fghlabOwnerCloud = null; fghlabOwnerRefresh();
+          var em = fghlabOwnerEl('fghlab-ownercloud-email'); if(em) em.value = mail;
+          fghlabOwnerMsg('ok', 'Mot de passe modifié pour ' + mail + '. Connectez-vous maintenant avec ce courriel et votre nouveau mot de passe.');
+        });
+      }).catch(function(e){ fghlabOwnerMsg('error', fghlabOwnerErrText(e)); });
+    }
     return sb.auth.getSession().then(function(g){
       var has = g && g.data && g.data.session;
-      if(!has && wasRecovery && fghlabRecoveryTokens){
-        return sb.auth.setSession(fghlabRecoveryTokens).then(function(r){ if(r && r.error) throw r.error; return fghlabTryUpdate(); });
-      }
       if(!has){
         var err = new Error(wasRecovery ? "Le lien de réinitialisation a expiré ou a déjà été utilisé. Cliquez sur « Mot de passe oublié » pour recevoir un nouveau lien, puis ouvrez-le une seule fois, dans ce même navigateur." : "Votre session a expiré. Reconnectez-vous puis réessayez.");
         err.hnFriendly = true; throw err;
@@ -14086,7 +14108,7 @@
     }catch(e){ custSb = null; }
     return custSb;
   }
-  var custUser = null, custProfile = null, custBusy = false, custRecovery = !!window.__hnRecHint;
+  var custUser = null, custProfile = null, custBusy = false, custRecovery = false;
   var hnEntryHome = null;
   function cEl(id){ return document.getElementById(id); }
   function custMsg(kind, text){
@@ -14133,6 +14155,7 @@
     var team = !!(custProfile && custProfile.kind === 'team');
     out.style.display = (custUser || custRecovery) ? 'none' : '';
     if(rs) rs.style.display = custRecovery ? 'flex' : 'none';
+    var rw = cEl('cust-reset-who'); if(rw) rw.textContent = custRecovery && window.__hnRecUser ? 'Compte concerné par ce lien : ' + (window.__hnRecUser.email || '') + '. Vous devrez vous reconnecter ensuite.' : '';
     if(inn) inn.style.display = (custUser && !custRecovery) ? '' : 'none';
     if(intro) intro.hidden = !!custUser || custRecovery;
     if(custUser && !custRecovery){
@@ -15302,18 +15325,40 @@
     if((f = cEl('cust-plans-btn'))) f.addEventListener('click', function(){ var b = cEl('btn-abonnements'); if(b) b.click(); });
     if((f = cEl('cust-form-reset'))) f.addEventListener('submit', function(ev){
       ev.preventDefault();
-      var cs = custSbInit(), pw = cEl('cust-reset-pw').value;
+      var cs = custSbInit(), pw = cEl('cust-reset-pw').value, ru = window.__hnRecUser;
       if(!cs) return;
+      if(!ru || !ru.id){ custRecovery = false; custRender(); try{ hnEntrySync(); }catch(e){} custMsg('error', 'Ce lien de réinitialisation n’est pas valide sur cet appareil. Demandez-en un nouveau avec « Mot de passe oublié ».'); return; }
       if(pw.length < 8){ custMsg('error', 'Mot de passe : 8 caractères minimum.'); return; }
-      cs.auth.updateUser({ password: pw }).then(function(res){
+      /* SÉCURITÉ : le mot de passe ne s'applique qu'au compte du lien. Si la session ouverte n'est pas exactement celle de la réinitialisation, on refuse. */
+      cs.auth.getSession().then(function(g){
+        var se = g && g.data && g.data.session;
+        if(!se || !se.user || se.user.id !== ru.id){ var e = new Error('sess'); e.hnMismatch = true; throw e; }
+        return cs.auth.updateUser({ password: pw });
+      }).then(function(res){
         if(res.error) throw res.error;
-        custRecovery = false; cEl('cust-reset-pw').value = ''; try{ history.replaceState(null, '', location.pathname); }catch(e){} custMsg('ok', 'Mot de passe modifié. Vous êtes connecté.'); return custRefreshSession().then(function(){ try{ hnEntrySync(); }catch(e){} });
-      }).catch(function(e){ custMsg('error', custErrText(e)); });
+        var mail = ru.email || '';
+        window.__hnRecUser = null; custRecovery = false; cEl('cust-reset-pw').value = '';
+        var c2 = cEl('cust-reset-pw2'); if(c2) c2.value = '';
+        try{ history.replaceState(null, '', location.pathname); }catch(e){}
+        /* jamais de connexion automatique après une réinitialisation : on ferme la session et on demande de se reconnecter avec ce courriel */
+        return cs.auth.signOut({ scope: 'local' }).catch(function(){}).then(function(){
+          custUser = null; custProfile = null; custRender(); try{ custTab('login'); }catch(e){}
+          var le = cEl('cust-login-email'); if(le) le.value = mail;
+          try{ hnEntrySync(); }catch(e){}
+          custMsg('ok', 'Mot de passe modifié pour ' + (mail || 'ce compte') + '. Connectez-vous maintenant avec ce courriel et votre nouveau mot de passe.');
+        });
+      }).catch(function(e){
+        if(e && e.hnMismatch){
+          window.__hnRecUser = null; custRecovery = false; cs.auth.signOut({ scope: 'local' }).catch(function(){}).then(function(){ custUser = null; custProfile = null; custRender(); try{ hnEntrySync(); }catch(x){} custMsg('error', 'Vérification de sécurité : la session ne correspond pas au compte du lien. Aucun mot de passe n’a été modifié. Redemandez un lien avec « Mot de passe oublié ».'); });
+          return;
+        }
+        custMsg('error', custErrText(e));
+      });
     });
     var cs = custSbInit();
-    if(cs) cs.auth.onAuthStateChange(function(event){
+    if(cs) cs.auth.onAuthStateChange(function(event, session){
       setTimeout(function(){
-        if(event === 'PASSWORD_RECOVERY'){ custRecovery = true; window.__hnRecDone = true; custRender(); try{ hnEntrySync(); }catch(e){} }
+        if(event === 'PASSWORD_RECOVERY'){ var rs0 = session; if(rs0 && rs0.user && rs0.user.id){ window.__hnRecUser = { id: rs0.user.id, email: rs0.user.email || '' }; custRecovery = true; window.__hnRecDone = true; window.__hnRecPending = false; custRender(); try{ hnEntrySync(); }catch(e){} } }
         else if(event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED'){ if(!custBusy) custRefreshSession(); }
         else if(event === 'SIGNED_OUT'){ custUser = null; custProfile = null; custRender(); }
       }, 0);
@@ -15322,14 +15367,14 @@
     var q = ''; try{ q = new URLSearchParams(location.search).get('account') || ''; }catch(e){}
     if(q === 'confirmed'){ setTimeout(function(){ try{ showView('settings'); }catch(e){} custMsg('ok', 'Courriel confirmé : vous pouvez vous connecter.'); }, 600); }
     if(q === 'reset'){
-      /* Réinitialisation : on reste sur la page d'entrée (connexion), jamais dans Réglages. */
-      if(window.__hnRecErr){ custRecovery = false; setTimeout(function(){ custRender(); try{ hnEntrySync(); }catch(e){} custMsg('error', 'Ce lien de réinitialisation est invalide, expiré ou déjà utilisé. Demandez-en un nouveau avec « Mot de passe oublié ».'); }, 400); }
-      else if(custRecovery){
-        setTimeout(function(){ try{ hnEntrySync(); }catch(e){} }, 0);
-        setTimeout(function(){ if(window.__hnRecDone || !custRecovery) return; var c = custSbInit(); if(!c) return;
-          c.auth.getSession().then(function(g){ if(g && g.data && g.data.session){ window.__hnRecDone = true; return; }
-            custRecovery = false; custRender(); try{ hnEntrySync(); }catch(e){}
-            custMsg('error', 'Le lien n’a pas pu être validé (expiré, déjà utilisé ou ouvert dans un autre navigateur). Demandez-en un nouveau avec « Mot de passe oublié » et ouvrez-le dans le même navigateur.'); }); }, 6000);
+      /* Réinitialisation : page d'entrée uniquement. Le formulaire n'apparaît QUE si le lien a réellement ouvert une session de réinitialisation sur cet appareil
+         (événement PASSWORD_RECOVERY) ; une session déjà ouverte (ex. propriétaire) n'est jamais utilisée pour ça. */
+      if(window.__hnRecErr){ window.__hnRecFailed = true; setTimeout(function(){ custRender(); try{ hnEntrySync(); }catch(e){} custMsg('error', 'Ce lien de réinitialisation est invalide, expiré ou déjà utilisé. Demandez-en un nouveau avec « Mot de passe oublié ».'); }, 400); }
+      else if(window.__hnRecHint){
+        window.__hnRecPending = true;
+        setTimeout(function(){ try{ hnEntrySync(); custMsg('', 'Validation du lien de réinitialisation…'); }catch(e){} }, 0);
+        setTimeout(function(){ if(window.__hnRecDone) return; window.__hnRecPending = false; window.__hnRecFailed = true; custRecovery = false; window.__hnRecUser = null; custRender(); try{ hnEntrySync(); }catch(e){}
+          custMsg('error', 'Ce lien n’a pas pu être validé sur cet appareil (expiré, déjà utilisé, ou ouvert dans un autre navigateur ou sur un autre appareil que celui qui l’a demandé). Aucun compte n’a été modifié. Demandez-en un nouveau avec « Mot de passe oublié » et ouvrez-le dans le même navigateur.'); }, 6000);
       }
     }
   })();
@@ -15361,7 +15406,7 @@
   }
   function hnEntrySync(){
     if(!document.getElementById('hn-gate')) return;
-    if(custRecovery && custSbInit()){ hnEntryOpen(); return; }   /* réinitialisation : toujours la page d'entrée, même sur un appareil équipe */
+    if((custRecovery || window.__hnRecPending) && custSbInit()){ hnEntryOpen(); return; }   /* réinitialisation : toujours la page d'entrée, même sur un appareil équipe */
     if(hnEntryBypass() || !custSbInit()){ hnEntryClose(); return; }
     aiServerSession().then(function(s){ if(s) hnEntryClose(); else hnEntryOpen(); }).catch(function(){ hnEntryOpen(); });
   }
