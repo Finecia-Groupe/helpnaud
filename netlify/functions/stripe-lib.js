@@ -18,9 +18,11 @@ const ALL_KEYS = [].concat(
 const OPS_PLANS = ['taiso', 'itaf', 'suite'];
 const opsPlanKey = (plan, interval) => 'ops_' + plan + '_' + interval;
 const opsSeatKey = interval => 'ops_utilisateur_' + interval;
+/* Agent cybersec : abonnement PROPRE par organisation (99 $ US/mois ou 990 $ US/an), autonome ou ajouté à TAISO / iTAF. */
+const opsCyberKey = interval => 'ops_cybersec_' + interval;
 const OPS_LOTS = { taiso: { key: 'ops_lot_taiso_100', doc: 100, ai: 0 }, itaf: { key: 'ops_lot_itaf_10', doc: 0, ai: 10 }, suite: { key: 'ops_lot_suite', doc: 100, ai: 10 } };
 const OPS_MAX_EXTRA_SEATS = 10;   // 5 inclus + 10 = 15 ; au-delà : Institution sur devis
-const OPS_KEYS = [].concat(OPS_PLANS.reduce((a, p) => a.concat(INTERVALS.map(i => opsPlanKey(p, i))), []), INTERVALS.map(opsSeatKey), Object.keys(OPS_LOTS).map(k => OPS_LOTS[k].key));
+const OPS_KEYS = [].concat(OPS_PLANS.reduce((a, p) => a.concat(INTERVALS.map(i => opsPlanKey(p, i))), []), INTERVALS.map(opsSeatKey), INTERVALS.map(opsCyberKey), Object.keys(OPS_LOTS).map(k => OPS_LOTS[k].key));
 
 /* Forfait « Base » : montant libre de 1 $ à 20 $ US (paiement unique), 20 crédits par dollar (= 1 crédit par 5 cents). */
 const BASE = { MIN_CENTS: 500, MAX_CENTS: 2000, CREDITS_PER_5_CENTS: 1, CURRENCY: 'usd' };
@@ -97,13 +99,14 @@ function planFromSubscription(sub) {
 /* Forfait d'organisation, rythme et sièges supplémentaires à partir d'un abonnement Stripe. */
 function opsFromSubscription(sub) {
   const items = (sub && sub.items && sub.items.data) || [];
-  let plan = null, interval = null, extra = 0, m;
+  let plan = null, interval = null, extra = 0, cyber = null, m;
   items.forEach(it => {
     const lk = (it.price && it.price.lookup_key) || '';
     if ((m = /^ops_(taiso|itaf|suite)_(mensuel|annuel)$/.exec(lk))) { plan = m[1]; interval = m[2]; }
     else if (/^ops_utilisateur_(mensuel|annuel)$/.test(lk)) extra += Number(it.quantity || 0);
+    else if ((m = /^ops_cybersec_(mensuel|annuel)$/.exec(lk))) cyber = m[1];
   });
-  return { plan, interval, extra };
+  return { plan, interval, extra, cyber };
 }
 const isOpsSubscription = sub => !!((sub && sub.metadata && sub.metadata.org_id) || ((sub && sub.items && sub.items.data) || []).some(it => /^ops_/.test((it.price && it.price.lookup_key) || '')));
 
@@ -111,4 +114,4 @@ const isOpsSubscription = sub => !!((sub && sub.metadata && sub.metadata.org_id)
  * Désactivable sans changer le code : variable Netlify STRIPE_REQUIRE_TERMS = 0. */
 const CONSENT = process.env.STRIPE_REQUIRE_TERMS === '0' ? {} : { consent_collection: { terms_of_service: 'required' } };
 
-module.exports = { BASE, baseCredits, baseCents, CONSENT, OPS_PLANS, OPS_LOTS, OPS_KEYS, OPS_MAX_EXTRA_SEATS, opsPlanKey, opsSeatKey, opsFromSubscription, isOpsSubscription, SB_URL, SB_PUB, SB_SECRET, SITE, PLANS, INTERVALS, PACKS, INSTITUTION_KEY, ALL_KEYS, planKey, packKey, reply, stripe, userFromToken, rest, rpc, eq, fetchPrices, planFromSubscription };
+module.exports = { BASE, baseCredits, baseCents, CONSENT, OPS_PLANS, OPS_LOTS, OPS_KEYS, OPS_MAX_EXTRA_SEATS, opsPlanKey, opsSeatKey, opsCyberKey, opsFromSubscription, isOpsSubscription, SB_URL, SB_PUB, SB_SECRET, SITE, PLANS, INTERVALS, PACKS, INSTITUTION_KEY, ALL_KEYS, planKey, packKey, reply, stripe, userFromToken, rest, rpc, eq, fetchPrices, planFromSubscription };
