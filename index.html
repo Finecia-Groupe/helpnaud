@@ -44460,6 +44460,15 @@ function opsApi(body){
       .then(function(r){ return r.json().catch(function(){ return {}; }); }).catch(function(){ return { ok: false, message: 'Connexion impossible. Vérifiez votre réseau.' }; });
   });
 }
+/* Courriel d'invitation : le serveur vérifie lui-même l'administrateur et l'invitation (netlify/functions/invite-mail.js). */
+function inviteMail(email){
+  var tk = typeof window.__hnAiToken === 'function' ? Promise.resolve(window.__hnAiToken()).catch(function(){ return null; }) : Promise.resolve(null);
+  return tk.then(function(t){
+    if(!t) return { ok: false };
+    return fetch('/.netlify/functions/invite-mail', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify({ org_id: ST.org.id, email: email }) })
+      .then(function(r){ return r.json().catch(function(){ return {}; }); }).catch(function(){ return { ok: false }; });
+  });
+}
 function usd(c){ return c && typeof c.amount === 'number' ? (c.amount / 100).toLocaleString('fr-CA', { maximumFractionDigits: 2 }) + ' $ US' : '—'; }
 var BILL_PLANS = [['taiso', 'TAISO', 'Gestion et rapprochement des opérations'], ['itaf', 'iTAF', 'Contrôles et analyse des anomalies'], ['suite', 'TAISO + iTAF', 'Suite intégrée']];
 var BILL_LOTS = [['taiso', 'Lot TAISO', '100 unités documentaires'], ['itaf', 'Lot iTAF', '10 analyses IA'], ['suite', 'Lot Suite', '100 unités + 10 analyses IA']];
@@ -44602,12 +44611,16 @@ function memForm(m){
     var acc = { taiso: g('#ops-m-taiso'), itaf: g('#ops-m-itaf') }, role = g('#ops-m-role');
     var p = isNew ? rpc('ops_member_invite', { p_org: ST.org.id, p_email: g('#ops-m-email'), p_name: g('#ops-m-name'), p_role: role, p_access: acc })
       : rpc('ops_member_update', { p_org: ST.org.id, p_member: m.id, p_role: role, p_access: acc, p_active: d.querySelector('#ops-m-active').checked });
-    p.then(function(r){ toast(isNew ? (r && r.has_account ? 'Invitation enregistrée : la personne la verra en se connectant et devra l’accepter.' : 'Invitation enregistrée (aucun courriel n’est envoyé automatiquement) : prévenez la personne ; elle doit se connecter avec ce courriel (créer son compte HelpNaud au besoin) et l’accepter.') : 'Compte mis à jour.'); teamLoad(); }).catch(function(e){ toast(errTxt(e)); });
+    p.then(function(r){
+      if(!isNew){ toast('Compte mis à jour.'); teamLoad(); return; }
+      var em = g('#ops-m-email').trim();
+      return inviteMail(em).then(function(j){ toast(j && j.ok ? 'Invitation enregistrée et courriel envoyé à ' + em + '.' : 'Invitation enregistrée, mais le courriel n’a pas pu être envoyé' + (j && j.message ? ' (' + j.message + ')' : '') + ' : prévenez la personne ; elle doit se connecter avec ce courriel et accepter.'); teamLoad(); });
+    }).catch(function(e){ toast(errTxt(e)); });
   } }, { label: 'Annuler' }]);
 }
 OPS.A['mem-new'] = function(){ memForm(null); };
 OPS.A['mem-edit'] = function(a){ var m = (team.list || []).filter(function(x){ return x.id === a.getAttribute('data-id'); })[0]; if(m) memForm(m); };
-OPS.A['mem-reinvite'] = function(a){ var m = (team.list || []).filter(function(x){ return x.id === a.getAttribute('data-id'); })[0]; if(!m) return; rpc('ops_member_invite', { p_org: ST.org.id, p_email: m.email, p_name: m.name || '', p_role: m.role, p_access: m.access }).then(function(){ toast('Invitation renvoyée (valable 14 jours).'); teamLoad(); }).catch(function(e){ toast(errTxt(e)); }); };
+OPS.A['mem-reinvite'] = function(a){ var m = (team.list || []).filter(function(x){ return x.id === a.getAttribute('data-id'); })[0]; if(!m) return; rpc('ops_member_invite', { p_org: ST.org.id, p_email: m.email, p_name: m.name || '', p_role: m.role, p_access: m.access }).then(function(){ return inviteMail(m.email); }).then(function(j){ toast(j && j.ok ? 'Invitation renvoyée par courriel à ' + m.email + ' (valable 14 jours).' : 'Invitation renouvelée (14 jours), mais le courriel n’a pas pu être envoyé' + (j && j.message ? ' (' + j.message + ')' : '') + '.'); teamLoad(); }).catch(function(e){ toast(errTxt(e)); }); };
 OPS.A['mem-del'] = function(a){ if(!confirm('Retirer ce compte de l’organisation ?')) return; rpc('ops_member_remove', { p_org: ST.org.id, p_member: a.getAttribute('data-id') }).then(function(){ toast('Compte retiré.'); teamLoad(); }).catch(function(e){ toast(errTxt(e)); }); };
 OPS.A['org-rename'] = function(){ var n = prompt('Nouveau nom de l’organisation', ST.org.name); if(!n) return; rpc('ops_org_rename', { p_org: ST.org.id, p_name: n }).then(function(){ return loadOrgs(); }).then(function(){ pickOrg(); render(); }).catch(function(e){ toast(errTxt(e)); }); };
 
