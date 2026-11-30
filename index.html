@@ -45958,7 +45958,7 @@ function loadShared(){
 }
 function shRun(label, p, ok){
   if(SH.busy) return; SH.busy = true;
-  p.then(function(r){ SH.busy = false; if(ok) ok(r); OPS.render(); }, function(e){ SH.busy = false; toast(shErr(e)); if(/conflict|not_found/.test(String(e && e.message))) loadShared().then(function(){ OPS.render(); }); else OPS.render(); });
+  p.then(function(r){ SH.busy = false; if(ok) ok(r); OPS.render(); loadShared().then(function(){ OPS.render(); }); }, function(e){ SH.busy = false; toast(shErr(e)); if(/conflict|not_found/.test(String(e && e.message))) loadShared().then(function(){ OPS.render(); }); else OPS.render(); });
 }
 function shPut(list, row){ var r = mapRow(row), f = false; list.forEach(function(x, i){ if(x.id === r.id){ list[i] = r; f = true; } }); if(!f) list.unshift(r); list.sort(function(a, b){ return (b.no > a.no) - (b.no < a.no); }); }
 var STAT = ['nouveau', 'en analyse', 'confiné', 'résolu', 'clos'], SEVS = ['critique', 'attention', 'info'];
@@ -46061,7 +46061,10 @@ A['cy-undis'] = function(a){ var d = J('hn_cyber_dis_' + okey(), {}); delete d[a
 A['cy-ask'] = function(a){ var it = getAn().items.filter(function(x){ return x.key === a.getAttribute('data-k'); })[0]; if(!it) return; C.ai.ctx = itemText(it, true); C.ai.q = 'Analyse ce signal : qu’est-ce qui est observé, qu’est-ce qui reste à vérifier, et quelles étapes proposes-tu ?'; C.ai.text = ''; OPS.d.UI.cybersec.tab = 'ia'; OPS.render(); };
 
 /* ---------- onglet : registre d'incidents ---------- */
-T.push({ id: 'inc', label: '📓 Registre d’incidents', render: function(){
+T.push({ id: 'inc', label: '📓 Registre d’incidents', after: function(){
+  /* registre partagé : recharge la liste du serveur à l’ouverture (au plus toutes les 15 s) pour voir les incidents créés par un autre administrateur */
+  if(SH.on && (!SH.at || Date.now() - SH.at > 15000)){ SH.at = Date.now(); loadShared().then(function(){ OPS.render(); }); }
+}, render: function(){
   ensureLoad(); var a = incs(), f = D.UI.cybersec.f.inc || {}, st = f.st || '';
   var list = a.filter(function(i){ return !st || i.status === st; });
   var h = '<div class="ops-act">' + btn('+ Nouvel incident', 'cy-inc-new', null, 'primary') + btn('Exporter CSV', 'cy-inc-export') + '</div>' +
