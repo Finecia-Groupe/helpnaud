@@ -45858,10 +45858,10 @@ function flat(o, p, out){
 
 /* ---------- champs reconnus (alias, par ordre de priorité) ---------- */
 var ALIAS = {
-  time: ['timestamp', 'time', 'eventtime', 'createddatetime', 'timecreated', 'timegenerated', 'creationtime', 'activitydatetime', 'systemtime', 'idtime', 'datetime', 'dateandtime', 'dateheure', 'horodatage', 'date', 'datetimeutc', 'utctime', 'receivedtime', 'ts', 'tsutc', 'heure'],
+  time: ['timestamp', 'time', 'eventtime', 'createddatetime', 'timecreated', 'timegenerated', 'creationtime', 'activitydatetime', 'systemtime', 'idtime', 'datetime', 'dateandtime', 'dateheure', 'horodatage', 'date', 'datetimeutc', 'utctime', 'receivedtime', 'ts', 'tsutc', 'heure', 'quand'],
   user: ['userprincipalname', 'upn', 'targetusername', 'actoremail', 'useridentityusername', 'username', 'user', 'account', 'accountname', 'subjectusername', 'initiatedbyuserprincipalname', 'email', 'principal', 'qui', 'utilisateur', 'compte', 'login', 'who', 'actor'],
   ip: ['ipaddress', 'ip', 'clientip', 'sourceip', 'sourceipaddress', 'srcip', 'src', 'ipaddr', 'callerip', 'remoteaddr', 'sourcenetworkaddress', 'workstationip', 'adresseip', 'remotehost', 'rhost'],
-  action: ['eventname', 'operationname', 'activitydisplayname', 'activity', 'eventsname', 'events0name', 'action', 'operation', 'eventdescription', 'eventtype', 'event', 'eventid', 'type', 'category', 'message'],
+  action: ['quoi', 'eventname', 'operationname', 'activitydisplayname', 'activity', 'eventsname', 'events0name', 'action', 'operation', 'eventdescription', 'eventtype', 'event', 'eventid', 'type', 'category', 'message'],
   outcome: ['resultat', 'statut', 'statuserrorcode', 'resulttype', 'outcome', 'eventoutcome', 'result', 'success', 'status', 'resultreason', 'failurereason'],
   country: ['locationcountryorregion', 'countryorregion', 'country', 'geocountry', 'srccountry', 'pays', 'location'],
   app: ['appdisplayname', 'application', 'app', 'clientappused', 'resource', 'service', 'computer', 'hostname', 'host', 'device'],
@@ -46068,10 +46068,13 @@ function parse(text, opts){
     if(rows.length < 2){ res.error = 'trop_court'; res.format = 'csv'; return res; }
     var rr = recordsFromRows(rows); recs = rr.recs; cols = rr.cols; res.format = 'csv'; ctx.lines = recs.length;
   }
+  if(res.format === 'csv' && cols.length < 2){ res.error = 'pas_un_journal'; res.events = []; ctx.rejected = recs.length; return res; }
   res.tabular = true; res.columns = cols;
   res.profile = opts.profile && opts.profile !== 'auto' ? opts.profile : profileOf(cols, recs);
   var am = autoMap(cols); res.map = {}; FIELDS.forEach(function(f){ res.map[f] = opts.map && f in opts.map ? opts.map[f] : am[f]; });
   res.auto = am;
+  var nothing = FIELDS.every(function(f){ return !res.map[f]; }), avg = cols.reduce(function(a, c){ return a + c.length; }, 0) / Math.max(1, cols.length);
+  if(res.format === 'csv' && nothing && (cols.length < 3 || avg > 25)){ res.error = 'pas_un_journal'; res.tabular = false; res.events = []; ctx.rejected = recs.length; return res; }
   if(!res.map.time && res.profile !== 'windows_csv'){ res.error = 'sans_heure'; res.events = []; res.recs = recs; ctx.rejected = recs.length; return res; }
   var evs = [];
   recs.forEach(function(r){
@@ -46115,6 +46118,7 @@ var RE_PERS = /(sudo_persistance|service_installe|tache_planifiee_creee|schedule
 var RE_DEF = /(sudo_defense|politique_audit_modifiee|regle_pare_feu_modifiee|((disable|desactiv|turn[\s_-]*off|stop|remove|delete|reset)[\s_-]*(of[\s_-]*)?(the[\s_-]*)?[\w\s_-]{0,25}(mfa|multi[\s_-]*factor|2sv|two[\s_-]*step|logging|audit|firewall|defender|antivirus|policy|politique)))/i;
 var RE_LOCK = /(compte_verrouille|lockout|locked[\s_-]*out|account[\s_-]*locked|verrouill)/i;
 
+function fd(ms){ var d = new Date(ms), p = function(n){ return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 function detail(e){ var a = []; if(e.ip) a.push('adresse=' + e.ip); if(e.country) a.push('pays=' + e.country); if(e.app) a.push(e.app); if(e.detail) a.push(e.detail); return a.join('; '); }
 function evView(e){ return { at: e.at, who: e.who, action: e.action, detail: detail(e) }; }
 function analyze(events, opts){
@@ -46205,7 +46209,7 @@ function analyze(events, opts){
   evs.forEach(function(e){
     var txt = e.action + ' ' + e.detail;
     if(RE_CLEAR.test(txt)){ add('journal_efface', 'critique', e.who, e.at, { detail: detail(e) }, [e]); sens.push(e); }
-    else if(RE_PRIV.test(e.action)){ add('privilege', RE_PRIV_HI.test(txt) ? 'critique' : 'attention', e.who, e.at, { detail: detail(e) }, [e], T.privilege[0] + (RE_PRIV_HI.test(txt) ? ' (groupe ou rôle à privilèges élevés)' : '')); sens.push(e); }
+    else if(RE_PRIV.test(e.action)){ var hi = RE_PRIV_HI.test((/^sudo_/.test(e.action) ? '' : e.action) + ' ' + e.detail.replace(/en tant que \S+ :/g, '')); add('privilege', hi ? 'critique' : 'attention', e.who, e.at, { detail: detail(e) }, [e], T.privilege[0] + (hi ? ' (groupe ou rôle à privilèges élevés)' : '')); sens.push(e); }
     else if(RE_PERS.test(e.action)){ add('persistance', 'attention', e.who, e.at, { detail: detail(e) }, [e]); sens.push(e); }
     else if(RE_DEF.test(txt)){ add('defense', /(audit|logging|journal)/i.test(txt) ? 'critique' : 'attention', e.who, e.at, { detail: detail(e) }, [e]); sens.push(e); }
     if(/^(root|administrator|administrateur|admin)$/.test(e.who) && e.outcome === 'success' && /ssh_succes|connexion_reussie|login|logon/.test(e.action) && e.ip && !isPrivateIp(e.ip)) add('admin_direct', 'attention', e.who, e.at, { detail: detail(e) }, [e]);
@@ -46217,7 +46221,7 @@ function analyze(events, opts){
     if(!e.who) return;
     var s = suspSucc.filter(function(x){ return x.who === e.who && x.at <= e.at && e.at - x.at <= 2 * 3600000; })[0]; if(!s) return;
     var k = e.who + '|' + s.at; if(done[k]) return; done[k] = 1;
-    add('enchainement', 'critique', e.who, s.at, { detail: 'connexion à ' + new Date(s.at).toLocaleString('fr-CA') + (s.ip ? ' depuis ' + s.ip : '') + ', puis « ' + e.action + ' » ' + Math.max(1, Math.round((e.at - s.at) / 60000)) + ' min plus tard' }, [s, e]);
+    add('enchainement', 'critique', e.who, s.at, { detail: 'connexion le ' + fd(s.at) + (s.ip ? ' depuis ' + s.ip : '') + ', puis « ' + e.action + ' » ' + Math.max(1, Math.round((e.at - s.at) / 60000)) + ' min plus tard' }, [s, e]);
   });
   /* 8) balayage de ports */
   var bp = {}; evs.forEach(function(e){ if(e.ip && e.dport) (bp[e.ip] = bp[e.ip] || []).push(e); });
@@ -46587,7 +46591,7 @@ var LG = { parts: [], an: null, busy: false, err: '', fmt: 'auto', pasted: '', r
 var LG_FMT = [['auto', 'Détection automatique'], ['csv', 'CSV'], ['json', 'JSON'], ['jsonl', 'JSON Lines (.jsonl / .ndjson)'], ['syslog', 'Syslog / journaux texte'], ['windows_xml', 'Windows Security (XML)']];
 var LG_PROF = { generic: 'Format générique', entra: 'Microsoft Entra / 365 (connexions)', google: 'Google Workspace (connexions)', windows: 'Windows Security (XML)', windows_csv: 'Windows Security (CSV)', syslog: 'Syslog', helpnaud: 'Journal d’activité HelpNaud exporté' };
 var LG_FLD = [['time', 'Heure'], ['user', 'Compte'], ['ip', 'Adresse IP'], ['action', 'Action'], ['outcome', 'Résultat'], ['country', 'Pays'], ['app', 'Application ou poste'], ['dport', 'Port de destination']];
-var LG_ERR = { evtx: 'Le format .evtx (binaire) n’est pas lu ici. Dans l’Observateur d’événements, utilisez « Enregistrer les événements sous… » au format XML, ou exportez en CSV (Get-WinEvent | Export-Csv).', vide: 'Le fichier est vide.', trop_court: 'Le fichier ne contient pas d’en-tête suivi de lignes de données.', sans_heure: 'Aucune colonne d’heure reconnue : choisissez-la dans « Ajuster les champs reconnus ».', aucun_evenement: 'Aucun événement exploitable dans ce fichier (voir les lignes rejetées).', gros: 'Fichier trop volumineux (maximum 50 Mo) : découpez-le par période.', lecture: 'Le fichier n’a pas pu être lu.' };
+var LG_ERR = { evtx: 'Le format .evtx (binaire) n’est pas lu ici. Dans l’Observateur d’événements, utilisez « Enregistrer les événements sous… » au format XML, ou exportez en CSV (Get-WinEvent | Export-Csv).', vide: 'Le fichier est vide.', trop_court: 'Le fichier ne contient pas d’en-tête suivi de lignes de données.', sans_heure: 'Aucune colonne d’heure reconnue : choisissez-la dans « Ajuster les champs reconnus ».', aucun_evenement: 'Aucun événement exploitable dans ce fichier (voir les lignes rejetées).', gros: 'Fichier trop volumineux (maximum 50 Mo) : découpez-le par période.', lecture: 'Le fichier n’a pas pu être lu.', pas_un_journal: 'Ce fichier ne ressemble pas à un journal : aucune colonne ni structure reconnue (texte libre ?). Choisissez un export CSV, JSON, XML ou syslog.' };
 function CLE(){ return window.__cyberLogs; }
 function readText(f){
   return new Promise(function(res, rej){
