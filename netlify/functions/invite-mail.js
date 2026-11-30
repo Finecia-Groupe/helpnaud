@@ -15,7 +15,7 @@ const hits = new Map(), sent = new Map();
 function limited(k) { const n = Date.now(), a = (hits.get(k) || []).filter(t => n - t < 3600000); a.push(n); hits.set(k, a); return a.length > 20; }
 
 function build(org, by, role, name) {
-  const link = L.SITE + '/', r = role === 'admin' ? 'administrateur' : 'membre';
+  const link = L.SITE + '/', r = role === 'admin' ? 'administrateur' : 'employé';
   const subject = 'Invitation à rejoindre « ' + org + ' » sur HelpNaud';
   const text = (name ? 'Bonjour ' + name + ',\n\n' : 'Bonjour,\n\n') + by + ' vous invite à rejoindre l’organisation « ' + org + ' » sur HelpNaud (rôle : ' + r + ').\n\n' +
     '1. Ouvrez ' + link + ' et connectez-vous avec cette adresse courriel (créez votre compte HelpNaud au besoin).\n2. Acceptez l’invitation affichée. Elle est valable 14 jours.\n\n' +
