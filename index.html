@@ -45907,7 +45907,7 @@ function normOutcome(v, action){
   return '';
 }
 function mkEvent(o){
-  return { at: o.at, who: str(o.who).trim().toLowerCase(), ip: cleanIp(o.ip), action: trunc(str(o.action).trim().toLowerCase(), 120), outcome: o.outcome || '', country: trunc(str(o.country).trim(), 40), app: trunc(str(o.app), 60), dport: str(o.dport).trim(), dst: cleanIp(o.dst), detail: trunc(o.detail, 300), n: o.n || 0 };
+  return { at: o.at, org: trunc(str(o.org || '').trim().toLowerCase(), 60), who: str(o.who).trim().toLowerCase(), ip: cleanIp(o.ip), action: trunc(str(o.action).trim().toLowerCase(), 120), outcome: o.outcome || '', country: trunc(str(o.country).trim(), 40), app: trunc(str(o.app), 60), dport: str(o.dport).trim(), dst: cleanIp(o.dst), detail: trunc(o.detail, 300), n: o.n || 0 };
 }
 
 /* ---------- Windows Security ---------- */
@@ -46072,14 +46072,14 @@ function cloudTrailEvent(rec, map, n, ctx){
   var oc = cl ? (/^success/i.test(cl) ? 'success' : 'failure') : (err ? 'failure' : '');
   var rp = []; Object.keys(rec).forEach(function(k){ if(/^requestParameters\./.test(k) && rec[k] !== '' && rec[k] != null && rp.length < 4) rp.push(k.replace(/^requestParameters\./, '') + '=' + trunc(rec[k], 70)); });
   var det = [rv(rec, ctx, 'awsregion') ? 'région=' + rv(rec, ctx, 'awsregion') : '', rp.join('; '), rv(rec, ctx, 'additionaleventdatamfaused') ? 'MFA=' + rv(rec, ctx, 'additionaleventdatamfaused') : '', err ? 'erreur=' + err : ''].filter(Boolean).join('; ');
-  return mkEvent({ at: at, who: who, ip: rv(rec, ctx, 'sourceipaddress'), action: act, outcome: oc, app: rv(rec, ctx, 'eventsource'), detail: det, n: n });
+  return mkEvent({ at: at, who: who, ip: rv(rec, ctx, 'sourceipaddress'), action: act, outcome: oc, app: rv(rec, ctx, 'eventsource'), org: rv(rec, ctx, 'recipientaccountid') || rv(rec, ctx, 'useridentityaccountid'), detail: det, n: n });
 }
 function githubEvent(rec, map, n, ctx){
   var tm = rv(rec, ctx, 'timestamp') || rv(rec, ctx, 'createdat'), at = parseTime(/^\d{10,13}$/.test(tm) ? +tm : tm, ctx); if(!isFinite(at)) return null;
   var act = rv(rec, ctx, 'action'), oc = /(failed|failure|blocked|denied)/i.test(act) ? 'failure' : (/^(user\.login|oauth_authorization\.create|two_factor|sso)/i.test(act) ? 'success' : '');
   var cc = rv(rec, ctx, 'actorlocationcountrycode') || rv(rec, ctx, 'actorlocationcountryname') || rv(rec, ctx, 'actorlocation');
   var det = kvDetail(rec, ctx, ['org', 'repo', 'user', 'team', 'permission', 'visibility', 'name', 'transport_protocol_name'], '');
-  return mkEvent({ at: at, who: rv(rec, ctx, 'actor'), ip: rv(rec, ctx, 'actorip'), action: act, outcome: oc, country: cc, app: rv(rec, ctx, 'org') || rv(rec, ctx, 'repo'), detail: det, n: n });
+  return mkEvent({ at: at, who: rv(rec, ctx, 'actor'), ip: rv(rec, ctx, 'actorip'), action: act, outcome: oc, country: cc, app: rv(rec, ctx, 'org') || rv(rec, ctx, 'repo'), org: rv(rec, ctx, 'org'), detail: det, n: n });
 }
 function recToEvent(rec, map, prof, n, ctx){
   if(prof === 'windows_csv'){ var w = winFromMessage(rec, map, n, ctx); if(w) return w; }
@@ -46189,6 +46189,8 @@ var T = {
   hors_heures: ['Connexions réussies en dehors des heures habituelles', 'Une connexion de nuit est un indice faible à lui seul ; il devient pertinent combiné à d’autres signaux (nouvelle adresse, actions sensibles).', 'Vérifier si la personne travaillait à ces heures (fuseau horaire, urgence, tâche planifiée).', 'Aucune action si l’explication est confirmée.'],
   journal_efface: ['Journal d’audit effacé ou journalisation arrêtée', 'Effacer ou désactiver les journaux est un geste typique pour cacher des traces. Il est rarement légitime en dehors d’une maintenance planifiée.', 'Identifier qui l’a fait, quand, et si une maintenance était prévue. Récupérer les journaux depuis une copie centralisée si elle existe.', 'Traiter comme prioritaire : isoler le compte concerné, conserver les preuves, activer l’envoi des journaux vers un stockage séparé.'],
   privilege: ['Ajout de privilèges ou de membres à un groupe', 'L’élévation de privilèges est une étape fréquente des compromissions : l’attaquant s’octroie des droits pour durer et élargir son accès.', 'Vérifier que la demande était autorisée, par qui, et que le niveau accordé est nécessaire.', 'Retirer les droits non justifiés et documenter la décision.'],
+  sequence: ['Séquence suspecte : plusieurs règles déclenchées sur le même compte', 'Plusieurs règles se sont déclenchées sur les mêmes événements : c’est une seule séquence, présentée en une carte pour éviter les alertes en double. Chaque règle seule peut être innocente ; leur enchaînement est plus parlant.', 'Parcourir la chronologie ci-dessous et confirmer chaque étape avec la personne par un autre canal.', 'Si elle ne reconnaît pas la séquence : désactiver la session, changer le mot de passe, révoquer les accès ajoutés et conserver les preuves.'],
+  acces_cree: ['Clé, jeton ou accès créé', 'Une clé d’accès, un jeton ou une clé SSH créés donnent un accès durable qui survit à un changement de mot de passe. C’est une technique courante de persistance, mais aussi un geste normal pour une automatisation.', 'Vérifier qui l’a créé, pour quel usage, et s’il est toujours nécessaire.', 'Révoquer la clé ou le jeton s’il n’est pas reconnu ; sinon limiter ses droits et fixer une date d’expiration.'],
   persistance: ['Installation de service ou tâche planifiée', 'Un service ou une tâche planifiée créés peuvent servir à garder un accès après redémarrage. Ils sont aussi courants lors d’installations légitimes.', 'Vérifier le nom, le fichier lancé et l’auteur ; comparer avec les installations prévues.', 'Désactiver et conserver une copie si l’origine est inconnue.'],
   defense: ['Affaiblissement d’une protection (authentification multifacteur, journalisation, pare-feu, politique d’audit)', 'Désactiver une protection ouvre la porte à des actions que la détection n’aurait pas laissées passer.', 'Vérifier si le changement a été demandé et approuvé, et rétablir la protection si ce n’est pas le cas.', 'Rétablir la protection et revoir qui a le droit de la modifier.'],
   enchainement: ['Enchaînement évocateur : accès inhabituel suivi d’une action sensible', 'Une connexion inhabituelle (après des échecs ou depuis une nouvelle adresse) suivie, peu après, d’une action sensible est un schéma typique de compte compromis. Chaque élément seul peut être innocent ; leur enchaînement mérite une vérification rapide.', 'Contacter la personne par un autre canal et confirmer chaque action de la séquence.', 'Si elle ne reconnaît pas ces actions : désactiver le compte, changer le mot de passe, révoquer les accès ajoutés, conserver les preuves.'],
@@ -46202,7 +46204,8 @@ var T = {
 var RE_CLEAR = /(journal_audit_efface|journal_efface|clear(ed)?[\s_-]*(the[\s_-]*)?(event|audit|security)?[\s_-]*log|log[\s_-]*clear|audit[\s_-]*log[\s_-]*(clear|delet)|stoplogging|deletetrail|updatetrail|efface[\s_-]*(le[\s_-]*)?journal)/i;
 var RE_PRIV = /(attach(user|role|group)policy|put(user|role|group)policy|addusertogroup|createloginprofile|updateloginprofile|createpolicyversion|setdefaultpolicyversion|org\.(add|invite|update)_member|team\.add_member|repo\.add_member|business\.add_admin|enterprise\.add_admin|sudo_privilege|groupe_securite_ajout|ajout_groupe|add[\s_-]*member[\s_-]*to[\s_-]*(a[\s_-]*)?role|add[\s_-]*(eligible[\s_-]*)?member|role[\s_-]*assign|grant|add_privilege|privilege[\s_-]*grant|elevat|sudo_root|adduser.*(admin|root))/i;
 var RE_PRIV_HI = /(admin|root|wheel|sudo|domain admins|owner|propriétaire|superuser|global)/i;
-var RE_PERS = /(createaccesskey|createuser\b|createaccesskey|oauth_access\.create|personal_access_token\.create|public_key\.create|deploy_key\.create|org\.add_outside_collaborator|integration_installation\.create|hook\.create|sudo_persistance|service_installe|tache_planifiee_creee|scheduled[\s_-]*task|service[\s_-]*install)/i;
+var RE_KEY = /(createaccesskey|oauth_access\.create|personal_access_token\.create|public_key\.create|deploy_key\.create)/i;
+var RE_PERS = /(createuser\b|org\.add_outside_collaborator|integration_installation\.create|hook\.create|sudo_persistance|service_installe|tache_planifiee_creee|scheduled[\s_-]*task|service[\s_-]*install)/i;
 var RE_DEF = /(deleteflowlogs|disablesecurityhub|deletedetector|stopconfigurationrecorder|deleteconfigrule|deactivatemfadevice|deletevirtualmfadevice|disablekey|scheduledkeydeletion|protected_branch\.(destroy|policy_override)|org\.disable_(two_factor_requirement|oauth_app_restrictions)|business\.disable_two_factor_requirement|secret_scanning\.disable|repo\.disable_secret_scanning|sudo_defense|politique_audit_modifiee|regle_pare_feu_modifiee|((disable|d[ée]sactiv|turn[\s_-]*off|stop|remove|delete|reset)[\s_-]*(of[\s_-]*)?(the[\s_-]*)?[\w\s_-]{0,25}(mfa|multi[\s_-]*factor|2sv|two[\s_-]*step|logging|audit|firewall|defender|antivirus|policy|politique)))/i;
 var RE_EXPO = /(repo\.change_visibility|repo\.access|putbucketacl|putbucketpolicy|putbucketpublicaccessblock|deletebucketpublicaccessblock)/i;
 var RE_LOCK = /(compte_verrouille|lockout|locked[\s_-]*out|account[\s_-]*locked|verrouill)/i;
@@ -46234,7 +46237,8 @@ function analyze(events, opts){
   var items = [];
   function add(code, sev, who, at, extra, list, title){
     var t = T[code], key = 'lg|' + code + '|' + (who || extra.ip || '') + '|' + at;
-    items.push({ key: key, th: thText(code, TH, from, to), cat: 'journaux', sub: code, who: who || '', at: at, sev: sev, title: title || t[0], detail: extra.detail || '', why: t[1], check: t[2], action: t[3], evs: (list || []).slice(0, MAX_EVS).map(evView), nev: (list || []).length });
+    var it = { key: key, th: thText(code, TH, from, to), cat: 'journaux', sub: code, who: who || '', at: at, sev: sev, title: title || t[0], detail: extra.detail || '', why: t[1], check: t[2], action: t[3], evs: (list || []).slice(0, MAX_EVS).map(evView), nev: (list || []).length };
+    Object.defineProperty(it, '_raw', { value: (list || []).slice(), enumerable: false }); items.push(it);
   }
   var AUTH = /(fail|echec|invalid|denied|login|logon|log[\s_-]?in|sign[\s_-]?in|connexion|auth|ssh|pam|kerberos|password|mot_de_passe|identifiant)/i;
   var LOGIN = /(login|logon|log[\s_-]?in|sign[\s_-]?in|connexion|ssh_succes|accepted|auth|session_ouverte|kerberos|validation_ntlm)/i;
@@ -46284,7 +46288,7 @@ function analyze(events, opts){
     lastSucc[s.who] = s.at;
     var ips = {}; prev.forEach(function(f){ if(f.ip) ips[f.ip] = 1; });
     var same = s.ip && ips[s.ip], sev = prev.length >= TH.succAfterFailCrit || same ? 'critique' : 'attention';
-    add('succes_apres_echecs', sev, s.who, s.at, { detail: prev.length + ' échec(s) dans les 30 min précédentes, puis connexion réussie' + (s.ip ? ' depuis ' + s.ip : '') + (same ? ' (même adresse que des échecs)' : '') }, prev.slice(-8).concat([s]));
+    add('succes_apres_echecs', sev, s.who, s.at, { detail: prev.length + ' échec(s) dans les 30 min précédentes, puis connexion réussie' + (s.ip ? ' depuis ' + s.ip : '') + (same ? ' (même adresse que des échecs)' : '') }, prev.slice(-50).concat([s]));
     s._susp = true;
   });
   /* 4) verrouillages */
@@ -46321,6 +46325,7 @@ function analyze(events, opts){
     else if(e._hn && /^member_/i.test(e.action) && /(→|->)\s*(administrateur|admin)\b/i.test(e.detail)){ add('privilege', 'critique', e.who, e.at, { detail: detail(e) }, [e], T.privilege[0] + ' (rôle administrateur)'); sens.push(e); }
     else if(e._hn && /^settings$/i.test(e.action) && /d[ée]sactiv/i.test(e.detail)){ add('defense', 'attention', e.who, e.at, { detail: detail(e) }, [e]); sens.push(e); }
     else if(RE_EXPO.test(e.action) && /(public|allusers|authenticatedusers|"\*")/i.test(e.detail + ' ' + e.action)){ add('exposition', 'attention', e.who, e.at, { detail: detail(e) }, [e]); sens.push(e); }
+    else if(RE_KEY.test(e.action)){ add('acces_cree', 'attention', e.who, e.at, { detail: detail(e) }, [e]); sens.push(e); }
     else if(RE_PERS.test(e.action)){ add('persistance', 'attention', e.who, e.at, { detail: detail(e) }, [e]); sens.push(e); }
     else if(RE_DEF.test(txt)){ add('defense', /(audit|logging|journal)/i.test(txt) ? 'critique' : 'attention', e.who, e.at, { detail: detail(e) }, [e]); sens.push(e); }
     if(/^(root|administrator|administrateur|admin)$/.test(e.who) && e.outcome === 'success' && /ssh_succes|connexion_reussie|login|logon/.test(e.action) && e.ip && !isPrivateIp(e.ip)) add('admin_direct', 'attention', e.who, e.at, { detail: detail(e) }, [e]);
@@ -46337,13 +46342,47 @@ function analyze(events, opts){
     if(!e.who) return;
     var s = suspSucc.filter(function(x){ return x.who === e.who && x.at <= e.at && e.at - x.at <= 2 * 3600000; })[0]; if(!s) return;
     var k = e.who + '|' + s.at; if(done[k]) return; done[k] = 1;
-    add('enchainement', 'critique', e.who, s.at, { detail: 'connexion le ' + fd(s.at) + (s.ip ? ' depuis ' + s.ip : '') + ', puis « ' + e.action + ' » ' + Math.max(1, Math.round((e.at - s.at) / 60000)) + ' min plus tard' }, [s, e]);
+    add('enchainement', 'critique', e.who, s.at, { detail: 'connexion le {{t:' + s.at + '}}' + (s.ip ? ' depuis ' + s.ip : '') + ', puis « ' + e.action + ' » ' + Math.max(1, Math.round((e.at - s.at) / 60000)) + ' min plus tard' }, [s, e]);
   });
   /* 8) balayage de ports */
   var bp = {}; evs.forEach(function(e){ if(e.ip && e.dport) (bp[e.ip] = bp[e.ip] || []).push(e); });
   Object.keys(bp).forEach(function(ip){ var a = bp[ip], i = 0; while(i < a.length){ var j = i, ports = {}; ports[a[i].dport] = 1; while(j + 1 < a.length && a[j + 1].at - a[i].at <= 5 * 60000){ j++; ports[a[j].dport] = 1; }
     var np = Object.keys(ports).length; if(np >= TH.ports){ add('balayage', isPrivateIp(ip) ? 'attention' : 'attention', '', a[i].at, { ip: ip, detail: np + ' ports différents en ' + Math.max(1, Math.round((a[j].at - a[i].at) / 60000)) + ' min depuis ' + ip + (isPrivateIp(ip) ? ' (adresse interne)' : '') }, a.slice(i, j + 1), T.balayage[0] + ' (' + ip + ')'); i = j + 1; } else i++; } });
   var SEVN = { critique: 3, attention: 2, info: 1 };
+
+  /* 9) fusion des alertes d'une même séquence : même compte, même organisation, événements communs ou périodes qui se chevauchent */
+  if(opts.merge !== false) (function(){
+    function acct(it){ if(it.who) return it.who; var w = {}, k = 0, last = ''; (it._raw || []).forEach(function(e){ if(e.who && !w[e.who]){ w[e.who] = 1; k++; last = e.who; } }); return k === 1 ? last : ''; }
+    function orgOf(it){ var c = {}, k = []; (it._raw || []).forEach(function(e){ if(e.org && !c[e.org]){ c[e.org] = 1; k.push(e.org); } }); return k.length > 1 ? '*' + it.key : (k[0] || ''); }
+    function span(it){ var a = Infinity, b = -Infinity; (it._raw || []).forEach(function(e){ if(e.at < a) a = e.at; if(e.at > b) b = e.at; }); return [a, b]; }
+    var cand = items.filter(function(it){ return it.sev !== 'info' && it._raw && it._raw.length && acct(it); });
+    cand.forEach(function(it){ it._a = acct(it); it._o = orgOf(it); it._s = span(it); it._g = it; });
+    function root(x){ while(x._g !== x) x = x._g; return x; }
+    for(var i = 0; i < cand.length; i++) for(var j = i + 1; j < cand.length; j++){
+      var A = cand[i], B = cand[j]; if(A._a !== B._a || A._o !== B._o) continue;
+      var shared = A._raw.some(function(e){ return B._raw.indexOf(e) >= 0; });
+      var overl = A._s[0] <= B._s[1] && B._s[0] <= A._s[1];
+      if(shared || overl){ var ra = root(A), rb = root(B); if(ra !== rb) rb._g = ra; }
+    }
+    var groups = {}; cand.forEach(function(it){ var r = root(it); (groups[r.key] = groups[r.key] || { r: r, m: [] }).m.push(it); });
+    var PRI = { enchainement: 0, succes_apres_echecs: 1, bruteforce: 2 };
+    Object.keys(groups).forEach(function(k){
+      var g = groups[k].m; if(g.length < 2) return;
+      g.sort(function(a, b){ var pa = PRI[a.sub] != null ? PRI[a.sub] : 9, pb = PRI[b.sub] != null ? PRI[b.sub] : 9; return pa - pb || SEVN[b.sev] - SEVN[a.sev]; });
+      var evl = []; g.forEach(function(it){ it._raw.forEach(function(e){ if(evl.indexOf(e) < 0) evl.push(e); }); });
+      evl.sort(function(a, b){ return a.at - b.at; });
+      var sev = g.reduce(function(m, it){ return SEVN[it.sev] > SEVN[m] ? it.sev : m; }, 'info'), p = g[0], t0 = evl[0].at, t1 = evl[evl.length - 1].at;
+      var m = { key: 'lg|sequence|' + p._a + '|' + t0, th: '', cat: 'journaux', sub: 'sequence', who: p._a, at: t0, sev: sev, title: T.sequence[0],
+        detail: g.length + ' règles déclenchées · ' + evl.length + ' événements sur ' + Math.max(1, Math.round((t1 - t0) / 60000)) + ' min' + (p._o && p._o.charAt(0) !== '*' ? ' · organisation ' + p._o : ''),
+        why: T.sequence[1], check: T.sequence[2], action: T.sequence[3],
+        rules: g.map(function(it){ return { sub: it.sub, title: it.title, sev: it.sev, th: it.th, detail: it.detail }; }),
+        evs: evl.slice(0, 200).map(evView), nev: evl.length };
+      Object.defineProperty(m, '_raw', { value: evl, enumerable: false });
+      var drop = {}; g.forEach(function(it){ drop[it.key] = 1; });
+      items = items.filter(function(it){ return !drop[it.key]; }); items.push(m);
+    });
+    cand.forEach(function(it){ delete it._a; delete it._o; delete it._s; delete it._g; });
+  })();
   items.sort(function(a, b){ return SEVN[b.sev] - SEVN[a.sev] || b.at - a.at; });
   /* synthèse */
   var us = {}, ips = {}, fi = {}, fu = {}, nf = 0, ns = 0;
@@ -46352,7 +46391,7 @@ function analyze(events, opts){
   return { items: items, summary: { events: evs.length, users: Object.keys(us).length, ips: Object.keys(ips).length, failures: nf, successes: ns, topIps: top(fi), topUsers: top(fu), from: evs.length ? evs[0].at : null, to: evs.length ? evs[evs.length - 1].at : null } };
 }
 
-var API = { VERSION: 'hn4', DEFAULTS: DEFAULTS, parse: parse, analyze: analyze, parseTime: parseTime, FIELDS: FIELDS, ALIAS: ALIAS, autoMap: autoMap, isPrivateIp: isPrivateIp, T: T, MAX_LINES: MAX_LINES };
+var API = { VERSION: 'hn5', DEFAULTS: DEFAULTS, parse: parse, analyze: analyze, parseTime: parseTime, FIELDS: FIELDS, ALIAS: ALIAS, autoMap: autoMap, isPrivateIp: isPrivateIp, T: T, MAX_LINES: MAX_LINES };
 if(typeof module !== 'undefined' && module.exports) module.exports = API; else root.__cyberLogs = API;
 })(typeof window !== 'undefined' ? window : this);
 </script>
@@ -46729,6 +46768,7 @@ function lgAnalyze(){
   var CL = CLE(), c = cfg(), ev = lgEvents();
   if(!ev.length){ LG.an = null; return; }
   LG.an = CL.analyze(ev, { from: c.from, to: c.to, th: c.lg });
+  if(LG.an) LG.an.items.forEach(function(it){ it.detail = String(it.detail || '').replace(/\{\{t:(\d+)\}\}/g, function(m, n){ return fmtD(+n); }); (it.rules || []).forEach(function(r){ r.detail = String(r.detail || '').replace(/\{\{t:(\d+)\}\}/g, function(m, n){ return fmtD(+n); }); }); });
 }
 function lgAudit(){
   var n = LG.parts.reduce(function(s, p){ return s + (p.res && p.res.events ? p.res.events.length : 0); }, 0), rj = LG.parts.reduce(function(s, p){ return s + (p.res && p.res.stats ? p.res.stats.rejected : 0); }, 0);
@@ -46782,8 +46822,9 @@ function lgItemHtml(it, dis){
   return '<div class="card" style="margin:10px 0' + (it.dismissed ? ';opacity:.6' : '') + '"><div>' + badge(it.sev === 'critique' ? 'Critique' : it.sev === 'attention' ? 'À vérifier' : 'Information', col) + ' <b>' + esc(it.title) + '</b></div>' +
     '<div class="hint" style="margin:4px 0">' + (it.who ? 'Compte : <b>' + esc(it.who) + '</b> · ' : '') + esc(fmtD(it.at)) + (it.detail ? ' · ' + esc(it.detail) : '') + '</div>' +
     '<p style="margin:6px 0"><b>Pourquoi vérifier :</b> ' + esc(it.why) + '</p><p style="margin:6px 0"><b>À vérifier :</b> ' + esc(it.check) + '</p><p style="margin:6px 0"><b>Action proposée :</b> ' + esc(it.action) + '</p>' +
+    (it.rules && it.rules.length ? '<div style="margin:6px 0"><b>Règles déclenchées (' + it.rules.length + ') :</b><ul style="margin:4px 0 4px 18px;padding:0">' + it.rules.map(function(r){ return '<li class="hint" data-lg-rule="' + esc(r.sub) + '"><b>' + esc(r.title) + '</b> (' + (r.sev === 'critique' ? 'Critique' : r.sev === 'attention' ? 'À vérifier' : 'Information') + ')' + (r.th ? ' — ' + esc(r.th) : '') + '</li>'; }).join('') + '</ul></div>' : '') +
     (it.th ? '<p class="hint" style="margin:6px 0"><b>Règle appliquée :</b> ' + esc(it.th) + ' <span style="opacity:.7">(réglable dans ⚙️ Seuils)</span></p>' : '') +
-    (it.evs && it.evs.length ? '<details><summary class="hint" style="cursor:pointer">Événements (' + (it.nev || it.evs.length) + ')</summary><div class="hint">' + it.evs.map(function(e){ return esc(fmtD(e.at)) + ' · ' + esc(e.who) + ' · <b>' + esc(e.action) + '</b>' + (e.detail ? ' · ' + esc(e.detail) : ''); }).join('<br>') + '</div></details>' : '') +
+    (it.evs && it.evs.length ? '<details><summary class="hint" style="cursor:pointer">' + (it.rules ? 'Chronologie' : 'Événements') + ' (' + (it.nev || it.evs.length) + ')</summary><div class="hint">' + it.evs.map(function(e){ return esc(fmtD(e.at)) + ' · ' + esc(e.who) + ' · <b>' + esc(e.action) + '</b>' + (e.detail ? ' · ' + esc(e.detail) : ''); }).join('<br>') + '</div></details>' : '') +
     '<div class="ops-act" style="margin-top:8px">' + btn('Ouvrir un incident', 'cy-lg-inc', { k: it.key }, 'primary') + btn('Demander à l’assistant', 'cy-lg-ask', { k: it.key }) + (it.dismissed ? btn('Réactiver', 'cy-undis', { k: it.key }) : btn('Écarter (faux positif)', 'cy-dis', { k: it.key })) + '</div></div>';
 }
 T.push({ id: 'logs', label: '📥 Journaux importés', render: function(){
