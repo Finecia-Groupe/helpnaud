@@ -137,10 +137,11 @@ const SEARCH_MICRO = 10000;   // ≈ 0,01 $ par recherche web
 /* Détection d'une question qui demande des données actuelles (météo, cours, scores, actualité…). */
 const RT_RE = /(m[ée]t[ée]o|temp[ée]rature (actuelle|aujourd|à|a |de |d.)|pr[ée]visions? m[ée]t|quel temps|il fait (chaud|froid|beau)|(cours|prix|valeur) (actuel|du jour|de l.action|du bitcoin|du p[ée]trole|de l.or)|taux de change|cours de la bourse|nasdaq|\btsx\b|cac ?40|dernières? nouvelles|actualit[ée]s? (du jour|r[ée]centes?|de ce)|score (du|des|final)|r[ée]sultats? (du|des) (match|jeux)|weather|forecast|stock price|exchange rate|latest news|noticias de hoy|tiempo en|wetter|vorhersage|(recherche|cherche|trouve|fais une recherche|va chercher)[^.?!\n]{0,40}(sur le web|sur internet|en ligne|sur google|google)|(sur le web|sur internet|sur google|google scholar)|articles? (r[ée]cents?|de moins de|publi[ée]s?)|(derni[eè]res?|plus r[ée]cent(e|s)?) (version|[ée]tudes?|donn[ée]es|chiffres|publications?|r[ée]gle|loi|taux)|en ce moment|cette (semaine|ann[ée]e) 20\d\d|(en vigueur|toujours valide|encore valable)|search (the )?(web|internet|online)|look (it )?up online)/i;
 const NO_SEARCH_RE = /^\s*(exporte|export|donne(-moi)?|fournis(-moi)?|envoie(-moi)?|g[ée]n[èe]re|cr[ée]e|pr[ée]pare|transforme|convertis|reformule|traduis|r[ée]sume|corrige)\b[^]{0,160}\b(pdf|word|docx|excel|xlsx|powerpoint|pptx|pr[ée]sentation|conversation|discussion|[ée]change|clavardage|ce texte|ce qui pr[ée]c[èe]de)\b[^]{0,80}$/i;
+function stripDoc(t){ const c = String(t || ''), i = c.indexOf(DOC_MARK); return i >= 0 ? c.slice(0, i) : c; }
 function needsRealtime(msgs){
   const users = (msgs || []).filter(m => m && m.role === 'user' && typeof m.content === 'string').slice(-3);
   if (!users.length) return false;
-  const last = users[users.length - 1].content;
+  const last = stripDoc(users[users.length - 1].content);   // le texte d’un fichier joint ne doit pas déclencher de recherche web
   if (NO_SEARCH_RE.test(last) && !/(sur le web|sur internet|sur google|en ligne|r[ée]cent|actuel|aujourd)/i.test(last)) return false;   // simple export ou reformulation : aucune recherche inutile
   if (RT_RE.test(last)) return true;
   // réponse courte à une question précédente (« Ville d’Ottawa ») : on regarde le message utilisateur précédent
@@ -492,7 +493,9 @@ exports.handler = async function(event){
   const noSearchAsked = /sans\s+(aucune\s+)?(la\s+)?(recherche|internet|web)|pas\s+de\s+recherche|ne\s+(fais|cherche)\s+pas\s+de\s+recherche|texte\s+uniquement/i.test(lastUserTxt);   // demande explicite : pas de recherche web
   const isWriting = /^\s*(r[ée]dige|[ée]cris|pr[ée]pare|g[ée]n[èe]re|cr[ée]e|fais|donne|propose|reformule|traduis|corrige)\b/i.test(lastUserTxt);   // tâche de rédaction : pas de recherche automatique
   if (noSearchAsked) { research.web = false; research.pub = false; research.spec = false; research.auto = false; }   // « sans recherche web » : respecté même si le bouton de recherche est activé
-  const wantsSearch = !noSearchAsked && (needsRealtime(msgs) || (deepMode && !isWriting && lastUserTxt.replace(/\s+/g, ' ').trim().length >= 25));
+  const hasDoc = lastUserTxt.indexOf(DOC_MARK) >= 0;   // fichier joint (CSV, journal…) : analyse de ses données, pas de recherche web automatique (elle faisait dépasser le délai du serveur)
+  const askedSources = /(sur le web|sur internet|sur google|en ligne|\bsources?\b|r[ée]f[ée]rences?|[ée]tudes?\b|bibliograph|litt[ée]rature|publications?)/i.test(stripDoc(lastUserTxt).replace(/^[\s\S]*Question\s*:/, ''));
+  const wantsSearch = !noSearchAsked && (!hasDoc || askedSources) && (needsRealtime(msgs) || (deepMode && !isWriting && lastUserTxt.replace(/\s+/g, ' ').trim().length >= 25));
   if (!wantJson && !research.web && available('anthropic') && wantsSearch) {
     if (research.auto) { research.web = true; autoSearched = true; } else needsWeb = true;
   }
