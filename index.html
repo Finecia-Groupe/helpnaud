@@ -46213,7 +46213,7 @@ var RE_LOCK = /(compte_verrouille|lockout|locked[\s_-]*out|account[\s_-]*locked|
 function fd(ms){ var d = new Date(ms), p = function(n){ return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 function detail(e){ var a = []; if(e.ip) a.push('adresse=' + e.ip); if(e.country) a.push('pays=' + e.country); if(e.app) a.push(e.app); if(e.detail) a.push(e.detail); return a.join('; '); }
 function evView(e){ return { at: e.at, who: e.who, action: e.action, detail: detail(e) }; }
-var DEFAULTS = { failBurst: 10, failWindow: 15, failCrit: 30, spray: 5, sprayCrit: 10, succAfterFail: 5, succAfterFailCrit: 10, delBurst: 5, delCrit: 20, exportFiles: 5, ports: 20, histMin: 3 };
+var DEFAULTS = { failBurst: 10, failWindow: 15, failCrit: 30, spray: 5, sprayCrit: 10, succAfterFail: 5, succAfterFailCrit: 10, delBurst: 5, delCrit: 20, exportFiles: 5, ports: 20, histMin: 3, seqGap: 30 };
 function thOf(o){ var t = {}; Object.keys(DEFAULTS).forEach(function(k){ var v = o && o[k] != null ? +o[k] : NaN; t[k] = isFinite(v) && v >= 1 ? Math.round(v) : DEFAULTS[k]; }); if(t.failCrit < t.failBurst) t.failCrit = t.failBurst; if(t.sprayCrit < t.spray) t.sprayCrit = t.spray; if(t.succAfterFailCrit < t.succAfterFail) t.succAfterFailCrit = t.succAfterFail; if(t.delCrit < t.delBurst) t.delCrit = t.delBurst; return t; }
 function thText(code, t, from, to){
   switch(code){
@@ -46355,13 +46355,14 @@ function analyze(events, opts){
     function acct(it){ if(it.who) return it.who; var w = {}, k = 0, last = ''; (it._raw || []).forEach(function(e){ if(e.who && !w[e.who]){ w[e.who] = 1; k++; last = e.who; } }); return k === 1 ? last : ''; }
     function orgOf(it){ var c = {}, k = []; (it._raw || []).forEach(function(e){ if(e.org && !c[e.org]){ c[e.org] = 1; k.push(e.org); } }); return k.length > 1 ? '*' + it.key : (k[0] || ''); }
     function span(it){ var a = Infinity, b = -Infinity; (it._raw || []).forEach(function(e){ if(e.at < a) a = e.at; if(e.at > b) b = e.at; }); return [a, b]; }
+    var GAP = TH.seqGap * 60000;
     var cand = items.filter(function(it){ return it.sev !== 'info' && it._raw && it._raw.length && acct(it); });
     cand.forEach(function(it){ it._a = acct(it); it._o = orgOf(it); it._s = span(it); it._g = it; });
     function root(x){ while(x._g !== x) x = x._g; return x; }
     for(var i = 0; i < cand.length; i++) for(var j = i + 1; j < cand.length; j++){
       var A = cand[i], B = cand[j]; if(A._a !== B._a || A._o !== B._o) continue;
       var shared = A._raw.some(function(e){ return B._raw.indexOf(e) >= 0; });
-      var overl = A._s[0] <= B._s[1] && B._s[0] <= A._s[1];
+      var overl = A._s[0] - GAP <= B._s[1] && B._s[0] - GAP <= A._s[1];
       if(shared || overl){ var ra = root(A), rb = root(B); if(ra !== rb) rb._g = ra; }
     }
     var groups = {}; cand.forEach(function(it){ var r = root(it); (groups[r.key] = groups[r.key] || { r: r, m: [] }).m.push(it); });
@@ -46372,7 +46373,7 @@ function analyze(events, opts){
       var evl = []; g.forEach(function(it){ it._raw.forEach(function(e){ if(evl.indexOf(e) < 0) evl.push(e); }); });
       evl.sort(function(a, b){ return a.at - b.at; });
       var sev = g.reduce(function(m, it){ return SEVN[it.sev] > SEVN[m] ? it.sev : m; }, 'info'), p = g[0], t0 = evl[0].at, t1 = evl[evl.length - 1].at;
-      var m = { key: 'lg|sequence|' + p._a + '|' + t0, th: '', cat: 'journaux', sub: 'sequence', who: p._a, at: t0, sev: sev, title: T.sequence[0],
+      var m = { key: 'lg|sequence|' + p._a + '|' + t0, th: 'fusion de plusieurs alertes du même compte et de la même organisation : événements communs, ou étapes espacées de ' + TH.seqGap + ' min au plus', cat: 'journaux', sub: 'sequence', who: p._a, at: t0, sev: sev, title: T.sequence[0],
         detail: g.length + ' règles déclenchées · ' + evl.length + ' événements sur ' + Math.max(1, Math.round((t1 - t0) / 60000)) + ' min' + (p._o && p._o.charAt(0) !== '*' ? ' · organisation ' + p._o : ''),
         why: T.sequence[1], check: T.sequence[2], action: T.sequence[3],
         rules: g.map(function(it){ return { sub: it.sub, title: it.title, sev: it.sev, th: it.th, detail: it.detail }; }),
@@ -47064,7 +47065,7 @@ T.push({ id: 'cfg', label: '⚙️ Seuils', render: function(){
     '<div class="ops-fw"><label class="ops-fl">…critique dès</label><input id="cy-c-crit" type="number" min="2" value="' + c.burstCrit + '"></div>' +
     '<div class="ops-fw"><label class="ops-fl">Période analysée (jours)</label><input id="cy-c-days" type="number" min="1" max="365" value="' + c.days + '"></div></div>' + lgThForm(c) + '<p>' + btn('Enregistrer', 'cy-cfg-save', null, 'primary') + ' ' + btn('Remettre les valeurs par défaut des journaux importés', 'cy-cfg-lgreset') + '</p>';
 } });
-var LG_TH = [['failBurst', 'Échecs de connexion : à vérifier dès (par adresse ou par compte)'], ['failWindow', '…en combien de minutes'], ['failCrit', '…critique dès (échecs)'], ['spray', 'Comptes visés par une même adresse : à vérifier dès'], ['sprayCrit', '…critique dès (comptes)'], ['succAfterFail', 'Connexion réussie après échecs : échecs minimum'], ['succAfterFailCrit', '…critique dès (échecs)'], ['delBurst', 'Suppressions en série (15 min) : à vérifier dès'], ['delCrit', '…critique dès'], ['exportFiles', 'Export volumineux : à partir de (fichiers ou lignes)'], ['ports', 'Balayage : ports différents en 5 min depuis une adresse'], ['histMin', 'Connexions déjà vues requises avant de signaler une nouveauté (adresse, pays, appareil)']];
+var LG_TH = [['failBurst', 'Échecs de connexion : à vérifier dès (par adresse ou par compte)'], ['failWindow', '…en combien de minutes'], ['failCrit', '…critique dès (échecs)'], ['spray', 'Comptes visés par une même adresse : à vérifier dès'], ['sprayCrit', '…critique dès (comptes)'], ['succAfterFail', 'Connexion réussie après échecs : échecs minimum'], ['succAfterFailCrit', '…critique dès (échecs)'], ['delBurst', 'Suppressions en série (15 min) : à vérifier dès'], ['delCrit', '…critique dès'], ['exportFiles', 'Export volumineux : à partir de (fichiers ou lignes)'], ['ports', 'Balayage : ports différents en 5 min depuis une adresse'], ['histMin', 'Connexions déjà vues requises avant de signaler une nouveauté (adresse, pays, appareil)'], ['seqGap', 'Fusion en une séquence : écart maximal entre deux étapes du même compte (minutes)']];
 function lgThForm(c){
   var CL = CLE(), D = (CL && CL.DEFAULTS) || {}, v = c.lg || {};
   return '<h3 style="margin:16px 0 4px">Journaux importés</h3><p class="hint">Valeurs utilisées par l’analyse des journaux importés. Chaque signal indique la règle appliquée ; changez ici les seuils si une alerte vous semble trop sensible ou pas assez. Les heures habituelles ci-dessus s’appliquent aussi.</p><div class="ops-form">' +
