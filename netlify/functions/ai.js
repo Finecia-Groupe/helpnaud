@@ -661,6 +661,7 @@ exports.handler = async function(event){
     }
   }
   let webFailed = false;
+  const wlog = { wanted: false, launched: 0, completed: 0, ms: 0, outcome: 'none', reason: '', searches: 0, sources: 0, budgetMs: 0, maxUses: 0, refund: null };   // journal de la recherche web (une ligne « ai search » par demande)
   let lastErr = null, label = attempts[0] + ':' + modelFor(attempts[0], tier.band);
   for (const provider of attempts) {
     const model = modelFor(provider, tier.band); label = provider + ':' + model;
@@ -677,9 +678,11 @@ exports.handler = async function(event){
         if (web) {   // la recherche web ne doit pas consommer tout le délai : au besoin on répond sans elle avec le temps restant
           wctl = new AbortController(); const rest = deadline - Date.now(); const webMs = hasDoc ? Math.max(6000, rest - 7000) : Math.max(5000, Math.min(rest * 0.45, rest - 9000));   // fichier joint : réponse courte, la recherche peut occuper l’essentiel du délai
           ctl.signal.addEventListener('abort', () => wctl.abort()); wtimer = setTimeout(() => wctl.abort(), webMs);
+          wlog.wanted = true; wlog.launched = 1; wlog.t0 = Date.now(); wlog.budgetMs = Math.round(webMs); wlog.maxUses = web.maxUses; console.log('ai web start', label, 'budget=' + wlog.budgetMs + 'ms', 'maxUses=' + web.maxUses);
         }
-        try { return await ADAPTERS[provider]({ model, max: maxTokUse, system: systemFull, messages: msgs, images, web, connectors: !!web || connAuto, signal: wctl ? wctl.signal : ctl.signal }); }
-        catch (we) { if (!web || (we && we.name === 'AbortError' && ctl.signal.aborted)) throw we; if (web && !ctl.signal.aborted && we && we.name === 'AbortError') console.log('ai web timeout -> sans recherche', label); webFailed = true; return await ADAPTERS[provider]({ model, max: maxTokUse, system: system + (wantJson ? '' : researchSystem(research, false)) + (hasDoc && !wantJson ? '\n\nFICHIER JOINT : réponds de façon structurée mais concise (une page au plus) : les chiffres du fichier sont déjà exacts.' : ''), messages: msgs, images, web: null, signal: ctl.signal }); }
+        try { const wo = await ADAPTERS[provider]({ model, max: maxTokUse, system: systemFull, messages: msgs, images, web, connectors: !!web || connAuto, signal: wctl ? wctl.signal : ctl.signal }); if (web) { wlog.ms = Date.now() - wlog.t0; wlog.outcome = 'done'; wlog.completed = 1; wlog.searches = wo.searches || 0; wlog.sources = ((wo.sources || []).length) || ((wo.found || []).length); wlog.reason = 'stop=' + (wo.why || ''); } return wo; }
+        catch (we) { if (web) { wlog.ms = Date.now() - wlog.t0; const ab = we && we.name === 'AbortError'; wlog.outcome = ab ? (ctl.signal.aborted ? 'abort_deadline' : 'abort_budget') : 'error'; wlog.reason = ab ? (ctl.signal.aborted ? 'délai global du serveur atteint' : 'budget de temps de la recherche (' + wlog.budgetMs + ' ms) dépassé') : String(we && we.message || '').slice(0, 120); }
+          if (!web || (we && we.name === 'AbortError' && ctl.signal.aborted)) throw we; if (web && !ctl.signal.aborted && we && we.name === 'AbortError') console.log('ai web timeout -> sans recherche', label); webFailed = true; return await ADAPTERS[provider]({ model, max: maxTokUse, system: system + (wantJson ? '' : researchSystem(research, false)) + (web && !wantJson ? '\n\nRECHERCHE WEB : elle a bien été lancée (l’option est activée) mais n’a pas abouti dans le délai imparti. Dis-le en une phrase (« la recherche web n’a pas abouti à temps »), sans prétendre que l’option est désactivée ou indisponible et sans demander de l’activer ; invite à réessayer avec une question plus précise. Ne présente rien comme vérifié en ligne.' : '') + (hasDoc && !wantJson ? '\n\nFICHIER JOINT : réponds de façon structurée mais concise (une page au plus) : les chiffres du fichier sont déjà exacts.' : ''), messages: msgs, images, web: null, signal: ctl.signal }); }
         finally { if (wtimer) clearTimeout(wtimer); }
       };   // analyse de pièces jointes : réponse plus longue (moins de coupures)
       let out = await call();
@@ -699,7 +702,7 @@ exports.handler = async function(event){
       if (!wantJson && wantedSearch) {
         if (!consulted) {
           refundedSearch = rSearch;
-          if (refundedSearch > 0) { try { await svcRpc('svc_ai_refund', { p_uid: uid, p_cost: refundedSearch }); } catch (e) { refundedSearch = 0; } }
+          if (refundedSearch > 0) { try { await svcRpc('svc_ai_refund', { p_uid: uid, p_cost: refundedSearch }); wlog.refund = { amount: refundedSearch, ok: true }; } catch (e) { wlog.refund = { amount: refundedSearch, ok: false, err: String(e && e.message || e).slice(0, 100) }; refundedSearch = 0; } } else wlog.refund = { amount: 0, ok: true };
         }
       }
       let finalText = (!wantJson && out.cut) ? out.text + '\n\n…(réponse tronquée par la limite de longueur : écrivez « continue » pour obtenir la suite.)' : out.text;
@@ -707,6 +710,7 @@ exports.handler = async function(event){
       if (!wantJson && out.sources && out.sources.length) finalText += '\n\n**Sources citées**\n' + out.sources.map(lnk).join('\n');
       else if (!wantJson && out.found && out.found.length) finalText += '\n\n**Pages examinées par la recherche (non citées dans le texte)**\n' + out.found.map(lnk).join('\n');
       if (attachOnly && finalText) finalText += '\n\nSource : fichier joint';
+      if (wlog.wanted || wantedSearch) console.log('ai search ' + JSON.stringify({ lancees: wlog.launched, terminees: wlog.completed, ms: wlog.ms, issue: wlog.outcome, motif: wlog.reason, requetes: wlog.searches, sources: wlog.sources, budget_ms: wlog.budgetMs, cout: rSearch, rembourse: wlog.refund, repondu_sans_web: !!webFailed }));
       if (needsWeb && !rplan && !wantJson) finalText += '\n\nHNWEBSEARCHBTN';
       return reply(200, { text: finalText, data, autoWeb: autoSearched && !!rplan, needsWeb: needsWeb && !rplan, credits: { used: Math.max(0, r.used - refundedSearch), limit: r.limit, plan: r.plan }, attachExtra: extra, charged: { model: baseCost, attachments: extra - rSearch - rOther, search: rSearch - refundedSearch, deep: research.deep ? COST_DEEP : 0, multi: research.multi ? COST_MULTI : 0, total: cost - refundedSearch, refunded: refundedSearch } });
     } catch (e) {
@@ -714,6 +718,7 @@ exports.handler = async function(event){
       lastErr = e && e.name === 'AbortError' ? { code: 'timeout', status: 504, message: 'L’assistant IA a mis trop de temps à répondre.' } : { code: 'upstream', status: 502, message: 'L’assistant IA est momentanément indisponible.' };
     } finally { clearTimeout(timer); }
   }
+  if (wlog.wanted) console.log('ai search ' + JSON.stringify({ lancees: wlog.launched, terminees: wlog.completed, ms: wlog.ms, issue: wlog.outcome, motif: wlog.reason, echec_total: true, rembourse: 'tout le coût de la demande (' + cost + ')' }));
   await refund(); await log(false, label, 0, 0);
   lastErr = lastErr || { code: 'timeout', status: 504, message: 'L’assistant IA a mis trop de temps à répondre.' };
   return reply(lastErr.status, { error: lastErr.code, message: lastErr.message });
