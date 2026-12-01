@@ -47812,6 +47812,52 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
         (la place disponible est partagée), plutôt que d'être oubliés.
      recent = fenêtre d'historique [{role, content, atts?}] dont le dernier élément est le message en cours. */
   var MIN_HIST = 2000;
+  /* Statistiques exactes d'un CSV joint, calculées par HelpNaud (le modèle se trompe sur les décomptes) */
+  function hnCsvStats(a){
+    try{
+      var txt = String(a && a.text || ''); if(!a || !/\.(csv|tsv|txt)$/i.test(a.name || '') || txt.length < 20) return '';
+      var first = txt.split(/\r?\n/, 1)[0], delim = ';', best = 0;
+      [';', ',', '\t', '|'].forEach(function(d){ var n = first.split(d).length - 1; if(n > best){ best = n; delim = d; } });
+      if(best < 1) return '';
+      var rows = [], row = [], cur = '', q = false, i, ch;
+      for(i = 0; i < txt.length; i++){
+        ch = txt.charAt(i);
+        if(q){ if(ch === '"'){ if(txt.charAt(i + 1) === '"'){ cur += '"'; i++; } else q = false; } else cur += ch; }
+        else if(ch === '"') q = true;
+        else if(ch === delim){ row.push(cur); cur = ''; }
+        else if(ch === '\n' || ch === '\r'){ if(ch === '\r' && txt.charAt(i + 1) === '\n') i++; row.push(cur); cur = ''; if(row.length > 1 || row[0] !== '') rows.push(row); row = []; }
+        else cur += ch;
+      }
+      if(cur !== '' || row.length){ row.push(cur); rows.push(row); }
+      if(rows.length < 2) return '';
+      var head = rows[0].map(function(h){ return h.trim(); }), data = rows.slice(1), n = data.length, out = [];
+      out.push('Lignes de données : ' + n + ' (hors en-tête) ; colonnes : ' + head.join(' | ') + '.');
+      var dcol = -1, dvals = [], naive = false;
+      head.forEach(function(h, c){
+        if(dcol >= 0) return;
+        var v = data.map(function(r){ var s = r[c] ? String(r[c]).trim().replace(' ', 'T') : ''; if(/T\d/.test(s) && !/Z|[+-]\d\d:?\d\d$/.test(s)){ s += 'Z'; naive = true; } return s ? Date.parse(s) : NaN; }), ok = v.filter(function(x){ return !isNaN(x); });
+        if(ok.length >= Math.max(2, Math.ceil(n * 0.8)) && /\d{4}-\d{2}-\d{2}|\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4}/.test(String(data[0][c] || ''))){ dcol = c; dvals = v; }
+      });
+      if(dcol >= 0){
+        var ok = dvals.filter(function(x){ return !isNaN(x); }), mn = Math.min.apply(null, ok), mx = Math.max.apply(null, ok), sorted = true, p = -Infinity;
+        ok.forEach(function(x){ if(x < p) sorted = false; p = x; });
+        var iso = function(t){ return new Date(t).toISOString().replace('T', ' ').slice(0, 16) + (naive ? ' (heure telle qu’écrite dans le fichier)' : ' UTC'); }, mins = Math.round((mx - mn) / 60000);
+        out.push('Colonne de date « ' + head[dcol] + ' » : plus ancien ' + iso(mn) + ' ; plus récent ' + iso(mx) + ' ; durée ' + Math.floor(mins / 1440) + ' j ' + Math.floor((mins % 1440) / 60) + ' h ' + (mins % 60) + ' min ; lignes ' + (sorted ? 'triées par date' : 'NON triées par date (ne pas se fier à la première ni à la dernière ligne)') + '.');
+      }
+      var cc = -1;
+      head.forEach(function(h, c){
+        if(c === dcol) return; var s = {}, k = 0; data.forEach(function(r){ var v = (r[c] || '').trim(); if(v && !s[v]){ s[v] = 1; k++; } });
+        var pref = /action|type|event|[ée]v[ée]nement|statut|status|r[ée]sultat/i.test(h);
+        if(k >= 2 && k <= 25 && k < n && (cc < 0 || (pref && !cc.pref))) cc = { c: c, pref: pref };
+      });
+      if(cc !== -1 && cc >= 0 || (cc && cc.c != null)){
+        var cnt = {}, total = 0; data.forEach(function(r){ var v = (r[cc.c] || '').trim() || '(vide)'; cnt[v] = (cnt[v] || 0) + 1; });
+        var parts = Object.keys(cnt).sort(function(x, y){ return cnt[y] - cnt[x]; }).map(function(k2){ total += cnt[k2]; return k2 + ' : ' + cnt[k2]; });
+        out.push('Répartition par « ' + head[cc.c] + ' » (total ' + total + ') : ' + parts.join(' ; ') + '.');
+      }
+      return "\n\n[Statistiques EXACTES calculées par HelpNaud sur le fichier « " + a.name + " »" + (a.truncated ? " (partie lue seulement, fichier tronqué)" : "") + " — utilise ces chiffres tels quels pour les totaux, les dates extrêmes et les répartitions, sans les recalculer :]\n" + out.join('\n');
+    }catch(e){ return ''; }
+  }
   window.hnAttThread = function(recent){
     var n = recent.length, last = n - 1, qLen = String(recent[last].content || '').length;
     var budget = TEXT_LIMIT - TEXT_RESERVE - qLen;
@@ -47836,7 +47882,7 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
     }
     var adds = recent.map(function(){ return ''; }), dropped = [], excerpted = [], olderChars = 0;
     draft.forEach(function(a){
-      if(a.kind !== 'image' && a.text) adds[last] += "\n\n[Contenu extrait du fichier joint « " + a.name + " »" + (a.truncated ? " — tronqué" : "") + "]\n" + a.text;
+      if(a.kind !== 'image' && a.text) adds[last] += "\n\n[Contenu extrait du fichier joint « " + a.name + " »" + (a.truncated ? " — tronqué" : "") + "]\n" + a.text + hnCsvStats(a);
     });
     older.slice().reverse().forEach(function(o){                          // ordre chronologique dans chaque message
       var a = o.a, allowed = Math.min(a.text.length, each - 260);
@@ -47844,7 +47890,7 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
       var t = a.text.length > allowed ? a.text.slice(0, allowed) + "\n[… extrait : " + allowed + " caractères sur " + a.text.length + "]" : a.text;
       if(a.text.length > allowed) excerpted.push(a.name);
       olderChars += t.length + 160;
-      adds[o.i] += "\n\n[Contenu extrait du fichier joint « " + a.name + " » — joint à un message précédent de ce fil" + (a.text.length > allowed ? " — extrait" : "") + "]\n" + t;
+      adds[o.i] += "\n\n[Contenu extrait du fichier joint « " + a.name + " » — joint à un message précédent de ce fil" + (a.text.length > allowed ? " — extrait" : "") + "]\n" + t + (a.text.length > allowed ? '' : hnCsvStats(a));
     });
     var images = [];
     for(var j = last; j >= 0; j--){
