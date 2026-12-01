@@ -668,7 +668,7 @@ exports.handler = async function(event){
     const left = deadline - Date.now(); if (left < 3000) break;
     const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), left);
     try {
-      const maxTok = (extra > 0 || (hasDoc && !wantJson)) ? Math.max(tier.max, research.deep ? 4000 : 3000, research.mode ? 3500 : 0) : (voiceMode ? Math.min(tier.max, 900) : tier.max);
+      const maxTok = (extra > 0 || (hasDoc && !wantJson) || (research.mode === 'consultant' && !wantJson && !voiceMode)) ? Math.max(tier.max, research.deep ? 4000 : 3000, research.mode ? 3500 : 0) : (voiceMode ? Math.min(tier.max, 900) : tier.max);
       console.log('ai max_tokens=' + maxTok, 'doc=' + hasDoc, 'attachOnly=' + attachOnly, 'tier=' + tierId);
       const call = async () => {
         const web = rplan && provider === 'anthropic' && !webFailed ? { domains: rplan.domains, maxUses: hasDoc ? 2 : research.mode === 'statisticien' ? (tierId === 'expertplus' ? 5 : 3) : Math.min(8, WEB_MAX_USES + (research.deep ? 2 : 0) + (research.mode ? 2 : 0)) } : null;
