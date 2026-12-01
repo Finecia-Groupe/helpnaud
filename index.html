@@ -46220,7 +46220,7 @@ function analyze(events, opts){
     nSucc[u] = n + 1;
   });
   Object.keys(newApp).forEach(function(u){ var a = newApp[u]; add('nouvel_appareil', newCc[u] ? 'attention' : 'info', u, a[0].at, { detail: 'appareil(s) nouveau(x) : ' + a.map(function(x){ return x.app; }).filter(function(v, k, r){ return r.indexOf(v) === k; }).join(', ') + (newCc[u] ? ' ; fuseau horaire nouveau aussi' : '') }, a); });
-  Object.keys(newCc).forEach(function(u){ var a = newCc[u]; add('nouveau_pays', 'attention', u, a[0].at, { detail: 'pays nouveau(x) : ' + a.map(function(x){ return x.country; }).filter(function(v, k, r){ return r.indexOf(v) === k; }).join(', ') }, a); });
+  Object.keys(newCc).forEach(function(u){ var a = newCc[u], tz = a.every(function(x){ return /^fuseau /.test(x.country); }); if(tz && newApp[u]) return; /* déjà couvert par « appareil jamais vu » */ add('nouveau_pays', 'attention', u, a[0].at, { detail: (tz ? 'fuseau(x) horaire(s) nouveau(x) : ' : 'pays nouveau(x) : ') + a.map(function(x){ return x.country.replace(/^fuseau /, ''); }).filter(function(v, k, r){ return r.indexOf(v) === k; }).join(', ') }, a, tz ? 'Connexion depuis un fuseau horaire jamais vu pour ce compte' : undefined); });
   Object.keys(newIps).forEach(function(u){
     var a = newIps[u].filter(function(x){ return !(newCc[u] && newCc[u].indexOf(x) > -1); }); if(!a.length) return;
     var ext = a.filter(function(x){ return !isPrivateIp(x.ip); });
@@ -46267,7 +46267,7 @@ function analyze(events, opts){
   return { items: items, summary: { events: evs.length, users: Object.keys(us).length, ips: Object.keys(ips).length, failures: nf, successes: ns, topIps: top(fi), topUsers: top(fu), from: evs.length ? evs[0].at : null, to: evs.length ? evs[evs.length - 1].at : null } };
 }
 
-var API = { VERSION: 'hn2', parse: parse, analyze: analyze, parseTime: parseTime, FIELDS: FIELDS, ALIAS: ALIAS, autoMap: autoMap, isPrivateIp: isPrivateIp, T: T, MAX_LINES: MAX_LINES };
+var API = { VERSION: 'hn3', parse: parse, analyze: analyze, parseTime: parseTime, FIELDS: FIELDS, ALIAS: ALIAS, autoMap: autoMap, isPrivateIp: isPrivateIp, T: T, MAX_LINES: MAX_LINES };
 if(typeof module !== 'undefined' && module.exports) module.exports = API; else root.__cyberLogs = API;
 })(typeof window !== 'undefined' ? window : this);
 </script>
