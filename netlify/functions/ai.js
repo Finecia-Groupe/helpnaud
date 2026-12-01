@@ -495,7 +495,10 @@ exports.handler = async function(event){
   if (noSearchAsked) { research.web = false; research.pub = false; research.spec = false; research.auto = false; }   // « sans recherche web » : respecté même si le bouton de recherche est activé
   const hasDoc = lastUserTxt.indexOf(DOC_MARK) >= 0;   // fichier joint (CSV, journal…) : analyse de ses données, pas de recherche web automatique (elle faisait dépasser le délai du serveur)
   const askedSources = /(sur le web|sur internet|sur google|en ligne|\bsources?\b|r[ée]f[ée]rences?|[ée]tudes?\b|bibliograph|litt[ée]rature|publications?)/i.test(stripDoc(lastUserTxt).replace(/^[\s\S]*Question\s*:/, ''));
-  const wantsSearch = !noSearchAsked && (!hasDoc || askedSources) && (needsRealtime(msgs) || (deepMode && !isWriting && lastUserTxt.replace(/\s+/g, ' ').trim().length >= 25));
+  const askedExternal = askedSources || /(v[ée]rification externe|v[ée]rifi\w*[^.\n]{0,40}(web|internet|en ligne|ext[ée]rieur|externe)|recherche (web|externe)|actualit[ée]s?\b|derni[èe]res? (nouvelles|informations)|[àa] jour)/i.test(stripDoc(lastUserTxt).replace(/^[\s\S]*Question\s*:/, ''));
+  const attachOnly = deepMode && hasDoc && !askedExternal && !wantJson;   // demande portant sur le fichier joint : réponse à partir du fichier, sans recherche web ni crédits de recherche (même si l’option Web est activée)
+  if (attachOnly) { research.web = false; research.pub = false; research.spec = false; research.auto = false; needsWeb = false; }
+  const wantsSearch = !noSearchAsked && !attachOnly && (!hasDoc || askedSources) && (needsRealtime(msgs) || (deepMode && !isWriting && lastUserTxt.replace(/\s+/g, ' ').trim().length >= 25));
   if (!wantJson && !research.web && available('anthropic') && wantsSearch) {
     if (research.auto) { research.web = true; autoSearched = true; } else needsWeb = true;
   }
@@ -689,19 +692,18 @@ exports.handler = async function(event){
       await log(true, label, out.tin, out.tout, micro);
       /* Recherche : suppléments annulés si aucune source n'a réellement été consultée. */
       const consulted = !!rplan && !webFailed && ((out.sources && out.sources.length) || (out.found && out.found.length) || out.searches > 0 || out.connCalls > 0);
-      let refundedSearch = 0, note = '';
+      let refundedSearch = 0;
       if (!wantJson && wantedSearch) {
         if (!consulted) {
           refundedSearch = rSearch;
           if (refundedSearch > 0) { try { await svcRpc('svc_ai_refund', { p_uid: uid, p_cost: refundedSearch }); } catch (e) { refundedSearch = 0; } }
-          note = '\n\nℹ️ **Réponse sans recherche vérifiée** : aucune source n’a pu être consultée' + (refundedSearch ? ' ; le supplément de recherche (' + refundedSearch + ' crédit' + (refundedSearch > 1 ? 's' : '') + ') a été annulé.' : '.') + ' Vérifiez les informations récentes ou chiffrées.';
         }
       }
       let finalText = (!wantJson && out.cut) ? out.text + '\n\n…(réponse tronquée par la limite de longueur : écrivez « continue » pour obtenir la suite.)' : out.text;
       const lnk = x => '- [' + x.title.replace(/[\[\]]/g, '') + '](' + x.url + ')';
       if (!wantJson && out.sources && out.sources.length) finalText += '\n\n**Sources citées**\n' + out.sources.map(lnk).join('\n');
       else if (!wantJson && out.found && out.found.length) finalText += '\n\n**Pages examinées par la recherche (non citées dans le texte)**\n' + out.found.map(lnk).join('\n');
-      finalText += note;
+      if (attachOnly && finalText) finalText += '\n\nSource : fichier joint';
       if (needsWeb && !rplan && !wantJson) finalText += '\n\nHNWEBSEARCHBTN';
       return reply(200, { text: finalText, data, autoWeb: autoSearched && !!rplan, needsWeb: needsWeb && !rplan, credits: { used: Math.max(0, r.used - refundedSearch), limit: r.limit, plan: r.plan }, attachExtra: extra, charged: { model: baseCost, attachments: extra - rSearch - rOther, search: rSearch - refundedSearch, deep: research.deep ? COST_DEEP : 0, multi: research.multi ? COST_MULTI : 0, total: cost - refundedSearch, refunded: refundedSearch } });
     } catch (e) {
