@@ -46032,6 +46032,14 @@ function recToEvent(rec, map, prof, n, ctx){
   var at = parseTime(map.time ? rec[map.time] : '', ctx); if(!isFinite(at)) return null;
   var act = map.action ? rec[map.action] : '', oc = map.outcome ? rec[map.outcome] : '';
   var ev = mkEvent({ at: at, who: map.user ? rec[map.user] : '', ip: map.ip ? rec[map.ip] : '', action: act, outcome: normOutcome(oc, act), country: map.country ? rec[map.country] : '', app: map.app ? rec[map.app] : '', dport: map.dport ? rec[map.dport] : '', dst: map.dst ? rec[map.dst] : '', detail: map.detail ? rec[map.detail] : '', n: n });
+  if(prof === 'helpnaud'){
+    ev._hn = true; var d = ev.detail || '', m;
+    if(/^connexion$/i.test(ev.action)){
+      ev.outcome = 'success';
+      if((m = /appareil=([^;]+)/i.exec(d))) ev.app = m[1].trim();
+      if((m = /fuseau=([^;]+)/i.exec(d))) ev.country = 'fuseau ' + m[1].trim();
+    }
+  }
   if(prof === 'google'){ var a = ev.action; if(/login_failure|login_challenge/.test(a)) ev.outcome = 'failure'; else if(/login_success/.test(a)) ev.outcome = 'success'; }
   return ev;
 }
@@ -46120,13 +46128,16 @@ var T = {
   defense: ['Affaiblissement d’une protection (authentification multifacteur, journalisation, pare-feu, politique d’audit)', 'Désactiver une protection ouvre la porte à des actions que la détection n’aurait pas laissées passer.', 'Vérifier si le changement a été demandé et approuvé, et rétablir la protection si ce n’est pas le cas.', 'Rétablir la protection et revoir qui a le droit de la modifier.'],
   enchainement: ['Enchaînement évocateur : accès inhabituel suivi d’une action sensible', 'Une connexion inhabituelle (après des échecs ou depuis une nouvelle adresse) suivie, peu après, d’une action sensible est un schéma typique de compte compromis. Chaque élément seul peut être innocent ; leur enchaînement mérite une vérification rapide.', 'Contacter la personne par un autre canal et confirmer chaque action de la séquence.', 'Si elle ne reconnaît pas ces actions : désactiver le compte, changer le mot de passe, révoquer les accès ajoutés, conserver les preuves.'],
   balayage: ['Balayage de ports depuis une même adresse', 'Contacter de nombreux ports en peu de temps est une reconnaissance : l’adresse cherche des services exposés.', 'Vérifier l’adresse (interne ou externe, connue ou non) et ce qui est exposé sur ces ports.', 'Bloquer l’adresse si elle est externe et inconnue ; fermer les ports qui n’ont pas à être exposés.'],
+  suppression_masse: ['Suppressions en série par un même compte', 'Supprimer beaucoup d’éléments d’affilée peut effacer des preuves (paiements, factures, journaux) ou être le geste d’un compte compromis. Une purge légitime existe (nettoyage, démonstration), mais elle doit être connue.', 'Demander à la personne si la suppression était voulue, et vérifier dans la corbeille ou une sauvegarde ce qui a disparu.', 'Restaurer ce qui a été supprimé par erreur, et limiter le droit de suppression aux personnes qui en ont besoin.'],
+  export_masse: ['Export de nombreux fichiers', 'Un export volumineux est la façon la plus simple de sortir des données. C’est aussi une opération courante (comptabilité, audit).', 'Confirmer avec la personne l’objet de l’export et où les fichiers ont été enregistrés.', 'Aucune action si c’est attendu ; sinon retirer l’accès au compte et traiter comme une fuite possible de données.'],
+  nouvel_appareil: ['Connexion depuis un appareil jamais vu pour ce compte', 'Un nouvel appareil peut être un changement de téléphone ou d’ordinateur, mais aussi l’accès d’un tiers avec un mot de passe volé.', 'Demander à la personne si elle vient de changer d’appareil.', 'Aucune action si confirmé ; sinon changer le mot de passe et révoquer les sessions.'],
   admin_direct: ['Connexion directe à un compte administrateur depuis une adresse externe', 'Les comptes root/administrateur ne devraient pas accepter de connexions directes depuis Internet : ils sont la cible de prédilection des attaques.', 'Confirmer que cette connexion était attendue et son origine.', 'Désactiver la connexion directe de ces comptes ; passer par un compte nominatif et une élévation de droits tracée.']
 };
 var RE_CLEAR = /(journal_audit_efface|journal_efface|clear(ed)?[\s_-]*(the[\s_-]*)?(event|audit|security)?[\s_-]*log|log[\s_-]*clear|audit[\s_-]*log[\s_-]*(clear|delet)|stoplogging|deletetrail|updatetrail|efface[\s_-]*(le[\s_-]*)?journal)/i;
 var RE_PRIV = /(sudo_privilege|groupe_securite_ajout|ajout_groupe|add[\s_-]*member[\s_-]*to[\s_-]*(a[\s_-]*)?role|add[\s_-]*(eligible[\s_-]*)?member|role[\s_-]*assign|grant|add_privilege|privilege[\s_-]*grant|elevat|sudo_root|adduser.*(admin|root))/i;
 var RE_PRIV_HI = /(admin|root|wheel|sudo|domain admins|owner|propriétaire|superuser|global)/i;
 var RE_PERS = /(sudo_persistance|service_installe|tache_planifiee_creee|scheduled[\s_-]*task|service[\s_-]*install)/i;
-var RE_DEF = /(sudo_defense|politique_audit_modifiee|regle_pare_feu_modifiee|((disable|desactiv|turn[\s_-]*off|stop|remove|delete|reset)[\s_-]*(of[\s_-]*)?(the[\s_-]*)?[\w\s_-]{0,25}(mfa|multi[\s_-]*factor|2sv|two[\s_-]*step|logging|audit|firewall|defender|antivirus|policy|politique)))/i;
+var RE_DEF = /(sudo_defense|politique_audit_modifiee|regle_pare_feu_modifiee|((disable|d[ée]sactiv|turn[\s_-]*off|stop|remove|delete|reset)[\s_-]*(of[\s_-]*)?(the[\s_-]*)?[\w\s_-]{0,25}(mfa|multi[\s_-]*factor|2sv|two[\s_-]*step|logging|audit|firewall|defender|antivirus|policy|politique)))/i;
 var RE_LOCK = /(compte_verrouille|lockout|locked[\s_-]*out|account[\s_-]*locked|verrouill)/i;
 
 function fd(ms){ var d = new Date(ms), p = function(n){ return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
@@ -46196,17 +46207,19 @@ function analyze(events, opts){
   var lk = {}; evs.forEach(function(e){ if(RE_LOCK.test(e.action)){ var d = e.who + '|' + new Date(e.at).toDateString(); (lk[d] = lk[d] || []).push(e); } });
   Object.keys(lk).forEach(function(k){ var a = lk[k]; add('verrouillage', 'attention', a[0].who, a[0].at, { detail: a.length + ' verrouillage(s) ce jour-là' }, a); });
   /* 5) nouvelle adresse / pays, déplacement impossible, hors heures */
-  var seenIp = {}, seenCc = {}, nSucc = {}, newIps = {}, newCc = {}, lastCc = {};
+  var seenIp = {}, seenCc = {}, nSucc = {}, newIps = {}, newCc = {}, lastCc = {}, seenApp = {}, newApp = {}, NMIN = evs.some(function(e){ return e._hn; }) ? 2 : 3;
   succ.forEach(function(s){
     var u = s.who, n = nSucc[u] || 0;
-    if(s.ip){ seenIp[u] = seenIp[u] || {}; if(n >= 3 && !seenIp[u][s.ip]) (newIps[u] = newIps[u] || []).push(s); seenIp[u][s.ip] = 1; }
+    if(s.ip){ seenIp[u] = seenIp[u] || {}; if(n >= NMIN && !seenIp[u][s.ip]) (newIps[u] = newIps[u] || []).push(s); seenIp[u][s.ip] = 1; }
     if(s.country){
-      seenCc[u] = seenCc[u] || {}; if(n >= 3 && !seenCc[u][s.country]) (newCc[u] = newCc[u] || []).push(s); seenCc[u][s.country] = 1;
+      seenCc[u] = seenCc[u] || {}; if(n >= NMIN && !seenCc[u][s.country]) (newCc[u] = newCc[u] || []).push(s); seenCc[u][s.country] = 1;
       var l = lastCc[u]; if(l && l.country !== s.country && s.at - l.at <= 2 * 3600000) add('deplacement', s.at - l.at <= 3600000 ? 'critique' : 'attention', u, s.at, { detail: l.country + ' (' + (l.ip || '?') + ') puis ' + s.country + ' (' + (s.ip || '?') + ') à ' + Math.max(1, Math.round((s.at - l.at) / 60000)) + ' min d’intervalle' }, [l, s]);
       lastCc[u] = s;
     }
+    if(s.app && s._hn){ seenApp[u] = seenApp[u] || {}; if(n >= NMIN && !seenApp[u][s.app]) (newApp[u] = newApp[u] || []).push(s); seenApp[u][s.app] = 1; }
     nSucc[u] = n + 1;
   });
+  Object.keys(newApp).forEach(function(u){ var a = newApp[u]; add('nouvel_appareil', newCc[u] ? 'attention' : 'info', u, a[0].at, { detail: 'appareil(s) nouveau(x) : ' + a.map(function(x){ return x.app; }).filter(function(v, k, r){ return r.indexOf(v) === k; }).join(', ') + (newCc[u] ? ' ; fuseau horaire nouveau aussi' : '') }, a); });
   Object.keys(newCc).forEach(function(u){ var a = newCc[u]; add('nouveau_pays', 'attention', u, a[0].at, { detail: 'pays nouveau(x) : ' + a.map(function(x){ return x.country; }).filter(function(v, k, r){ return r.indexOf(v) === k; }).join(', ') }, a); });
   Object.keys(newIps).forEach(function(u){
     var a = newIps[u].filter(function(x){ return !(newCc[u] && newCc[u].indexOf(x) > -1); }); if(!a.length) return;
@@ -46221,10 +46234,17 @@ function analyze(events, opts){
     var txt = e.action + ' ' + e.detail;
     if(RE_CLEAR.test(txt)){ add('journal_efface', 'critique', e.who, e.at, { detail: detail(e) }, [e]); sens.push(e); }
     else if(RE_PRIV.test(e.action)){ var hi = RE_PRIV_HI.test((/^sudo_/.test(e.action) ? '' : e.action) + ' ' + e.detail.replace(/en tant que \S+ :/g, '')); add('privilege', hi ? 'critique' : 'attention', e.who, e.at, { detail: detail(e) }, [e], T.privilege[0] + (hi ? ' (groupe ou rôle à privilèges élevés)' : '')); sens.push(e); }
+    else if(e._hn && /^member_/i.test(e.action) && /(→|->)\s*(administrateur|admin)\b/i.test(e.detail)){ add('privilege', 'critique', e.who, e.at, { detail: detail(e) }, [e], T.privilege[0] + ' (rôle administrateur)'); sens.push(e); }
+    else if(e._hn && /^settings$/i.test(e.action) && /d[ée]sactiv/i.test(e.detail)){ add('defense', 'attention', e.who, e.at, { detail: detail(e) }, [e]); sens.push(e); }
     else if(RE_PERS.test(e.action)){ add('persistance', 'attention', e.who, e.at, { detail: detail(e) }, [e]); sens.push(e); }
     else if(RE_DEF.test(txt)){ add('defense', /(audit|logging|journal)/i.test(txt) ? 'critique' : 'attention', e.who, e.at, { detail: detail(e) }, [e]); sens.push(e); }
     if(/^(root|administrator|administrateur|admin)$/.test(e.who) && e.outcome === 'success' && /ssh_succes|connexion_reussie|login|logon/.test(e.action) && e.ip && !isPrivateIp(e.ip)) add('admin_direct', 'attention', e.who, e.at, { detail: detail(e) }, [e]);
   });
+  /* 6b) suppressions en série et exports volumineux */
+  var dels = {}; evs.forEach(function(e){ if(e.who && /(^|_)(delete|suppr)/i.test(e.action)) (dels[e.who] = dels[e.who] || []).push(e); });
+  Object.keys(dels).forEach(function(u){ var a = dels[u], i = 0; while(i < a.length){ var j = i; while(j + 1 < a.length && a[j + 1].at - a[i].at <= 15 * 60000) j++; var c = j - i + 1;
+    if(c >= 5){ var w = a.slice(i, j + 1); add('suppression_masse', c >= 20 ? 'critique' : 'attention', u, w[0].at, { detail: c + ' suppressions en ' + Math.max(1, Math.round((w[c - 1].at - w[0].at) / 60000)) + ' min (' + w[0].action + ')' }, w); w.forEach(function(x){ sens.push(x); }); i = j + 1; } else i++; } });
+  evs.forEach(function(e){ var m; if(e.who && /export/i.test(e.action) && (m = /(\d+)\s*(fichiers?|files?|lignes?|rows?)/i.exec(e.detail)) && +m[1] >= 5){ add('export_masse', 'attention', e.who, e.at, { detail: e.action + ' : ' + e.detail }, [e]); sens.push(e); } });
   /* 7) enchaînement : accès inhabituel puis action sensible */
   var suspSucc = succ.filter(function(s){ return s._susp || (s.ip && newIps[s.who] && newIps[s.who].indexOf(s) > -1) || (newCc[s.who] && newCc[s.who].indexOf(s) > -1); });
   var done = {};
@@ -46247,10 +46267,9 @@ function analyze(events, opts){
   return { items: items, summary: { events: evs.length, users: Object.keys(us).length, ips: Object.keys(ips).length, failures: nf, successes: ns, topIps: top(fi), topUsers: top(fu), from: evs.length ? evs[0].at : null, to: evs.length ? evs[evs.length - 1].at : null } };
 }
 
-var API = { parse: parse, analyze: analyze, parseTime: parseTime, FIELDS: FIELDS, ALIAS: ALIAS, autoMap: autoMap, isPrivateIp: isPrivateIp, T: T, MAX_LINES: MAX_LINES };
+var API = { VERSION: 'hn2', parse: parse, analyze: analyze, parseTime: parseTime, FIELDS: FIELDS, ALIAS: ALIAS, autoMap: autoMap, isPrivateIp: isPrivateIp, T: T, MAX_LINES: MAX_LINES };
 if(typeof module !== 'undefined' && module.exports) module.exports = API; else root.__cyberLogs = API;
 })(typeof window !== 'undefined' ? window : this);
-
 </script>
 <script id="hn-cyber-js">
 /* ===================== Agent cybersec — cyberdéfense, lecture seule ===================== */
@@ -46652,7 +46671,7 @@ function lgMapHtml(p, i){
 function lgPartHtml(p, i){
   var r = p.res, st = r.stats || {}, h = '<div class="card" style="margin:10px 0"><div><b>' + esc(p.name) + '</b> ' + badge(LG_PROF[r.profile] || r.format || 'format inconnu', '') + (p.size ? ' <span class="hint">' + Math.max(1, Math.round(p.size / 1024)) + ' Ko</span>' : '') + '</div>';
   if(r.error && !(r.events || []).length) h += '<div class="ops-note warn" style="margin:6px 0">' + esc(LG_ERR[r.error] || 'Fichier non exploitable.') + '</div>';
-  h += '<div class="hint" style="margin:6px 0">Lignes lues : <b>' + (st.lines || 0) + '</b> · événements reconnus : <b>' + (st.events || 0) + '</b> · lignes rejetées : <b>' + (st.rejected || 0) + '</b>' + (st.ignored ? ' · événements ignorés (non pertinents) : <b>' + st.ignored + '</b>' : '') + (st.from ? ' · période : ' + esc(fmtD(st.from)) + ' → ' + esc(fmtD(st.to)) : '') + '</div>';
+  h += '<div class="hint" style="margin:6px 0">Lignes lues : <b>' + (st.lines || 0) + '</b> · événements reconnus : <b>' + (st.events || 0) + '</b> · lignes rejetées : <b>' + (st.rejected || 0) + '</b>' + (st.ignored ? ' · événements ignorés (non pertinents) : <b>' + st.ignored + '</b>' : '') + (st.from ? ' · période : ' + esc(fmtD(st.from)) + ' → ' + esc(fmtD(st.to)) : '') + ' · <span style="opacity:.6">moteur ' + esc((window.__cyberLogs && window.__cyberLogs.VERSION) || '?') + '</span></div>';
   if(r.truncated) h += '<div class="ops-note warn">Fichier tronqué à ' + CLE().MAX_LINES + ' lignes : découpez-le par période pour tout analyser.</div>';
   if(st.ambig) h += '<div class="ops-note">' + st.ambig + ' date(s) ambiguë(s) (jour/mois) ont été lues au format mois/jour. Vérifiez la période affichée.</div>';
   if(st.noYear) h += '<div class="ops-note">Les lignes syslog n’indiquent pas l’année : l’année courante est supposée.</div>';
