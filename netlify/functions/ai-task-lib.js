@@ -14,7 +14,7 @@ function weekday(tz, d) { try { return new Intl.DateTimeFormat('en-US', { timeZo
 /* La tâche est-elle due à cet instant ? (heure choisie dans son fuseau, jours ouvrables si demandé, pas déjà exécutée aujourd'hui) */
 function isDue(t, now) {
   const lp = B.localParts(t.tz, now); if (!lp || !t.enabled) return null;
-  if (lp.hour !== t.hour || t.last_run === lp.ymd) return null;
+  if (!B.dueNow(lp, t.hour, t.minute) || t.last_run === lp.ymd) return null;
   if (t.weekdays_only && /^(Sat|Sun)$/.test(weekday(t.tz, now))) return null;
   return lp;
 }
