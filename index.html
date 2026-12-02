@@ -49274,7 +49274,7 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
   function lget(k,d){ try{ var v=JSON.parse(localStorage.getItem(k)); return v==null?d:v; }catch(e){ return d; } }
   var on=document.getElementById('brief-on'), hr=document.getElementById('brief-hour'), st=document.getElementById('brief-status'), tb=document.getElementById('brief-test');
   if(!on||!hr) return;
-  for(var h=5;h<=11;h++){ var o=document.createElement('option'); o.value=String(h); o.textContent=h+' h'; hr.appendChild(o); }
+  for(var h=0;h<=23;h++){ var o=document.createElement('option'); o.value=String(h); o.textContent=h+' h'; hr.appendChild(o); }
   var pref=lget(KEY,{on:false,hour:8}); on.checked=!!pref.on; hr.value=String(pref.hour||8);
   function say(t,bad){ st.textContent=t; st.style.color=bad?'var(--bad)':''; }
   function tz(){ return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'; }
@@ -49313,7 +49313,7 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
   var el=function(i){ return document.getElementById(i); };
   var topics=el('ai-topics'), hour=el('ai-hour'), days=el('ai-days'), notify=el('ai-notify'), st=el('ai-status'), runs=el('ai-runs'), off=el('ai-off'), poll=null, polls=0;
   if(!topics||!runs) return;
-  for(var h=5;h<=11;h++){ var o=document.createElement('option'); o.value=String(h); o.textContent=h+' h'; hour.appendChild(o); } hour.value='8';
+  for(var h=0;h<=23;h++){ var o=document.createElement('option'); o.value=String(h); o.textContent=h+' h'; hour.appendChild(o); } hour.value='8';
   function say(t,bad){ st.textContent=t; st.style.color=bad?'var(--bad)':''; }
   function esc(x){ return String(x==null?'':x).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function fmt(iso){ try{ return new Date(iso).toLocaleString('fr-CA',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } }
@@ -49352,7 +49352,7 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
   off.addEventListener('click',function(){ call('delete').then(function(x){ if(x.ok){ say('Briefing IA désactivé.'); render(x.j); } else say(x.j.message||'Échec.',true); }); });
   el('ai-run').addEventListener('click',function(){
     say('Lancement… (quelques dizaines de secondes)');
-    call('run_now').then(function(x){ if(x.ok){ say('⏳ Exécution lancée : le résultat apparaît ci-dessous.'); polls=0; render(x.j); } else say(x.j.message||'Échec.',true); });
+    call('run_now',{ topics:topics.value, notify:notify.checked }).then(function(x){ if(x.ok){ say('⏳ Exécution lancée : le résultat apparaît ci-dessous.'); polls=0; render(x.j); } else say(x.j.message||'Échec.',true); });
   });
   el('ai-refresh').addEventListener('click',function(){ polls=0; refresh(); });
   setTimeout(function(){ refresh(true); },4000);
