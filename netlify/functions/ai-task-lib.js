@@ -103,7 +103,9 @@ async function execute(runId) {
       try {
         const key2 = process.env.RESEND_API_KEY || '';
         if (key2) {
-          const d = longDate(lp.ymd), link = L.SITE + '/';
+          const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+          let hm = ''; try { hm = new Date().toLocaleTimeString('fr-CA', { timeZone: task.tz, hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).replace(/[\u202f\u00a0:]/g, ' ').replace(/^(\d+) (\d+)$/, '$1 h $2'); } catch (e) {}
+          const d = cap(longDate(lp.ymd)) + (hm ? ' à ' + hm : ''), link = L.SITE + '/';
           await B.sendMail(key2, task.email, { subject: 'Votre briefing IA HelpNaud est prêt — ' + d,
             text: 'Bonjour,\n\nVotre briefing IA du ' + d + ' est prêt. Ouvrez HelpNaud › Tâches planifiées pour le lire, avec ses sources.\n\n' + link + '\n\nHelpNaud — Powered by FINECIA GROUPE',
             html: '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1a2233;line-height:1.5"><h2 style="margin:0 0 8px">Votre briefing IA est prêt</h2><p>Le briefing du ' + d + ' est disponible dans HelpNaud, avec ses sources.</p><p><a href="' + link + '" style="display:inline-block;background:#12285a;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Lire le briefing</a></p><p style="color:#667;font-size:12px">Tâches planifiées › Briefing IA. HelpNaud — Powered by FINECIA GROUPE</p></div>' });
