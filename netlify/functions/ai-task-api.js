@@ -18,9 +18,9 @@ exports.handler = async function (event) {
     const uq = 'user_id=eq.' + eq(user.id), action = String(body.action || 'list');
     const getTask = async () => ((await rest('GET', 'ai_tasks?' + uq + '&kind=eq.briefing&select=*', null)) || [])[0] || null;
     if (action === 'save') {
-      const hour = parseInt(body.hour, 10), tz = String(body.tz || '');
-      if (!(hour >= 0 && hour <= 23) || !B.localParts(tz)) return reply(400, { error: 'bad_request', message: 'Heure ou fuseau horaire invalide.' });
-      await rest('POST', 'ai_tasks?on_conflict=user_id,kind', { user_id: user.id, kind: 'briefing', email: user.email, topics: T.cleanTopics(body.topics), hour, tz, weekdays_only: body.weekdays_only !== false, notify: !!body.notify, enabled: body.enabled !== false },
+      const hour = parseInt(body.hour, 10), minute = body.minute == null ? 0 : parseInt(body.minute, 10), tz = String(body.tz || '');
+      if (!(hour >= 0 && hour <= 23) || !(minute >= 0 && minute <= 59) || !B.localParts(tz)) return reply(400, { error: 'bad_request', message: 'Heure ou fuseau horaire invalide.' });
+      await rest('POST', 'ai_tasks?on_conflict=user_id,kind', { user_id: user.id, kind: 'briefing', email: user.email, topics: T.cleanTopics(body.topics), hour, minute, tz, weekdays_only: body.weekdays_only !== false, notify: !!body.notify, enabled: body.enabled !== false },
         { Prefer: 'resolution=merge-duplicates,return=minimal' });
     } else if (action === 'delete') {
       await rest('DELETE', 'ai_tasks?' + uq + '&kind=eq.briefing', null, { Prefer: 'return=minimal' });
@@ -42,6 +42,6 @@ exports.handler = async function (event) {
     }
     const task = await getTask();
     const runs = task ? await rest('GET', 'ai_task_runs?' + uq + '&select=id,trigger,status,started_at,finished_at,duration_ms,credits,result,sources,error,notified,searches&order=started_at.desc&limit=14', null) : [];
-    return reply(200, { ok: true, cost: T.COST, task: task && { topics: task.topics, hour: task.hour, tz: task.tz, weekdays_only: task.weekdays_only, notify: task.notify, enabled: task.enabled, email: task.email }, runs: runs || [] });
+    return reply(200, { ok: true, cost: T.COST, task: task && { topics: task.topics, hour: task.hour, minute: task.minute || 0, tz: task.tz, weekdays_only: task.weekdays_only, notify: task.notify, enabled: task.enabled, email: task.email }, runs: runs || [] });
   } catch (e) { console.error('ai-task-api', e.message, e.detail || ''); return reply(502, { error: 'failed', message: 'Tâches IA indisponibles pour le moment. Réessayez plus tard.' }); }
 };
