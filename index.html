@@ -42417,7 +42417,8 @@ body.hnd-dragging #hnd-drawer{ display:flex; }
     ad:'<svg viewBox="0 0 24 24"><path d="M3 11v3a1 1 0 0 0 1 1h3l8 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M18 9a4 4 0 0 1 0 6"/></svg>',
     pen:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
     search:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
-    pin:'<svg viewBox="0 0 24 24"><path d="M9 3h6l-1 6 3 3H7l3-3zM12 12v9"/></svg>'
+    pin:'<svg viewBox="0 0 24 24"><path d="M9 3h6l-1 6 3 3H7l3-3zM12 12v9"/></svg>',
+    logout:'<svg viewBox="0 0 24 24"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5"/><path d="M15 8l4 4-4 4M19 12H9"/></svg>'
   };
 
   /* ---------- Données ---------- */
@@ -42484,6 +42485,8 @@ body.hnd-dragging #hnd-drawer{ display:flex; }
     h += item('notif', ICON.bell, 'Notification', unread ? '<span class="hnd-badge">' + unread + '</span>' : '<span class="hnd-chev">▸</span>');
     if(openPanels.notif) h += '<div class="hnd-panel">' + notifHtml() + '</div>';
     h += item('ad', ICON.ad, 'Votre annonce HelpNaud');
+    var inn = !!(document.getElementById('cust-in') && document.getElementById('cust-in').style.display !== 'none');
+    h += item('logout', ICON.logout, inn ? 'Se déconnecter' : 'Se connecter');
     // Épinglés
     var pins = J(PK, []);
     h += '<div class="hnd-label">Épinglés<button type="button" data-hnd="pinhere">+ Épingler cette page</button></div>';
@@ -42573,6 +42576,7 @@ body.hnd-dragging #hnd-drawer{ display:flex; }
       case 'avatar': var am = $('hnd-avmenu'); if(am){ var has = !!avPhoto(); am.innerHTML = '<button type="button" class="hnd-sub" data-hnd="avpick">📷 <span>' + (has ? 'Changer la photo de profil' : 'Ajouter une photo de profil') + '</span></button>' + (has ? '<button type="button" class="hnd-sub" data-hnd="avrm">🗑️ <span>Retirer la photo</span></button>' : ''); am.hidden = !am.hidden; var sm0 = $('hnd-sessmenu'); if(sm0) sm0.hidden = true; } break;
       case 'avpick': var af = $('hnd-avfile'); if(af) af.click(); break;
       case 'avrm': try{ localStorage.removeItem('helpnaud_user_photo'); }catch(x){} renderAvatar(); var am2 = $('hnd-avmenu'); if(am2) am2.hidden = true; toast('Photo retirée.'); break;
+      case 'logout': close(); if(window.__hnLogout) window.__hnLogout(); break;
       case 'newsession': var m = $('hnd-sessmenu'); if(m){ m.innerHTML = '<button type="button" class="hnd-sub" data-hnd-sess="assistant">💬 <span>Assistant (chat)</span></button><button type="button" class="hnd-sub" data-hnd-sess="cowork">🫂 <span>Co-work (discussion)</span></button><button type="button" class="hnd-sub" data-hnd-sess="hstat">📈 <span>Consult (clavardage)</span></button>'; m.hidden = !m.hidden; } break;
     }
   }
@@ -49757,6 +49761,12 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
 })();
 </script>
 <style id="hnp-css">
+#hnp .hnp-nav button.hnp-logout{ color:#b42318; font-weight:700; }
+#hn-bye{ position:fixed; inset:0; z-index:100001; background:var(--bg,#f4f6fa); display:flex; align-items:center; justify-content:center; padding:24px; }
+#hn-bye .b{ text-align:center; max-width:340px; }
+#hn-bye .lg{ width:72px; height:72px; margin:0 auto 14px; border-radius:18px; background:var(--accent,#12285a); color:#fff; font:800 38px/72px system-ui,sans-serif; }
+#hn-bye h2{ margin:0 0 6px; font-size:20px; } #hn-bye p{ margin:0 0 18px; color:var(--muted,#667); }
+#hn-bye .btn{ padding:11px 22px; font-size:15px; }
 #hn-prof-btn{ display:flex; align-items:center; gap:10px; width:100%; padding:8px 8px; margin:6px 0 4px; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); cursor:pointer; text-align:left; font:inherit; }
 #hn-prof-btn:hover{ background:var(--surface-2); }
 #hn-prof-btn .hnp-dev{ display:flex; gap:7px; margin-top:3px; color:var(--muted); } #hn-prof-btn .hnp-dev svg{ width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
@@ -49875,7 +49885,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
 (function(){
   'use strict';
   var PK = 'helpnaud_prof_prefs', FK = 'helpnaud_focus', PH = 'helpnaud_user_photo';
-  var SECS = [['profil','👤','Profil'],['factu','💳','Facturation'],['usage','📊','Utilisation'],['notif','🔔','Notifications'],['compte','🪪','Compte'],['parental','👨‍👩‍👧','Contrôle parental'],['confiance','🤝','Contact de confiance'],['temps','⏱️','Temps et concentration'],['perso','✍️','Personnalisation'],['conf','🔒','Confidentialité'],['liens','🔗','Liens partagés'],['comp','🐾','Compagnons'],['capa','✨','Capacités'],['code','🧑‍💻','Code'],['conn','🧩','Connecteurs'],['voix','🎙️','Voix et dictée'],['nav','🌐','Navigateur pour les liens'],['hapt','📳','Retour haptique'],['look','🎨','Apparence'],['clav','⌨️','Clavier HelpNaud'],['lang','🌐','Langue']];
+  var SECS = [['profil','👤','Profil'],['factu','💳','Facturation'],['usage','📊','Utilisation'],['notif','🔔','Notifications'],['compte','🪪','Compte'],['parental','👨‍👩‍👧','Contrôle parental'],['confiance','🤝','Contact de confiance'],['temps','⏱️','Temps et concentration'],['perso','✍️','Personnalisation'],['conf','🔒','Confidentialité'],['liens','🔗','Liens partagés'],['comp','🐾','Compagnons'],['capa','✨','Capacités'],['code','🧑‍💻','Code'],['conn','🧩','Connecteurs'],['voix','🎙️','Voix et dictée'],['nav','🌐','Navigateur pour les liens'],['hapt','📳','Retour haptique'],['look','🎨','Apparence'],['clav','⌨️','Clavier HelpNaud'],['aide','🛟','Aide'],['lang','🌐','Langue'],['logout','↪','Se déconnecter']];
   var cur = 'profil', root = null, invite = false, usageTab = 'apercu', famOpen = '', trustOpen = false, famMode = 'email', fam = null, famLoading = false, famSel = '', EPF = '/.netlify/functions/family', peEdit = '', peMem = false, PE = 'helpnaud_perso', PHR = 'helpnaud_refphotos';
   var loadingB = false, billing = null, EPB = '/.netlify/functions/stripe-checkout';
   function bapi(body){ return Promise.resolve(window.__hnAiToken ? window.__hnAiToken() : null).then(function(tk){ if(!tk) return { ok:false, message:'Connectez-vous pour continuer.' }; return fetch(EPB, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + tk }, body:JSON.stringify(body) }).then(function(r){ return r.json().catch(function(){ return {}; }); }).catch(function(){ return { ok:false, message:'Connexion impossible. Vérifiez votre réseau.' }; }); }); }
@@ -50157,6 +50167,12 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
       var hp = true; try{ hp = localStorage.getItem('helpnaud_haptic') !== '0'; }catch(e){}
       h += '<h3>Retour haptique</h3><p class="hint">Courte vibration lorsque vous touchez un bouton' + (navigator.vibrate ? '.' : ' (non pris en charge par cet appareil ou ce navigateur).') + '</p>';
       h += '<div class="hnp-row"><div class="hnp-l">Retour haptique</div>' + sw('hnp-hapt', hp) + '</div>';
+    } else if(k === 'aide'){
+      h += '<h3>Aide</h3><p class="hint">Besoin d’un coup de main ? Voici où trouver les réponses.</p>';
+      h += '<div class="hnp-row"><div class="hnp-l">Aide : personnalisation et profil<small>Instructions, style, rôle, mémoire</small></div><a class="btn" href="' + helpUrl('') + '" target="_blank" rel="noopener">Ouvrir</a></div>';
+      h += '<div class="hnp-row"><div class="hnp-l">Confidentialité et données<small>Ce qui reste sur votre appareil, ce qui est enregistré</small></div><a class="btn" href="' + privUrl('') + '" target="_blank" rel="noopener">Ouvrir</a></div>';
+      h += '<div class="hnp-row"><div class="hnp-l">Directives HelpNaud<small>Cadre d’utilisation de l’IA</small></div><a class="btn" href="' + dirUrl() + '" target="_blank" rel="noopener">Ouvrir</a></div>';
+      h += '<div class="hnp-row"><div class="hnp-l">Écrire au soutien<small>support@helpnaud.ai</small></div><a class="btn primary" href="mailto:support@helpnaud.ai?subject=' + encodeURIComponent('Aide HelpNaud') + '">Envoyer un courriel</a></div>';
     } else if(k === 'lang'){
       h += (window.__hnLang ? window.__hnLang.html() : '<p class="hint">Indisponible.</p>');
     } else if(k === 'clav'){
@@ -50434,7 +50450,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
   }
   function render(){
     if(!root) return;
-    root.querySelector('.hnp-nav').innerHTML = SECS.map(function(s){ return '<button type="button" data-hnp-sec="' + s[0] + '" class="' + (s[0] === cur && root.getAttribute('data-m') !== 'list' ? 'on' : (s[0] === cur && window.innerWidth > 860 ? 'on' : '')) + '"><span>' + s[1] + '</span><span>' + s[2] + '</span><span class="hnp-chev">›</span></button>'; }).join('');
+    root.querySelector('.hnp-nav').innerHTML = SECS.map(function(s){ if(s[0] === 'logout'){ var inn = signedIn(); return '<button type="button" data-hnp-sec="logout" class="hnp-logout"><span>' + (inn ? '↪' : '↩') + '</span><span>' + (inn ? 'Se déconnecter' : 'Se connecter') + '</span></button>'; } return '<button type="button" data-hnp-sec="' + s[0] + '" class="' + (s[0] === cur && root.getAttribute('data-m') !== 'list' ? 'on' : (s[0] === cur && window.innerWidth > 860 ? 'on' : '')) + '"><span>' + s[1] + '</span><span>' + s[2] + '</span><span class="hnp-chev">›</span></button>'; }).join('');
     if(cur === 'factu' && billing === null && !loadingB){ loadingB = true; loadBilling(); setTimeout(function(){ loadingB = false; }, 8000); }
     if((cur === 'parental' || cur === 'confiance') && fam === null && signedIn()) loadFam();
     if(cur === 'usage' && stat === null && signedIn()) loadStats();
@@ -50496,6 +50512,26 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
   function closePanel(){ invite = false; minimized = false; if(chip) chip.hidden = true; if(root){ root.classList.remove('on', 'min', 'max'); var b = root.querySelector('[data-hnp="max"]'); if(b){ b.textContent = '□'; b.title = 'Agrandir la fenêtre'; } } }
   function reveal(sel){ var el = document.querySelector(sel); if(!el) return false; var v = el.closest('.view'); if(v && v.hidden){ var id = v.id.replace(/^view-/, ''); var b = document.querySelector('[data-view="' + id + '"]'); if(b) b.click(); } setTimeout(function(){ try{ el.scrollIntoView({ block:'center' }); }catch(e){} }, 150); return true; }
   function clickId(id){ var b = $(id); if(b) b.click(); return !!b; }
+  /* Se déconnecter : la session du compte se ferme, l'application HelpNaud se ferme (écran de sortie) ; « Se connecter » la rouvre sur l'écran de connexion. */
+  function byeClose(){ var o = $('hn-bye'); if(o) o.remove(); document.body.classList.remove('hn-bye-on'); }
+  function goLogin(){
+    byeClose();
+    try{ if(typeof showView === 'function') showView('settings'); else clickId('sidebar-settings-btn'); }catch(e){}
+    setTimeout(function(){ var c = $('cust-card'), f = $('cust-login-email'); if(c && c.scrollIntoView) c.scrollIntoView({ block:'center' }); if(f) f.focus(); }, 450);
+  }
+  function showBye(){
+    byeClose();
+    var o = document.createElement('div'); o.id = 'hn-bye'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Déconnecté');
+    o.innerHTML = '<div class="b"><div class="lg">H</div><h2>Vous êtes déconnecté(e)</h2><p>L’application HelpNaud est fermée. À bientôt !</p><button type="button" class="btn primary" id="hn-bye-in">↩ Se connecter</button></div>';
+    document.body.appendChild(o); document.body.classList.add('hn-bye-on');
+    $('hn-bye-in').addEventListener('click', goLogin); setTimeout(function(){ var b = $('hn-bye-in'); if(b) b.focus(); }, 50);
+  }
+  function doLogout(){
+    var inn = signedIn(); closePanel();
+    if(!inn){ goLogin(); return; }
+    clickId('cust-logout-btn'); setTimeout(showBye, 250);
+  }
+  window.__hnLogout = doLogout;
   function onClick(e){
     var t = e.target.closest('[data-hnp],[data-hnp-theme],[data-hnp-sec],[data-hnp-day],[data-hnp-copy],[data-hnp-off],[data-hnp-go],[data-hnp-tab],[data-hnp-fam],[data-hnp-fa],[data-hnp-st],[data-hnp-pe],[data-hnp-selb],[data-hnp-selo],[data-hnp-act],[data-hnp-cp]'); if(!t){ closeSel(); return; }
     if(t.hasAttribute('data-hnp-selb') || t.hasAttribute('data-hnp-selo')){ selAct(t); return; }
@@ -50506,7 +50542,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
     if(t.hasAttribute('data-hnp-fa')){ famAct(t); return; }
     if(t.hasAttribute('data-hnp-tab')){ usageTab = t.getAttribute('data-hnp-tab'); render(); return; }
     if(t.hasAttribute('data-hnp-fam')){ famMode = t.getAttribute('data-hnp-fam'); render(); return; }
-    if(t.hasAttribute('data-hnp-sec')){ cur = t.getAttribute('data-hnp-sec'); if(window.innerWidth <= 860) root.setAttribute('data-m', 'det'); render(); return; }
+    if(t.hasAttribute('data-hnp-sec')){ if(t.getAttribute('data-hnp-sec') === 'logout'){ doLogout(); return; } cur = t.getAttribute('data-hnp-sec'); if(window.innerWidth <= 860) root.setAttribute('data-m', 'det'); render(); return; }
     if(t.hasAttribute('data-hnp-theme')){ var th = t.getAttribute('data-hnp-theme'); try{ localStorage.setItem('helpnaud_theme', th); }catch(x){} var r = document.documentElement; if(th === 'clair') r.setAttribute('data-theme','light'); else if(th === 'sombre') r.setAttribute('data-theme','dark'); else if(th === 'dégradé') r.setAttribute('data-theme','degrade'); else r.removeAttribute('data-theme'); var tb = $('theme-toggle'); if(tb) tb.textContent = ({ 'système':'◐', 'clair':'☀', 'sombre':'☾', 'dégradé':'◒' }[th]) + ' ' + th.charAt(0).toUpperCase() + th.slice(1); render(); return; }
     if(t.hasAttribute('data-hnp-go')){ cur = t.getAttribute('data-hnp-go'); render(); return; }
     if(t.hasAttribute('data-hnp-day')){ var c = focusCfg(), d = +t.getAttribute('data-hnp-day'), i = c.days.indexOf(d); if(i >= 0) c.days.splice(i, 1); else c.days.push(d); S(FK, c); render(); return; }
