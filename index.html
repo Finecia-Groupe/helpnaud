@@ -46415,6 +46415,9 @@ if(typeof module !== 'undefined' && module.exports) module.exports = API; else r
   .cy-hero-img.done .cy-hero-name{ animation:none; opacity:.9; }
   .cy-hero-img.done .cy-hero-scrim,.cy-hero-img.done .cy-hero-fin{ animation:none; opacity:0; }
   .cy-hero-img::after{ content:''; position:absolute; left:0; right:0; bottom:0; height:54px; border-radius:0 0 14px 14px; background:linear-gradient(180deg,transparent,rgba(8,26,64,.78)); pointer-events:none; }
+  .cy-hero-key{ position:absolute; left:50%; top:18.5%; width:32%; height:auto; transform:translate(-50%,-50%) rotate(-8deg); pointer-events:none; opacity:0; filter:drop-shadow(0 0 5px rgba(90,170,255,.95)) drop-shadow(0 0 12px rgba(60,140,255,.6)); animation:cyName 1.2s ease both; animation-delay:calc(var(--e,0s) + 4.2s); }
+  .cy-hero-img.done .cy-hero-key{ animation:none; opacity:.95; }
+  @media (prefers-reduced-motion:reduce){ .cy-hero-key{ animation:none; opacity:.95; } }
   @keyframes cyScrim{ 0%{opacity:0} 14%{opacity:1} 80%{opacity:1} 100%{opacity:0} }
   @keyframes cyFin{ 0%{opacity:0; letter-spacing:.3em} 16%{opacity:1; letter-spacing:.16em} 78%{opacity:1} 100%{opacity:0} }
   @keyframes cyName{ from{opacity:0} to{opacity:.9} }
@@ -46694,7 +46697,7 @@ function cyHero(){
   if(!at || now - at > 300000){ C.heroAt = now; el = 0; }                 /* animation rejouée à chaque ouverture (après 5 min) */
   else if(el > 6.5) cls = ' done';                                         /* déjà jouée : état final sans animation */
   if(cls === '') st = ' style="--e:-' + el.toFixed(2) + 's"';              /* un nouveau rendu pendant l’animation la poursuit sans la relancer */
-  return '<div class="cy-hero"><div class="cy-hero-img' + cls + '"' + st + '><img src="' + CY_IMG + '" width="440" height="579" alt="Agent Cybersec : un bouclier avec cadenas devant un ordinateur portable"><span class="cy-hero-scrim"></span><span class="cy-hero-fin">FINECIA GROUPE</span><span class="cy-hero-name">Agent Cybersec</span></div><div class="cy-hero-txt"><div class="cy-hero-k">HelpNaud</div><h2>Agent Cybersec</h2><p>Cyberdéfense strictement défensive</p><div class="cy-hero-chips"><span>Détecter</span><span>Prévenir</span><span>Répondre</span></div></div></div>'; }
+  return '<div class="cy-hero"><div class="cy-hero-img' + cls + '"' + st + '><img src="' + CY_IMG + '" width="440" height="579" alt="Agent Cybersec : un bouclier avec cadenas devant un ordinateur portable"><span class="cy-hero-scrim"></span><svg class="cy-hero-key" viewBox="0 0 100 34" aria-hidden="true"><path fill="#eaf3ff" fill-rule="evenodd" d="M17 3a14 14 0 1 0 12.6 20H62v6h8v-6h6v8h8v-8h8v-6H29.6A14 14 0 0 0 17 3zm0 8a6 6 0 1 1 0 12 6 6 0 0 1 0-12z"/></svg><span class="cy-hero-fin">FINECIA GROUPE</span><span class="cy-hero-name">Agent Cybersec</span></div><div class="cy-hero-txt"><div class="cy-hero-k">HelpNaud</div><h2>Agent Cybersec</h2><p>Cyberdéfense strictement défensive</p><div class="cy-hero-chips"><span>Détecter</span><span>Prévenir</span><span>Répondre</span></div></div></div>'; }
 T.push({ id: 'dash', label: '🛡️ Tableau de bord', render: function(){
   ensureLoad(); if(!C.ready) return loadingBox();
   var an = getAn(), c = cfg(), act = an.items.filter(function(i){ return !i.dismissed; }), cr = act.filter(function(i){ return i.sev === 'critique'; }).length, at = act.filter(function(i){ return i.sev === 'attention'; }).length, open = incs().filter(function(i){ return i.status !== 'clos' && i.status !== 'résolu'; }).length;
