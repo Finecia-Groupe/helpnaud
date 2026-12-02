@@ -27,6 +27,11 @@ exports.handler = async function (event) {
       return reply(200, { ok: true, task: null, runs: [] });
     } else if (action === 'run_now') {
       const task = await getTask(); if (!task) return reply(404, { error: 'no_task', message: 'Enregistrez d’abord la tâche.' });
+      // les réglages affichés à l’écran (sujets, courriel) s’appliquent à cette exécution et sont conservés
+      if (typeof body.notify === 'boolean' || typeof body.topics === 'string') {
+        const patch = {}; if (typeof body.notify === 'boolean') patch.notify = body.notify; if (typeof body.topics === 'string') patch.topics = T.cleanTopics(body.topics);
+        await rest('PATCH', 'ai_tasks?id=eq.' + eq(task.id), patch, { Prefer: 'return=minimal' }); Object.assign(task, patch);
+      }
       if (!process.env.AI_TASK_SECRET) return reply(503, { error: 'not_configured', message: 'Les tâches IA ne sont pas encore configurées sur le serveur.' });
       const busy = await rest('GET', 'ai_task_runs?' + uq + '&status=eq.running&started_at=gte.' + eq(new Date(Date.now() - 600000).toISOString()) + '&select=id', null);
       if (busy && busy.length) return reply(409, { error: 'busy', message: 'Une exécution est déjà en cours.' });
