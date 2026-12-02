@@ -1418,6 +1418,17 @@
     background:var(--surface); color:var(--ink); font-size:12.5px;
   }
   @media (max-width:860px){ .task-form{ grid-template-columns:1fr 1fr; } }
+  .tpl-bar{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 12px; }
+  .tpl-bar .tpl-title{ font-size:15px; font-weight:700; margin-right:auto; }
+  .tpl-bar input[type=search]{ border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--surface); color:var(--ink); font-size:13px; min-width:170px; }
+  .tpl-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:10px; margin:0 0 16px; }
+  .tpl-card{ display:flex; gap:12px; align-items:flex-start; text-align:left; border:1px solid var(--line); border-radius:12px; padding:12px; background:var(--surface); color:var(--ink); cursor:pointer; font:inherit; transition:border-color .15s, box-shadow .15s, transform .15s; }
+  .tpl-card:hover,.tpl-card:focus-visible{ border-color:var(--accent); box-shadow:0 4px 14px rgba(20,60,120,.12); transform:translateY(-1px); outline:none; }
+  .tpl-ico{ flex:none; width:36px; height:36px; border-radius:9px; background:var(--surface-2); display:flex; align-items:center; justify-content:center; font-size:18px; }
+  .tpl-card b{ display:block; font-size:14px; margin-bottom:2px; }
+  .tpl-card span.tpl-d{ display:block; font-size:12.5px; color:var(--muted); line-height:1.4; }
+  .tpl-card span.tpl-w{ display:block; font-size:12px; color:var(--muted); margin-top:6px; }
+  .task-form-flash{ box-shadow:0 0 0 3px rgba(40,110,220,.35); transition:box-shadow .4s; }
 
   /* Bibliothèque */
   .library-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(240px,1fr)); gap:12px; }
@@ -5025,14 +5036,24 @@
           <p class="sub" data-i18n="sub.tasks">Rappels internes et échéances financières — dates de paiement, renouvellements, envois de rapports. Stockées uniquement sur cet appareil.</p>
         </div>
       </header>
-      <div class="card">
+      <div class="card" id="task-tpl-card">
+        <div class="tpl-bar">
+          <span class="tpl-title">Modèles de tâches</span>
+          <input type="search" id="task-search" placeholder="Rechercher une tâche" aria-label="Rechercher une tâche">
+          <button type="button" class="btn" id="task-sort" title="Changer l’ordre de tri" aria-label="Changer l’ordre de tri">⇅ Tri : échéance</button>
+          <button type="button" class="btn primary" id="task-new">+ Nouvelle tâche</button>
+        </div>
+        <p class="hint" style="margin:0 0 10px;">Choisissez un modèle : le formulaire se remplit (récurrence, heure, rappel) et vous le confirmez. Les rappels s’affichent dans HelpNaud et, si vous le cochez, par courriel.</p>
+        <div class="tpl-grid" id="task-tpl-grid"></div>
+      </div>
+      <div class="card" id="task-form-card">
         <h2>Nouvelle tâche, réunion, rendez-vous ou événement</h2>
         <form class="task-form" id="task-form">
           <div><label for="task-form-title">Titre</label><input type="text" id="task-form-title" maxlength="120" placeholder="Ex. Renouveler l'assurance" required></div>
           <div><label for="task-form-date">Échéance</label><input type="date" id="task-form-date" required></div>
           <div><label for="task-form-time">Heure (optionnel)</label><input type="time" id="task-form-time"></div>
           <div><label for="task-form-folder">Dossier lié (optionnel)</label><select id="task-form-folder"><option value="">— Aucun —</option></select></div>
-          <div><label for="task-form-recurrence">Récurrence</label><select id="task-form-recurrence"><option value="aucune" selected>Aucune</option><option value="hebdomadaire">Hebdomadaire</option><option value="mensuelle">Mensuelle</option><option value="trimestrielle">Trimestrielle</option><option value="annuelle">Annuelle</option></select></div>
+          <div><label for="task-form-recurrence">Récurrence</label><select id="task-form-recurrence"><option value="aucune" selected>Aucune</option><option value="quotidienne">Tous les jours</option><option value="jours_ouvrables">En semaine (lundi au vendredi)</option><option value="hebdomadaire">Hebdomadaire</option><option value="mensuelle">Mensuelle</option><option value="trimestrielle">Trimestrielle</option><option value="annuelle">Annuelle</option></select></div>
           <div id="task-rem-box" style="grid-column:1/-1;">
             <label>🔔 Me rappeler avant <span style="text-transform:none;font-weight:500;">— optionnel : tâche, réunion, rendez-vous ou événement</span></label>
             <p class="hint" style="margin:2px 0 4px;">Vous pouvez sélectionner plusieurs rappels (par exemple 1 semaine, 1 jour et 30 minutes avant).</p>
@@ -37214,14 +37235,17 @@
   function addRecurrenceInterval(isoDate, recurrence){
     var d = new Date(isoDate + 'T00:00:00');
     if(isNaN(d.getTime())) return isoDate;
-    if(recurrence === 'hebdomadaire') d.setDate(d.getDate() + 7);
+    if(recurrence === 'quotidienne') d.setDate(d.getDate() + 1);
+    else if(recurrence === 'jours_ouvrables'){ do{ d.setDate(d.getDate() + 1); }while(d.getDay() === 0 || d.getDay() === 6); }
+    else if(recurrence === 'hebdomadaire') d.setDate(d.getDate() + 7);
     else if(recurrence === 'mensuelle') d.setMonth(d.getMonth() + 1);
     else if(recurrence === 'trimestrielle') d.setMonth(d.getMonth() + 3);
     else if(recurrence === 'annuelle') d.setFullYear(d.getFullYear() + 1);
     else return isoDate;
-    return d.toISOString().slice(0,10);
+    return isoLocal(d);
   }
-  var RECURRENCE_LABELS = { hebdomadaire:'Hebdomadaire', mensuelle:'Mensuelle', trimestrielle:'Trimestrielle', annuelle:'Annuelle' };
+  function isoLocal(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+  var RECURRENCE_LABELS = { quotidienne:'Tous les jours', jours_ouvrables:'En semaine', hebdomadaire:'Hebdomadaire', mensuelle:'Mensuelle', trimestrielle:'Trimestrielle', annuelle:'Annuelle' };
   function renderTaskFolderOptions(){
     var sel = document.getElementById('task-form-folder');
     if(!sel) return;
@@ -37231,6 +37255,7 @@
     }).join('');
     if(current && state.folders.some(function(f){ return f.id === current; })) sel.value = current;
   }
+  var taskSortMode = 'echeance';
   function renderTasks(){
     var list = document.getElementById('task-list');
     var emptyHint = document.getElementById('task-empty-hint');
@@ -37238,15 +37263,17 @@
     if(!list) return;
     renderTaskFolderOptions();
     var todayIso = new Date().toISOString().slice(0,10);
-    var sorted = tasksState.slice().sort(function(a,b){
+    var q = ((document.getElementById('task-search') || {}).value || '').trim().toLowerCase();
+    var sorted = tasksState.filter(function(t){ return !q || (t.titre || '').toLowerCase().indexOf(q) > -1; }).sort(function(a,b){
       if(!!a.fait !== !!b.fait) return a.fait ? 1 : -1;
+      if(taskSortMode === 'titre') return (a.titre || '').localeCompare(b.titre || '', 'fr');
       var da = (a.date||'') + 'T' + (a.heure||'00:00');
       var db = (b.date||'') + 'T' + (b.heure||'00:00');
       return da.localeCompare(db);
     });
     if(!sorted.length){
       list.innerHTML = '';
-      if(emptyHint) emptyHint.hidden = false;
+      if(emptyHint){ emptyHint.hidden = false; emptyHint.textContent = (q && tasksState.length) ? 'Aucune tâche ne correspond à cette recherche.' : 'Aucune tâche planifiée pour le moment.'; }
       return;
     }
     if(emptyHint) emptyHint.hidden = true;
@@ -37310,6 +37337,57 @@
       renderTasks();
     });
   });
+
+  /* ---- Modèles de tâches (préremplissent le formulaire ; rappels dans HelpNaud, courriel en option) ---- */
+  var TASK_TEMPLATES = [
+    { ico:'🌅', titre:'Briefing quotidien', desc:'Faire le point sur les échéances, paiements et signaux à traiter dans HelpNaud avant de commencer la journée.', rec:'jours_ouvrables', heure:'08:00', quand:'En semaine à 8 h' },
+    { ico:'📬', titre:'Triage des messages', desc:'Passer en revue courriels et messages, repérer les demandes urgentes et préparer les réponses.', rec:'jours_ouvrables', heure:'08:00', quand:'En semaine à 8 h' },
+    { ico:'📅', titre:'Préparation de réunion', desc:'Rassembler participants, contexte et documents avant chaque réunion, puis noter les questions à poser.', rec:'jours_ouvrables', heure:'08:00', quand:'En semaine à 8 h' },
+    { ico:'📋', titre:'Bilan hebdomadaire', desc:'Résumer ce qui a été fait cette semaine : paiements, dossiers avancés, points à reporter.', rec:'hebdomadaire', heure:'16:00', dow:5, quand:'Tous les vendredis à 16 h' },
+    { ico:'💡', titre:'Idées de contenu', desc:'Noter quelques idées de publications à partir des nouvelles de votre secteur.', rec:'hebdomadaire', heure:'09:00', dow:1, quand:'Tous les lundis à 9 h' },
+    { ico:'🔭', titre:'Suivi d’un sujet', desc:'Surveiller les actualités ou les mentions d’un sujet, d’un concurrent ou d’un mot-clé.', rec:'quotidienne', heure:'09:00', quand:'Tous les jours à 9 h' }
+  ];
+  function nextTaskDate(tpl){
+    var now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate()), hm = tpl.heure.split(':'), at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), +hm[0], +hm[1]);
+    var passed = now.getTime() >= at.getTime();
+    if(tpl.dow != null){ var add = (tpl.dow - d.getDay() + 7) % 7; if(add === 0 && passed) add = 7; d.setDate(d.getDate() + add); }
+    else if(tpl.rec === 'jours_ouvrables'){ if(passed) d.setDate(d.getDate() + 1); while(d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); }
+    else if(passed) d.setDate(d.getDate() + 1);
+    return isoLocal(d);
+  }
+  function renderTaskTemplates(){
+    var g = document.getElementById('task-tpl-grid'); if(!g) return;
+    var q = ((document.getElementById('task-search') || {}).value || '').trim().toLowerCase();
+    var list = TASK_TEMPLATES.filter(function(t){ return !q || (t.titre + ' ' + t.desc).toLowerCase().indexOf(q) > -1; });
+    g.innerHTML = list.map(function(t){ var i = TASK_TEMPLATES.indexOf(t);
+      return '<button type="button" class="tpl-card" data-tpl="' + i + '"><span class="tpl-ico" aria-hidden="true">' + t.ico + '</span><span><b>' + escapeHtml(t.titre) + '</b><span class="tpl-d">' + escapeHtml(t.desc) + '</span><span class="tpl-w">🕘 ' + escapeHtml(t.quand) + '</span></span></button>'; }).join('');
+    g.hidden = !list.length;
+  }
+  function focusTaskForm(){
+    var c = document.getElementById('task-form-card'); if(!c) return;
+    c.scrollIntoView({ behavior:'smooth', block:'start' }); c.classList.add('task-form-flash'); setTimeout(function(){ c.classList.remove('task-form-flash'); }, 1400);
+    var ti = document.getElementById('task-form-title'); if(ti) ti.focus({ preventScroll:true });
+  }
+  (function(){
+    var g = document.getElementById('task-tpl-grid'); if(!g) return;
+    g.addEventListener('click', function(e){
+      var b = e.target.closest('[data-tpl]'); if(!b) return;
+      var t = TASK_TEMPLATES[+b.dataset.tpl]; if(!t) return;
+      document.getElementById('task-form-title').value = t.titre;
+      document.getElementById('task-form-date').value = nextTaskDate(t);
+      document.getElementById('task-form-time').value = t.heure;
+      document.getElementById('task-form-recurrence').value = t.rec;
+      Array.prototype.forEach.call(document.querySelectorAll('input[name="task-rappel"]'), function(c){ c.checked = (c.value === '0'); });
+      focusTaskForm();
+    });
+    document.getElementById('task-new').addEventListener('click', function(){ focusTaskForm(); });
+    document.getElementById('task-sort').addEventListener('click', function(){
+      taskSortMode = taskSortMode === 'echeance' ? 'titre' : 'echeance';
+      this.textContent = taskSortMode === 'echeance' ? '⇅ Tri : échéance' : '⇅ Tri : titre'; renderTasks();
+    });
+    document.getElementById('task-search').addEventListener('input', function(){ renderTasks(); renderTaskTemplates(); });
+    renderTaskTemplates();
+  })();
 
   /* ================= Bibliothèque ================= */
   var LIBRARY_GUIDES = [
