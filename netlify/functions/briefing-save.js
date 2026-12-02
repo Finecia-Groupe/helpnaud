@@ -33,8 +33,8 @@ exports.handler = async function (event) {
       await rest('PATCH', 'briefing_prefs?user_id=eq.' + eq(user.id), { enabled: false }, { Prefer: 'return=minimal' });
       return reply(200, { ok: true, enabled: false });
     }
-    const hour = parseInt(body.hour, 10), tz = String(body.tz || '');
-    if (!(hour >= 0 && hour <= 23) || !B.localParts(tz)) return reply(400, { error: 'bad_request', message: 'Heure ou fuseau horaire invalide.' });
+    const hour = parseInt(body.hour, 10), minute = body.minute == null ? 0 : parseInt(body.minute, 10), tz = String(body.tz || '');
+    if (!(hour >= 0 && hour <= 23) || !(minute >= 0 && minute <= 59) || !B.localParts(tz)) return reply(400, { error: 'bad_request', message: 'Heure ou fuseau horaire invalide.' });
     const tasks = B.cleanTasks(body.tasks);
     if (action === 'test') {
       const key = process.env.RESEND_API_KEY || '';
@@ -44,9 +44,9 @@ exports.handler = async function (event) {
       await B.sendMail(key, user.email, m);
       return reply(200, { ok: true, email: user.email });
     }
-    await rest('POST', 'briefing_prefs?on_conflict=user_id', { user_id: user.id, email: user.email, enabled: true, hour, tz, snapshot: tasks, snapshot_at: new Date().toISOString() },
+    await rest('POST', 'briefing_prefs?on_conflict=user_id', { user_id: user.id, email: user.email, enabled: true, hour, minute, tz, snapshot: tasks, snapshot_at: new Date().toISOString() },
       { Prefer: 'resolution=merge-duplicates,return=minimal' });
-    return reply(200, { ok: true, enabled: true, hour, email: user.email });
+    return reply(200, { ok: true, enabled: true, hour, minute, email: user.email });
   } catch (e) {
     console.error('briefing-save', e.message, e.detail || '');
     return reply(502, { error: 'failed', message: 'Briefing indisponible pour le moment. Réessayez plus tard.' });
