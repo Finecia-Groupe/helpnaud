@@ -78,15 +78,24 @@ async function execute(runId) {
     reserved = true;
     const lp = B.localParts(task.tz) || { ymd: new Date().toISOString().slice(0, 10) }, p = prompt(task, lp.ymd);
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 170000);
-    let resp, j;
+    const msgs = [{ role: 'user', content: p.user }], agg = { text: '', src: new Map(), tin: 0, tout: 0, searches: 0 };
+    let last = null;
     try {
-      resp = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctl.signal, headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body: JSON.stringify({ model: MODEL, max_tokens: 1600, system: p.system, messages: [{ role: 'user', content: p.user }], tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }] }) });
-      j = await resp.json().catch(() => null);
+      // La recherche web peut interrompre le tour (stop_reason « pause_turn ») : on renvoie le contenu et on laisse l'IA continuer (4 passes au plus).
+      for (let i = 0; i < 4; i++) {
+        const resp = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctl.signal, headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+          body: JSON.stringify({ model: MODEL, max_tokens: 2400, system: p.system, messages: msgs, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }] }) });
+        const j = await resp.json().catch(() => null);
+        if (!resp.ok || !j) throw Object.assign(new Error('anthropic ' + resp.status), { detail: JSON.stringify(j || '').slice(0, 300) });
+        const a1 = parseAnswer(j); last = j;
+        agg.tin += a1.tin; agg.tout += a1.tout; agg.searches += a1.searches; a1.sources.forEach(x => { if (agg.src.size < 12) agg.src.set(x.url, x.title); });
+        if (a1.text) agg.text = a1.text;
+        if (j.stop_reason === 'pause_turn') { msgs.push({ role: 'assistant', content: j.content }); continue; }
+        break;
+      }
     } finally { clearTimeout(timer); }
-    if (!resp || !resp.ok || !j) throw Object.assign(new Error('anthropic ' + (resp && resp.status)), { detail: JSON.stringify(j || '').slice(0, 300) });
-    const a = parseAnswer(j);
-    if (!a.text) throw new Error('réponse vide');
+    const a = { text: agg.text, sources: Array.from(agg.src, ([url, title]) => ({ url, title })), tin: agg.tin, tout: agg.tout, searches: agg.searches };
+    if (!a.text) throw Object.assign(new Error('réponse vide'), { detail: 'stop_reason=' + (last && last.stop_reason) + ' blocs=' + ((last && last.content) || []).map(b => b.type).join(',') + ' sorties=' + agg.tout });
     try { await L.rpc('svc_ai_charge', { p_uid: uid(), p_micro: costMicro(MODEL, a.tin, a.tout) + a.searches * SEARCH_MICRO }); } catch (e) {}
     try { await L.rpc('svc_ai_log', { p_uid: uid(), p_tier: 'mediane', p_cost: COST, p_model: MODEL, p_in: a.tin, p_out: a.tout, p_ok: true }); } catch (e) {}
     await finish(runId, { status: 'ok', result: a.text.slice(0, 8000), sources: a.sources, searches: a.searches, credits: COST, duration_ms: Date.now() - t0 });
