@@ -4,12 +4,15 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const FROM = process.env.INVITE_FROM || 'HelpNaud <noreply@helpnaud.ai>';
 const YMD = /^\d{4}-\d{2}-\d{2}$/, HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+/* Échéance à l'heure:minute choisie : vrai pendant les 10 minutes qui suivent (la planification passe toutes les 5 minutes). */
+function dueNow(lp, hour, minute) { const d = (lp.hour * 60 + lp.minute) - (hour * 60 + (minute || 0)); return d >= 0 && d < 10; }
+
 /* Date (AAAA-MM-JJ) et heure locales dans un fuseau IANA ; null si le fuseau est invalide. */
 function localParts(tz, d) {
   try {
-    const p = {}; new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+    const p = {}; new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       .formatToParts(d || new Date()).forEach(x => { p[x.type] = x.value; });
-    return { ymd: p.year + '-' + p.month + '-' + p.day, hour: parseInt(p.hour, 10) };
+    return { ymd: p.year + '-' + p.month + '-' + p.day, hour: parseInt(p.hour, 10), minute: parseInt(p.minute, 10) };
   } catch (e) { return null; }
 }
 function addDays(ymd, n) { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -56,4 +59,4 @@ async function sendMail(key, to, m) {
     body: JSON.stringify({ from: FROM, to: [to], subject: m.subject, text: m.text, html: m.html }) });
   if (!r.ok) { const d = await r.text().catch(() => ''); const e = new Error('resend ' + r.status); e.detail = d.slice(0, 300); throw e; }
 }
-module.exports = { localParts, addDays, cleanTasks, build, sendMail, YMD, HM };
+module.exports = { dueNow, localParts, addDays, cleanTasks, build, sendMail, YMD, HM };
