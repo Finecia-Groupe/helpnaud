@@ -5046,6 +5046,18 @@
         <p class="hint" style="margin:0 0 10px;">Choisissez un modèle : le formulaire se remplit (récurrence, heure, rappel) et vous le confirmez. Les rappels s’affichent dans HelpNaud et, si vous le cochez, par courriel.</p>
         <div class="tpl-grid" id="task-tpl-grid"></div>
       </div>
+      <div class="card" id="task-brief-card">
+        <h2 style="margin:0 0 6px;">✉️ Briefing quotidien par courriel</h2>
+        <p class="hint" style="margin:0 0 10px;">Chaque matin, recevez à l’adresse de votre compte un résumé : tâches en retard, du jour et des 3 prochains jours, et incidents critiques ouverts d’Agent Cybersec. Aucun courriel n’est envoyé s’il n’y a rien à signaler.</p>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <label class="task-rem-chip"><input type="checkbox" id="brief-on"> Activer le briefing</label>
+          <label for="brief-hour" style="font-size:13px;">à</label>
+          <select id="brief-hour" style="width:auto;"></select>
+          <button type="button" class="btn" id="brief-test">Envoyer un essai maintenant</button>
+        </div>
+        <p class="hint" id="brief-status" style="margin:8px 0 0;" aria-live="polite"></p>
+        <p class="hint" style="margin:4px 0 0;">Les tâches restent sur cet appareil ; seule la liste des tâches à venir est transmise au serveur, à chaque modification et à l’ouverture de HelpNaud. Une tâche modifiée sur un autre appareil peut donc apparaître avec un léger retard. Compte connecté requis.</p>
+      </div>
       <div class="card" id="task-form-card">
         <h2>Nouvelle tâche, réunion, rendez-vous ou événement</h2>
         <form class="task-form" id="task-form">
@@ -8629,6 +8641,7 @@
   function persistTasks(){
     try{ localStorage.setItem('helpnaud_tasks', JSON.stringify(tasksState)); }catch(e){}
     try{ if(window.hnSyncRem) window.hnSyncRem(true); }catch(e){}
+    try{ if(window.hnSyncBrief) window.hnSyncBrief(false); }catch(e){}
   }
 
   /* ================= Espace image (Bibliothèque) =================
@@ -49233,6 +49246,46 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
   }
   window.hnSyncRem=function(interactive){ clearTimeout(timer); timer=setTimeout(function(){ run(!!interactive); },800); };
   setTimeout(function(){ run(false); },6000);   /* au chargement : resynchronise (ex. tâche terminée ou supprimée sur cet appareil) */
+})();
+</script>
+<script>
+(function(){
+  /* Briefing quotidien par courriel : préférences locales + envoi de la liste des tâches à venir à la fonction Netlify « briefing-save ». */
+  var KEY='helpnaud_briefing', timer=null;
+  function lget(k,d){ try{ var v=JSON.parse(localStorage.getItem(k)); return v==null?d:v; }catch(e){ return d; } }
+  var on=document.getElementById('brief-on'), hr=document.getElementById('brief-hour'), st=document.getElementById('brief-status'), tb=document.getElementById('brief-test');
+  if(!on||!hr) return;
+  for(var h=5;h<=11;h++){ var o=document.createElement('option'); o.value=String(h); o.textContent=h+' h'; hr.appendChild(o); }
+  var pref=lget(KEY,{on:false,hour:8}); on.checked=!!pref.on; hr.value=String(pref.hour||8);
+  function say(t,bad){ st.textContent=t; st.style.color=bad?'var(--bad)':''; }
+  function tz(){ return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'; }
+  function tasks(){
+    var all=lget('helpnaud_tasks',[]); if(!Array.isArray(all)) return [];
+    var lim=new Date(); lim.setDate(lim.getDate()+14); var l=lim.getFullYear()+'-'+String(lim.getMonth()+1).padStart(2,'0')+'-'+String(lim.getDate()).padStart(2,'0');
+    return all.filter(function(t){ return t&&!t.fait&&t.date&&t.date<=l; }).slice(0,80).map(function(t){ return { titre:t.titre, date:t.date, heure:t.heure||null, fait:false }; });
+  }
+  function call(action){
+    if(typeof window.__hnAiToken!=='function') return Promise.resolve({ ok:false, j:{ message:'Connectez-vous à votre compte pour recevoir le briefing par courriel.' } });
+    return window.__hnAiToken().then(function(token){
+      if(!token) return { ok:false, j:{ message:'Connectez-vous à votre compte pour recevoir le briefing par courriel.' } };
+      return fetch('/.netlify/functions/briefing-save',{ method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer '+token },
+        body:JSON.stringify({ action:action, hour:parseInt(hr.value,10), tz:tz(), tasks:tasks() }) })
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { ok:r.ok, j:j }; }); });
+    }).catch(function(){ return { ok:false, j:{ message:'Briefing indisponible pour le moment.' } }; });
+  }
+  function save(interactive){
+    localStorage.setItem(KEY,JSON.stringify({ on:on.checked, hour:parseInt(hr.value,10) }));
+    if(!on.checked){ if(!lget('helpnaud_brief_synced',false)) { say(''); return; } call('off').then(function(x){ if(x.ok){ localStorage.setItem('helpnaud_brief_synced','false'); say('Briefing désactivé.'); } else if(interactive) say(x.j.message||'Échec.',true); }); return; }
+    call('save').then(function(x){
+      if(x.ok){ localStorage.setItem('helpnaud_brief_synced','true'); if(interactive) say('✅ Briefing activé : tous les jours à '+hr.value+' h (fuseau '+tz()+'), à '+x.j.email+'. Aucun courriel s’il n’y a rien à signaler.'); }
+      else if(interactive){ say(x.j.message||'Échec de l’activation.',true); }
+    });
+  }
+  on.addEventListener('change',function(){ save(true); });
+  hr.addEventListener('change',function(){ if(on.checked) save(true); else localStorage.setItem(KEY,JSON.stringify({ on:false, hour:parseInt(hr.value,10) })); });
+  tb.addEventListener('click',function(){ say('Envoi de l’essai…'); tb.disabled=true; call('test').then(function(x){ tb.disabled=false; say(x.ok?'✉️ Essai envoyé à '+x.j.email+'. Vérifiez aussi vos courriels indésirables.':(x.j.message||'Échec de l’envoi.'),!x.ok); }); });
+  window.hnSyncBrief=function(){ if(!on.checked) return; clearTimeout(timer); timer=setTimeout(function(){ call('save'); },1500); };
+  if(on.checked) setTimeout(function(){ call('save'); },7000);   /* à l’ouverture : met la liste à jour sur le serveur */
 })();
 </script><!-- hn-stripe : paiement en ligne Stripe (forfaits, packs de crédits, gestion de l'abonnement) -->
 <style id="hn-stripe-css">

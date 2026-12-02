@@ -1,0 +1,3 @@
+# À AJOUTER à votre netlify.toml (une seule fois) : exécute briefing-send à chaque heure pile.
+[functions."briefing-send"]
+  schedule = "0 * * * *"
