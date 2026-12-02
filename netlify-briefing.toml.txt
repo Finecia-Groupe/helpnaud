@@ -1,3 +1,6 @@
-# À AJOUTER à votre netlify.toml (une seule fois) : exécute briefing-send à chaque heure pile.
+# À AJOUTER à votre netlify.toml (une seule fois). Chaque fonction planifiée s'exécute à chaque heure pile.
 [functions."briefing-send"]
+  schedule = "0 * * * *"
+
+[functions."ai-task-tick"]
   schedule = "0 * * * *"
