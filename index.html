@@ -14116,7 +14116,7 @@
       if(opts.creerFi === true && body.creer) body.creerfi = true;
       if(Array.isArray(input)) body.messages = input; else body.prompt = String(input == null ? '' : input);
       if(opts.__cont === true && !wantJson) body.cont = true;
-      try{ var pf = JSON.parse(localStorage.getItem('helpnaud_prof_prefs') || 'null') || {}, pe = JSON.parse(localStorage.getItem('helpnaud_perso') || 'null') || {}, pr = { nick:String(pf.nick || '').slice(0, 40), how:String(pf.how || '').slice(0, 600) }; ['style','warm','enth','emoji','visual','heads'].forEach(function(k2){ if(pe[k2]) pr[k2] = String(pe[k2]).slice(0, 20); }); if(pe.mystyle) pr.mystyle = true; if(pf.role) pr.role = String(pf.role).slice(0, 60); if(pf.org) pr.org = String(pf.org).slice(0, 60); try{ var PL = window.__hnPerso; if(PL && PL.on('loc')){ var rg = document.getElementById('hp-region'), ct = document.getElementById('hp-country'), cy = document.getElementById('hp-city'), lc = [cy && cy.value, rg && rg.value, ct && ct.value].filter(Boolean).join(', '); if(lc) pr.loc = lc.slice(0, 80); } }catch(e6){} if(pe.hcode) pr.hcode = String(pe.hcode).slice(0, 500); try{ var PO = window.__hnPerso; if(PO){ if(PO.on('quick')) pr.quick = true; if(PO.on('hist')) pr.hist = true; if(PO.on('conn')) pr.conn = true; if(PO.on('lib') && window.__hnLibSearch){ var ms = Array.isArray(body.messages) ? body.messages : [{ role:'user', content:body.prompt }], lu = ''; for(var q = ms.length - 1; q >= 0; q--){ if(ms[q] && ms[q].role !== 'assistant'){ lu = String(ms[q].content || ''); break; } } var lb = window.__hnLibSearch(lu); if(lb.length) pr.lib = lb; } } }catch(e5){} if(pe.mem !== false && Array.isArray(pe.notes) && pe.notes.length) pr.mem = pe.notes.slice(0, 30).map(function(n){ return String(n.t || '').slice(0, 300); }); if(Object.keys(pr).some(function(k3){ return pr[k3]; })) body.prefs = pr; }catch(e){}
+      try{ var pf = JSON.parse(localStorage.getItem('helpnaud_prof_prefs') || 'null') || {}, pe = JSON.parse(localStorage.getItem('helpnaud_perso') || 'null') || {}, pr = { nick:String(pf.nick || '').slice(0, 40), how:String(pf.how || '').slice(0, 600) }; ['style','warm','enth','emoji','visual','heads'].forEach(function(k2){ if(pe[k2]) pr[k2] = String(pe[k2]).slice(0, 20); }); if(pe.mystyle) pr.mystyle = true; if(pf.role) pr.role = String(pf.role === 'Autre' && pf.roleOther ? pf.roleOther : pf.role).slice(0, 60); if(pf.org) pr.org = String(pf.org === 'Autre' && pf.orgOther ? pf.orgOther : pf.org).slice(0, 60); try{ var PL = window.__hnPerso; if(PL && PL.on('loc')){ var rg = document.getElementById('hp-region'), ct = document.getElementById('hp-country'), cy = document.getElementById('hp-city'), lc = [cy && cy.value, rg && rg.value, ct && ct.value].filter(Boolean).join(', '); if(lc) pr.loc = lc.slice(0, 80); } }catch(e6){} if(pe.hcode) pr.hcode = String(pe.hcode).slice(0, 500); try{ var PO = window.__hnPerso; if(PO){ if(PO.on('quick')) pr.quick = true; if(PO.on('hist')) pr.hist = true; if(PO.on('conn')) pr.conn = true; if(PO.on('lib') && window.__hnLibSearch){ var ms = Array.isArray(body.messages) ? body.messages : [{ role:'user', content:body.prompt }], lu = ''; for(var q = ms.length - 1; q >= 0; q--){ if(ms[q] && ms[q].role !== 'assistant'){ lu = String(ms[q].content || ''); break; } } var lb = window.__hnLibSearch(lu); if(lb.length) pr.lib = lb; } } }catch(e5){} if(pe.mem !== false && Array.isArray(pe.notes) && pe.notes.length) pr.mem = pe.notes.slice(0, 30).map(function(n){ return String(n.t || '').slice(0, 300); }); if(Object.keys(pr).some(function(k3){ return pr[k3]; })) body.prefs = pr; }catch(e){}
       try{ if(opts.researchView && window.__hnResearch){ var rp = window.__hnResearch.payload(opts.researchView); var wOff = false; try{ wOff = localStorage.getItem('helpnaud_web_auto') === '0'; }catch(e){} if(window.__hnWebOnce && !wantJson){ rp.web = true; window.__hnWebOnce = false; } if(wOff) rp.auto = false; if(rp.web || rp.public || rp.adapted !== 'general' || rp.deep || rp.multi || rp.mode || wOff) body.research = rp; } }catch(e){}
       if(a[1] && a[1].length){ body.image = a[1][0]; if(a[1].length > 1) body.images = a[1]; }
       return fetch(AI_SERVER_FN, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + a[0] }, body: JSON.stringify(body) })
@@ -49949,12 +49949,16 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
   function dirUrl(){ return isEn() ? '/En-En/helpnaud-guidelines' : '/fr-fr/directives-helpnaud'; }
   function privUrl(a){ return (isEn() ? '/En-En/privacy-help#' : '/fr-fr/aide-confidentialite#') + a; }
   function selHtml(key, opts, val){ return '<div class="hnp-selw" data-selw="' + key + '"><button type="button" class="hnp-selb' + (val ? ' has' : '') + '" data-hnp-selb="' + key + '" aria-haspopup="listbox" aria-expanded="false"><span>' + (val ? esc(val) : 'Sélectionner') + '</span><i>⌄</i></button><div class="hnp-sell" role="listbox" hidden>' + opts.map(function(o){ return '<div role="option" class="hnp-selo' + (o === val ? ' on' : '') + '" data-hnp-selo="' + key + '" data-v="' + esc(o) + '">' + esc(o) + '</div>'; }).join('') + '</div></div>'; }
+  function othHtml(k, p){ return '<div class="hnp-oth" data-oth="' + k + '"' + (p[k] === 'Autre' ? '' : ' hidden') + ' style="margin-top:8px"><label style="display:block;font-size:13px">Précisez<input type="text" id="hnp-oth-' + k + '" maxlength="60" autocomplete="off" placeholder="' + (k === 'role' ? 'Précisez votre travail ou votre profil' : 'Précisez votre type d’organisation') + '" value="' + esc(p[k + 'Other'] || '') + '"></label></div>'; }
   function closeSel(except){ if(!root) return; root.querySelectorAll('.hnp-selw.open').forEach(function(w){ if(w !== except){ w.classList.remove('open'); var l = w.querySelector('.hnp-sell'); if(l) l.hidden = true; var b = w.querySelector('.hnp-selb'); if(b) b.setAttribute('aria-expanded', 'false'); } }); }
   function selAct(t){
     if(t.hasAttribute('data-hnp-selb')){ var w = t.closest('.hnp-selw'), open = !w.classList.contains('open'); closeSel(w); w.classList.toggle('open', open); w.querySelector('.hnp-sell').hidden = !open; t.setAttribute('aria-expanded', open ? 'true' : 'false'); if(open){ var on = w.querySelector('.hnp-selo.on'); if(on && on.scrollIntoView) on.scrollIntoView({ block:'nearest' }); } return; }
     var k = t.getAttribute('data-hnp-selo'), v = t.getAttribute('data-v'), pp = J(PK, {}); pp[k] = v; S(PK, pp);
-    var w2 = t.closest('.hnp-selw'); w2.querySelectorAll('.hnp-selo').forEach(function(o){ o.classList.toggle('on', o === t); }); var b2 = w2.querySelector('.hnp-selb'); b2.classList.add('has'); b2.querySelector('span').textContent = v; closeSel(); toast('Enregistré.');
+    var w2 = t.closest('.hnp-selw'); w2.querySelectorAll('.hnp-selo').forEach(function(o){ o.classList.toggle('on', o === t); }); var b2 = w2.querySelector('.hnp-selb'); b2.classList.add('has'); b2.querySelector('span').textContent = v; closeSel();
+    var ow = root && root.querySelector('.hnp-oth[data-oth="' + k + '"]'); if(ow){ ow.hidden = v !== 'Autre'; if(v === 'Autre'){ var oi = ow.querySelector('input'); if(oi) setTimeout(function(){ try{ oi.focus(); }catch(e){} }, 60); } }
+    toast(v === 'Autre' ? 'Précisez dans la case qui s’ouvre.' : 'Enregistré.');
   }
+  document.addEventListener('input', function(e){ var t = e.target; if(!t || !t.id || t.id.indexOf('hnp-oth-') !== 0) return; var k = t.id.slice(8), pp = J(PK, {}); pp[k + 'Other'] = String(t.value || '').trim().slice(0, 60); S(PK, pp); });
   function startRot(){
     var tk = ++rotTk, i = 0;
     (function wait(){ setTimeout(function(){ if(tk !== rotTk || !root || !root.classList.contains('on')) return; var els = root.querySelectorAll('[data-rot]'); if(!els.length) return; i = (i + 1) % EX.length; els.forEach(function(e){ e.setAttribute('placeholder', EX[i]); }); wait(); }, 1000 + Math.round(Math.random() * 2000)); })();
@@ -49983,7 +49987,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
         h += '<label>Ville de résidence<input type="text" id="hnp-city" maxlength="80" value="' + esc(gv('hp-city')) + '" autocomplete="address-level2"></label>'; }
       if(fresh && li) h = '<div class="hnp-invite">👋 Bienvenue ! Pour finaliser votre compte HelpNaud.ai, complétez votre profil (téléphone, pays, région ou province, ville).</div>' + h;
       h += '<label>Comment HelpNaud doit vous appeler (surnom)<input type="text" id="hnp-nick" maxlength="40" value="' + esc(p.nick || '') + '"></label>';
-      h += '<div><h4 style="margin:10px 0 4px">Rôle</h4><p style="margin:0 0 8px;font-size:14px;font-weight:600">Qu’est-ce qui décrit le mieux votre travail ou Profil ?</p>' + selHtml('role', ROLES, p.role) + '</div>';
+      h += '<div><h4 style="margin:10px 0 4px">Rôle</h4><p style="margin:0 0 8px;font-size:14px;font-weight:600">Qu’est-ce qui décrit le mieux votre travail ou Profil ?</p>' + selHtml('role', ROLES, p.role) + othHtml('role', p) + '</div>';
       h += '<div><h4 style="margin:14px 0 4px">Instructions pour HelpNaud</h4><p class="hint" style="margin:0">HelpNaud met tout en œuvre pour tenir compte de ces instructions dans vos conversations, sur tous vos appareils, dans le cadre des <a href="' + dirUrl() + '" target="_blank" rel="noopener">Directives HelpNaud by FINECIA GROUPE</a>. <a href="' + helpUrl('instructions') + '" target="_blank" rel="noopener">En savoir plus</a></p></div>';
       h += '<label>Instructions : comment HelpNaud doit répondre<textarea id="hnp-how" data-rot="1" maxlength="600" placeholder="' + esc(EX[0]) + '">' + esc(p.how || '') + '</textarea></label>';
       h += '<div><button type="button" class="btn primary" data-hnp="saveprof">Enregistrer</button></div></div>';
@@ -50039,7 +50043,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
       var cloc = [$('hp-city') && $('hp-city').value, $('hp-region') && $('hp-region').value].filter(Boolean).join(', ');
       h += '<h4>Entreprise / Organisation / Institution</h4>';
       h += '<div class="hnp-row"><div class="hnp-l"><b>ID de l’organisation</b><small>Pour un compte personnel, c’est l’identifiant de votre compte.</small></div><code style="font-size:12px;word-break:break-all;max-width:240px">' + esc(acctId || '—') + '</code><button type="button" class="btn" data-hnp-cp="1"' + (acctId ? '' : ' disabled') + '>Copier</button></div>';
-      h += '<div class="hnp-row"><div class="hnp-l">Qu’est-ce qui décrit le mieux votre Entreprise / Organisation / Institution</div>' + selHtml('org', ORGS, p.org) + '</div>';
+      h += '<div class="hnp-row"><div class="hnp-l">Qu’est-ce qui décrit le mieux votre Entreprise / Organisation / Institution</div>' + selHtml('org', ORGS, p.org) + othHtml('org', p) + '</div>';
       h += '<h4>Appareils locaux</h4><p class="hint">Ordinateurs capables d’exécuter des tâches avec accès aux fichiers locaux, à l’utilisation de l’ordinateur, à l’utilisation du navigateur et aux MCP locaux.</p><p style="font-size:14px">Aucun ordinateur pour l’instant. Ouvrez l’application de bureau HelpNaud sur un ordinateur pour l’ajouter ici.</p>';
       h += '<div class="hnp-row"><div class="hnp-l"><b>Clé d’accès<span class="hnp-soon">Bientôt</span></b><small>Pour les appareils de confiance : ajoutez une clé d’accès pour confirmer votre identité au lieu de vous reconnecter.</small></div><button type="button" class="btn" data-hnp-act="passkey">Ajouter une clé d’accès</button></div>';
       h += '<h4>Appareils de confiance</h4><p class="hint">Appareils pouvant contrôler votre ordinateur via des sessions à distance.</p><p class="hint">Aucun appareil de confiance.</p>';
@@ -50523,7 +50527,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
       case 'pick': pickPhoto(); break;
       case 'rmphoto': try{ localStorage.removeItem(PH); }catch(x){} renderBtn(); render(); toast('Photo retirée.'); break;
       case 'saveprof':
-        var p = { nick:($('hnp-nick').value || '').trim().slice(0, 40), how:($('hnp-how').value || '').trim().slice(0, 600) };
+        var p = Object.assign({}, J(PK, {}), { nick:($('hnp-nick').value || '').trim().slice(0, 40), how:($('hnp-how').value || '').trim().slice(0, 600) });   // conserve rôle, org et précisions
         S(PK, p);
         var f1 = $('hnp-first'), l1 = $('hnp-last');
         if(f1 && $('hp-first')){
@@ -52663,6 +52667,11 @@ body.hnct-on .hnct-dot{ display:block; }
 #hnct-dlg .foot{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; font-size:12.5px; color:var(--muted); }
 #hnct-dlg .err{ color:#b42318; font-size:12.5px; min-height:1em; margin:4px 0 0; }
 #hnct-dlg .ok{ color:#067647; }
+#hnct-menu{ position:fixed; z-index:99996; width:min(290px,92vw); background:var(--surface,#fff); color:var(--ink,#16304A); border:1px solid var(--line,#d5dde6); border-radius:14px; box-shadow:0 14px 44px rgba(16,24,40,.28); padding:6px; }
+#hnct-menu button{ display:flex; align-items:center; gap:10px; width:100%; text-align:left; border:0; background:transparent; color:inherit; font:inherit; font-size:14px; font-weight:600; padding:10px 10px; border-radius:9px; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#hnct-menu button:hover,#hnct-menu button:focus-visible{ background:var(--surface-2,#eef2f7); outline:none; }
+#hnct-menu .t{ font-size:11.5px; color:var(--muted,#667); padding:8px 10px 2px; }
+#hnct-menu .n{ font-size:11.5px; color:var(--muted,#667); padding:6px 10px 6px; line-height:1.35; border-top:1px solid var(--line,#d5dde6); margin-top:4px; }
 </style>
 <script id="hnct-js">
 (function(){
@@ -52710,10 +52719,46 @@ body.hnct-on .hnct-dot{ display:block; }
   window.addEventListener('resize', topFix); window.addEventListener('orientationchange', topFix);
   try{ var sbx = document.querySelector('aside.sidebar'); if(sbx && window.ResizeObserver) new ResizeObserver(topFix).observe(sbx); }catch(e){}
   setTimeout(topFix, 300); setTimeout(topFix, 1500);
+  /* ----- Menu de la pastille (+) : Mes contacts / Ajouter un compte ----- */
+  var AK = 'hn_accounts';
+  function accList(){ try{ var a = JSON.parse(localStorage.getItem(AK) || '[]'); return Array.isArray(a) ? a.filter(function(x){ return typeof x === 'string'; }).slice(0, 8) : []; }catch(e){ return []; } }
+  function accRemember(m){ m = String(m || '').trim().toLowerCase(); if(!EMAIL.test(m)) return; var a = accList().filter(function(x){ return x !== m; }); a.unshift(m); try{ localStorage.setItem(AK, JSON.stringify(a.slice(0, 8))); }catch(e){} }
+  function curEmail(){ var w = document.getElementById('cust-who'); var t = w ? w.textContent.trim() : ''; var m = /[^\s@<>]+@[^\s@<>]+\.[A-Za-z]{2,}/.exec(t); return m ? m[0].toLowerCase() : ''; }
+  function closeMenu(){ var m = document.getElementById('hnct-menu'); if(m) m.remove(); }
+  /* Se déconnecte de ce compte, ouvre l'écran de connexion et préremplit le courriel (le mot de passe se saisit chaque fois : rien de secret n'est conservé). */
+  function addAccount(email){
+    var cur = curEmail(); if(cur) accRemember(cur);
+    closeMenu();
+    var out = document.getElementById('cust-logout-btn');
+    try{ if(typeof showView === 'function') showView('settings'); else { var sb = document.getElementById('sidebar-settings-btn'); if(sb) sb.click(); } }catch(e){}
+    if(cur && out) out.click();
+    setTimeout(function(){
+      var f = document.getElementById('cust-login-email'), c = document.getElementById('cust-card');
+      if(c && c.scrollIntoView) c.scrollIntoView({ block:'center' });
+      if(f){ f.value = email || ''; try{ f.dispatchEvent(new Event('input', { bubbles:true })); }catch(e){} f.focus(); }
+      toast(email ? 'Connectez-vous à ' + email + '.' : 'Saisissez le courriel du compte à ajouter (ou créez un nouveau compte).');
+    }, 500);
+  }
+  function openMenu(btn){
+    closeMenu();
+    var cur = curEmail(), others = accList().filter(function(x){ return x !== cur; }), m = document.createElement('div');
+    m.id = 'hnct-menu'; m.setAttribute('role', 'menu');
+    m.innerHTML = '<button type="button" role="menuitem" data-m="ctc"><span>👥</span> Mes contacts</button><button type="button" role="menuitem" data-m="acc"><span>➕</span> Ajouter un compte</button>' +
+      (others.length ? '<div class="t">Autres comptes sur cet appareil</div>' + others.map(function(x){ return '<button type="button" role="menuitem" data-m="sw" data-e="' + esc(x) + '"><span>👤</span> ' + esc(x) + '</button>'; }).join('') : '') +
+      '<div class="n">Un compte = un courriel. Pour passer d’un compte à l’autre, vous vous reconnectez avec son mot de passe.</div>';
+    document.body.appendChild(m);
+    var r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    var left = Math.max(8, Math.min(vw - w - 8, r.left)), top = r.bottom + 8; if(top + h > vh - 8) top = Math.max(8, r.top - h - 8);
+    m.style.left = left + 'px'; m.style.top = top + 'px';
+    m.addEventListener('click', function(ev){ var b = ev.target.closest('button[data-m]'); if(!b) return; var a = b.getAttribute('data-m'); if(a === 'ctc'){ closeMenu(); openDlg(); } else if(a === 'acc') addAccount(''); else if(a === 'sw') addAccount(b.getAttribute('data-e')); });
+    setTimeout(function(){ var f = m.querySelector('button'); if(f) f.focus(); }, 30);
+  }
   document.addEventListener('click', function(e){
-    var b = e.target.closest && e.target.closest('[data-hnct="open"]'); if(!b) return;
-    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); openDlg();
+    var b = e.target.closest && e.target.closest('[data-hnct="open"]');
+    if(!b){ if(!(e.target.closest && e.target.closest('#hnct-menu'))) closeMenu(); return; }
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); if(document.getElementById('hnct-menu')) closeMenu(); else openMenu(b);
   }, true);
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeMenu(); });
   function presenceOff(){ try{ return localStorage.getItem(PK) === '1'; }catch(e){ return false; } }
   function paintOn(){ var on = navigator.onLine !== false && !document.hidden && !presenceOff(); document.body.classList.toggle('hnct-on', on); }
   ['visibilitychange', 'online', 'offline'].forEach(function(ev){ (ev === 'visibilitychange' ? document : window).addEventListener(ev, function(){ paintOn(); if(ev === 'visibilitychange') ping(); }); });
