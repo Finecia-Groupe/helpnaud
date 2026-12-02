@@ -5058,6 +5058,25 @@
         <p class="hint" id="brief-status" style="margin:8px 0 0;" aria-live="polite"></p>
         <p class="hint" style="margin:4px 0 0;">Les tâches restent sur cet appareil ; seule la liste des tâches à venir est transmise au serveur, à chaque modification et à l’ouverture de HelpNaud. Une tâche modifiée sur un autre appareil peut donc apparaître avec un léger retard. Compte connecté requis.</p>
       </div>
+      <div class="card" id="task-ai-card">
+        <h2 style="margin:0 0 6px;">🤖 Briefing rédigé par l’IA</h2>
+        <p class="hint" style="margin:0 0 10px;">À l’heure choisie, HelpNaud rédige votre briefing côté serveur, même si l’application est fermée : l’IA consulte des sources publiques (en priorité officielles) et résume l’essentiel, avec ses sources. Le résultat s’affiche ici ; un courriel avec un lien peut vous prévenir. Chaque exécution consomme <b id="ai-cost">4</b> crédits IA, remboursés en cas d’échec.</p>
+        <div class="task-form" style="grid-template-columns:2fr auto auto;margin-bottom:10px;">
+          <div><label for="ai-topics">Sujets à suivre (optionnel)</label><input type="text" id="ai-topics" maxlength="300" placeholder="Ex. TPS/TVQ, cybersécurité, assurance, règlementation"></div>
+          <div><label for="ai-hour">Heure</label><select id="ai-hour"></select></div>
+          <div><label for="ai-days">Jours</label><select id="ai-days"><option value="1">En semaine</option><option value="0">Tous les jours</option></select></div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <label class="task-rem-chip"><input type="checkbox" id="ai-notify"> ✉️ M’avertir par courriel (lien vers le résultat)</label>
+          <button type="button" class="btn primary" id="ai-save">Enregistrer et activer</button>
+          <button type="button" class="btn" id="ai-run">Exécuter maintenant</button>
+          <button type="button" class="btn" id="ai-refresh" title="Actualiser la liste">↻</button>
+          <button type="button" class="btn danger" id="ai-off" hidden>Désactiver</button>
+        </div>
+        <p class="hint" id="ai-status" style="margin:8px 0 0;" aria-live="polite"></p>
+        <div class="task-list" id="ai-runs" style="margin-top:10px;"></div>
+        <p class="hint" style="margin:8px 0 0;">Le briefing est généré à partir de sources publiques, sans accéder à vos courriels, calendriers ni dossiers. Il peut contenir des erreurs : vérifiez les sources avant d’agir. Ce n’est pas un avis juridique, fiscal ou financier. Compte connecté requis.</p>
+      </div>
       <div class="card" id="task-form-card">
         <h2>Nouvelle tâche, réunion, rendez-vous ou événement</h2>
         <form class="task-form" id="task-form">
@@ -49286,6 +49305,57 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
   tb.addEventListener('click',function(){ say('Envoi de l’essai…'); tb.disabled=true; call('test').then(function(x){ tb.disabled=false; say(x.ok?'✉️ Essai envoyé à '+x.j.email+'. Vérifiez aussi vos courriels indésirables.':(x.j.message||'Échec de l’envoi.'),!x.ok); }); });
   window.hnSyncBrief=function(){ if(!on.checked) return; clearTimeout(timer); timer=setTimeout(function(){ call('save'); },1500); };
   if(on.checked) setTimeout(function(){ call('save'); },7000);   /* à l’ouverture : met la liste à jour sur le serveur */
+})();
+</script>
+<script>
+(function(){
+  /* Briefing rédigé par l'IA : préférences + historique des exécutions (fonction Netlify « ai-task-api »). */
+  var el=function(i){ return document.getElementById(i); };
+  var topics=el('ai-topics'), hour=el('ai-hour'), days=el('ai-days'), notify=el('ai-notify'), st=el('ai-status'), runs=el('ai-runs'), off=el('ai-off'), poll=null, polls=0;
+  if(!topics||!runs) return;
+  for(var h=5;h<=11;h++){ var o=document.createElement('option'); o.value=String(h); o.textContent=h+' h'; hour.appendChild(o); } hour.value='8';
+  function say(t,bad){ st.textContent=t; st.style.color=bad?'var(--bad)':''; }
+  function esc(x){ return String(x==null?'':x).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function fmt(iso){ try{ return new Date(iso).toLocaleString('fr-CA',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } }
+  function md(t){ return esc(t).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>'); }
+  var ST={ running:['⏳','En cours'], ok:['✅','Terminé'], error:['⚠️','Échec'], skipped:['⏭️','Non exécuté'] };
+  function call(action,extra){
+    if(typeof window.__hnAiToken!=='function') return Promise.resolve({ ok:false, j:{ message:'Connectez-vous à votre compte pour utiliser les tâches IA.' } });
+    return window.__hnAiToken().then(function(token){
+      if(!token) return { ok:false, j:{ message:'Connectez-vous à votre compte pour utiliser les tâches IA.' } };
+      return fetch('/.netlify/functions/ai-task-api',{ method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer '+token }, body:JSON.stringify(Object.assign({ action:action },extra||{})) })
+        .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { ok:r.ok, j:j }; }); });
+    }).catch(function(){ return { ok:false, j:{ message:'Tâches IA indisponibles pour le moment.' } }; });
+  }
+  function render(j){
+    if(j.cost) el('ai-cost').textContent=j.cost;
+    var t=j.task; off.hidden=!t;
+    if(t){ topics.value=t.topics||''; hour.value=String(t.hour); days.value=t.weekdays_only?'1':'0'; notify.checked=!!t.notify; }
+    var list=j.runs||[]; var running=list.some(function(r){ return r.status==='running'; });
+    runs.innerHTML=list.length?list.map(function(r){
+      var s=ST[r.status]||['•',r.status], meta=[fmt(r.started_at), r.trigger==='manuelle'?'manuelle':'planifiée'];
+      if(r.duration_ms!=null) meta.push(Math.max(1,Math.round(r.duration_ms/1000))+' s');
+      if(r.credits) meta.push(r.credits+' crédits'); if(r.searches) meta.push(r.searches+' recherche(s)'); if(r.notified) meta.push('courriel envoyé');
+      var body='';
+      if(r.status==='ok'&&r.result){ body='<div style="margin-top:8px;font-size:13.5px;line-height:1.5;">'+md(r.result)+'</div>'+((r.sources&&r.sources.length)?'<div style="margin-top:8px;font-size:12.5px;"><b>Sources :</b><ul style="margin:4px 0 0;padding-left:18px;">'+r.sources.map(function(x){ return /^https?:\/\//i.test(x.url)?'<li><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.title||x.url)+'</a></li>':''; }).join('')+'</ul></div>':'<div class="hint" style="margin-top:6px;">Aucune source n’a été renvoyée : vérifiez l’information avant d’agir.</div>'); }
+      else if(r.error){ body='<div class="hint" style="margin-top:6px;color:var(--bad);">'+esc(r.error)+'</div>'; }
+      return '<details class="task-row" style="display:block;"'+(r.status==='ok'&&list[0]===r?' open':'')+'><summary style="cursor:pointer;"><b>'+s[0]+' '+s[1]+'</b> · <span class="hint" style="display:inline;">'+esc(meta.join(' · '))+'</span></summary>'+body+'</details>';
+    }).join(''):'<p class="hint">Aucune exécution pour le moment.</p>';
+    clearTimeout(poll); if(running&&polls<40){ polls++; poll=setTimeout(refresh,5000); } else polls=0;
+  }
+  function refresh(quiet){ return call('list').then(function(x){ if(x.ok) render(x.j); else if(quiet!==true) say(x.j.message||'Échec.',true); }); }
+  el('ai-save').addEventListener('click',function(){
+    say('Enregistrement…');
+    call('save',{ topics:topics.value, hour:parseInt(hour.value,10), tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'), weekdays_only:days.value==='1', notify:notify.checked, enabled:true })
+      .then(function(x){ if(x.ok){ say('✅ Briefing IA activé : '+(days.value==='1'?'en semaine':'tous les jours')+' à '+hour.value+' h, à '+((x.j.task&&x.j.task.email)||'')+'.'); render(x.j); } else say(x.j.message||'Échec.',true); });
+  });
+  off.addEventListener('click',function(){ call('delete').then(function(x){ if(x.ok){ say('Briefing IA désactivé.'); render(x.j); } else say(x.j.message||'Échec.',true); }); });
+  el('ai-run').addEventListener('click',function(){
+    say('Lancement… (quelques dizaines de secondes)');
+    call('run_now').then(function(x){ if(x.ok){ say('⏳ Exécution lancée : le résultat apparaît ci-dessous.'); polls=0; render(x.j); } else say(x.j.message||'Échec.',true); });
+  });
+  el('ai-refresh').addEventListener('click',function(){ polls=0; refresh(); });
+  setTimeout(function(){ refresh(true); },4000);
 })();
 </script><!-- hn-stripe : paiement en ligne Stripe (forfaits, packs de crédits, gestion de l'abonnement) -->
 <style id="hn-stripe-css">
