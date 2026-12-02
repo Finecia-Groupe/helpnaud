@@ -467,6 +467,7 @@ exports.handler = async function(event){
   if (totalB64 > MAX_IMAGES_TOTAL_B64) return reply(413, { error: 'image_rejected', message: 'Les images jointes sont trop lourdes au total. Joignez-en moins ou des images plus petites.' });
   const image = images.length ? images : null;
   const wantJson = body.json === true;
+  const isCont = body.cont === true && !wantJson && Array.isArray(body.messages);   // suite automatique d'une réponse coupée : sans recherche web, 1 crédit
   const research = parseResearch(body.research);
   /* Contrôle parental : réglages d'un compte adolescent associé (lus côté serveur, non contournables depuis le navigateur). */
   let teenTxt = '';
@@ -497,8 +498,8 @@ exports.handler = async function(event){
   const askedSources = /(sur le web|sur internet|sur google|en ligne|\bsources?\b|r[ée]f[ée]rences?|[ée]tudes?\b|bibliograph|litt[ée]rature|publications?)/i.test(stripDoc(lastUserTxt).replace(/^[\s\S]*Question\s*:/, ''));
   const askedExternal = askedSources || /(v[ée]rification externe|v[ée]rifi\w*[^.\n]{0,40}(web|internet|en ligne|ext[ée]rieur|externe)|recherche (web|externe)|actualit[ée]s?\b|derni[èe]res? (nouvelles|informations)|[àa] jour)/i.test(stripDoc(lastUserTxt).replace(/^[\s\S]*Question\s*:/, ''));
   const attachOnly = deepMode && hasDoc && !askedExternal && !wantJson;   // demande portant sur le fichier joint : réponse à partir du fichier, sans recherche web ni crédits de recherche (même si l’option Web est activée)
-  if (attachOnly) { research.web = false; research.pub = false; research.spec = false; research.auto = false; needsWeb = false; }
-  const wantsSearch = !noSearchAsked && !attachOnly && (!hasDoc || askedSources) && (needsRealtime(msgs) || (deepMode && !isWriting && lastUserTxt.replace(/\s+/g, ' ').trim().length >= 25));
+  if (attachOnly || isCont) { research.web = false; research.pub = false; research.spec = false; research.auto = false; needsWeb = false; }
+  const wantsSearch = !noSearchAsked && !attachOnly && !isCont && (!hasDoc || askedSources) && (needsRealtime(msgs) || (deepMode && !isWriting && lastUserTxt.replace(/\s+/g, ' ').trim().length >= 25));
   if (!wantJson && !research.web && available('anthropic') && wantsSearch) {
     if (research.auto) { research.web = true; autoSearched = true; } else needsWeb = true;
   }
@@ -573,7 +574,7 @@ exports.handler = async function(event){
   let r;
   const rSearch = (jsonPre ? COST_WEB : 0) + (rplan ? (research.web ? COST_WEB : 0) + (research.spec && research.adapted !== 'general' ? COST_ADAPTED : 0) + (research.pub ? COST_PUBLIC : 0) : 0) ;
   const rOther = (research.deep ? COST_DEEP : 0) + (research.multi ? COST_MULTI : 0);
-  const extra = attachExtra(images, msgs) + rSearch + rOther, baseCost = tier.cost, cost = baseCost + extra;   // F-i-Stat (outil interne de l'équipe) : 1 crédit de base
+  const extra = isCont ? 0 : attachExtra(images, msgs) + rSearch + rOther, baseCost = isCont ? 1 : tier.cost, cost = baseCost + extra;   // F-i-Stat (outil interne de l'équipe) : 1 crédit de base
   const wantedSearch = research.web || research.pub || (research.spec && research.adapted !== 'general');   // coût de base du palier + supplément pièces jointes
   try { r = await svcRpc('svc_ai_reserve', { p_uid: uid, p_cost: cost }); }
   catch (e) { return reply(502, { error: 'credits_unavailable', message: 'Compteur de crédits indisponible.' }); }
@@ -715,7 +716,7 @@ exports.handler = async function(event){
       if (attachOnly && finalText) finalText += '\n\nSource : fichier joint';
       if (wlog.wanted || wantedSearch) console.log('ai search ' + JSON.stringify({ lancees: wlog.launched, terminees: wlog.completed, ms: wlog.ms, issue: wlog.outcome, motif: wlog.reason, requetes: wlog.searches, sources: wlog.sources, budget_ms: wlog.budgetMs, cout: rSearch, rembourse: wlog.refund, repondu_sans_web: !!webFailed }));
       if (needsWeb && !rplan && !wantJson) finalText += '\n\nHNWEBSEARCHBTN';
-      return reply(200, { text: finalText, data, autoWeb: autoSearched && !!rplan, needsWeb: needsWeb && !rplan, credits: { used: Math.max(0, r.used - refundedSearch), limit: r.limit, plan: r.plan }, attachExtra: extra, charged: { model: baseCost, attachments: extra - rSearch - rOther, search: rSearch - refundedSearch, deep: research.deep ? COST_DEEP : 0, multi: research.multi ? COST_MULTI : 0, total: cost - refundedSearch, refunded: refundedSearch } });
+      return reply(200, { cut: !!(out.cut && !wantJson), partial: (out.cut && !wantJson) ? out.text : undefined, text: finalText, data, autoWeb: autoSearched && !!rplan, needsWeb: needsWeb && !rplan, credits: { used: Math.max(0, r.used - refundedSearch), limit: r.limit, plan: r.plan }, attachExtra: extra, charged: { model: baseCost, attachments: extra - rSearch - rOther, search: rSearch - refundedSearch, deep: research.deep ? COST_DEEP : 0, multi: research.multi ? COST_MULTI : 0, total: cost - refundedSearch, refunded: refundedSearch } });
     } catch (e) {
       console.log('ai ' + (e && e.name === 'AbortError' ? 'timeout' : 'error'), label, 'elapsed=' + (Date.now() - T0) + 'ms', 'web=' + !!rplan, 'msg=' + String(e && e.message || '').slice(0, 120));
       lastErr = e && e.name === 'AbortError' ? { code: 'timeout', status: 504, message: 'L’assistant IA a mis trop de temps à répondre.' } : { code: 'upstream', status: 502, message: 'L’assistant IA est momentanément indisponible.' };
