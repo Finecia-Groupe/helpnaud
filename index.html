@@ -5052,7 +5052,7 @@
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
           <label class="task-rem-chip"><input type="checkbox" id="brief-on"> Activer le briefing</label>
           <label for="brief-hour" style="font-size:13px;">à</label>
-          <select id="brief-hour" style="width:auto;"></select>
+          <input type="time" id="brief-hour" step="300" value="08:00" style="width:auto;">
           <button type="button" class="btn" id="brief-test">Envoyer un essai maintenant</button>
         </div>
         <p class="hint" id="brief-status" style="margin:8px 0 0;" aria-live="polite"></p>
@@ -5063,7 +5063,7 @@
         <p class="hint" style="margin:0 0 10px;">À l’heure choisie, HelpNaud rédige votre briefing côté serveur, même si l’application est fermée : l’IA consulte des sources publiques (en priorité officielles) et résume l’essentiel, avec ses sources. Le résultat s’affiche ici ; un courriel avec un lien peut vous prévenir. Chaque exécution consomme <b id="ai-cost">4</b> crédits IA, remboursés en cas d’échec.</p>
         <div class="task-form" style="grid-template-columns:2fr auto auto;margin-bottom:10px;">
           <div><label for="ai-topics">Sujets à suivre (optionnel)</label><input type="text" id="ai-topics" maxlength="300" placeholder="Ex. TPS/TVQ, cybersécurité, assurance, règlementation"></div>
-          <div><label for="ai-hour">Heure</label><select id="ai-hour"></select></div>
+          <div><label for="ai-hour">Heure</label><input type="time" id="ai-hour" step="300" value="08:00"></div>
           <div><label for="ai-days">Jours</label><select id="ai-days"><option value="1">En semaine</option><option value="0">Tous les jours</option></select></div>
         </div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
@@ -49274,8 +49274,9 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
   function lget(k,d){ try{ var v=JSON.parse(localStorage.getItem(k)); return v==null?d:v; }catch(e){ return d; } }
   var on=document.getElementById('brief-on'), hr=document.getElementById('brief-hour'), st=document.getElementById('brief-status'), tb=document.getElementById('brief-test');
   if(!on||!hr) return;
-  for(var h=0;h<=23;h++){ var o=document.createElement('option'); o.value=String(h); o.textContent=h+' h'; hr.appendChild(o); }
-  var pref=lget(KEY,{on:false,hour:8}); on.checked=!!pref.on; hr.value=String(pref.hour||8);
+  function p2(n){ return (n<10?'0':'')+n; }
+  function hm(){ var m=/^(\d{1,2}):(\d{2})/.exec(hr.value||''); return m?{h:parseInt(m[1],10),m:parseInt(m[2],10)}:{h:8,m:0}; }
+  var pref=lget(KEY,{on:false,hour:8,minute:0}); on.checked=!!pref.on; hr.value=p2(pref.hour==null?8:pref.hour)+':'+p2(pref.minute||0);
   function say(t,bad){ st.textContent=t; st.style.color=bad?'var(--bad)':''; }
   function tz(){ return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'; }
   function tasks(){
@@ -49288,20 +49289,20 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
     return window.__hnAiToken().then(function(token){
       if(!token) return { ok:false, j:{ message:'Connectez-vous à votre compte pour recevoir le briefing par courriel.' } };
       return fetch('/.netlify/functions/briefing-save',{ method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer '+token },
-        body:JSON.stringify({ action:action, hour:parseInt(hr.value,10), tz:tz(), tasks:tasks() }) })
+        body:JSON.stringify({ action:action, hour:hm().h, minute:hm().m, tz:tz(), tasks:tasks() }) })
       .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { ok:r.ok, j:j }; }); });
     }).catch(function(){ return { ok:false, j:{ message:'Briefing indisponible pour le moment.' } }; });
   }
   function save(interactive){
-    localStorage.setItem(KEY,JSON.stringify({ on:on.checked, hour:parseInt(hr.value,10) }));
+    localStorage.setItem(KEY,JSON.stringify({ on:on.checked, hour:hm().h, minute:hm().m }));
     if(!on.checked){ if(!lget('helpnaud_brief_synced',false)) { say(''); return; } call('off').then(function(x){ if(x.ok){ localStorage.setItem('helpnaud_brief_synced','false'); say('Briefing désactivé.'); } else if(interactive) say(x.j.message||'Échec.',true); }); return; }
     call('save').then(function(x){
-      if(x.ok){ localStorage.setItem('helpnaud_brief_synced','true'); if(interactive) say('✅ Briefing activé : tous les jours à '+hr.value+' h (fuseau '+tz()+'), à '+x.j.email+'. Aucun courriel s’il n’y a rien à signaler.'); }
+      if(x.ok){ localStorage.setItem('helpnaud_brief_synced','true'); if(interactive) say('✅ Briefing activé : tous les jours à '+hm().h+' h '+p2(hm().m)+' (fuseau '+tz()+'), à '+x.j.email+'. Aucun courriel s’il n’y a rien à signaler.'); }
       else if(interactive){ say(x.j.message||'Échec de l’activation.',true); }
     });
   }
   on.addEventListener('change',function(){ save(true); });
-  hr.addEventListener('change',function(){ if(on.checked) save(true); else localStorage.setItem(KEY,JSON.stringify({ on:false, hour:parseInt(hr.value,10) })); });
+  hr.addEventListener('change',function(){ if(on.checked) save(true); else localStorage.setItem(KEY,JSON.stringify({ on:false, hour:hm().h, minute:hm().m })); });
   tb.addEventListener('click',function(){ say('Envoi de l’essai…'); tb.disabled=true; call('test').then(function(x){ tb.disabled=false; say(x.ok?'✉️ Essai envoyé à '+x.j.email+'. Vérifiez aussi vos courriels indésirables.':(x.j.message||'Échec de l’envoi.'),!x.ok); }); });
   window.hnSyncBrief=function(){ if(!on.checked) return; clearTimeout(timer); timer=setTimeout(function(){ call('save'); },1500); };
   if(on.checked) setTimeout(function(){ call('save'); },7000);   /* à l’ouverture : met la liste à jour sur le serveur */
@@ -49313,7 +49314,9 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
   var el=function(i){ return document.getElementById(i); };
   var topics=el('ai-topics'), hour=el('ai-hour'), days=el('ai-days'), notify=el('ai-notify'), st=el('ai-status'), runs=el('ai-runs'), off=el('ai-off'), poll=null, polls=0;
   if(!topics||!runs) return;
-  for(var h=0;h<=23;h++){ var o=document.createElement('option'); o.value=String(h); o.textContent=h+' h'; hour.appendChild(o); } hour.value='8';
+  function p2(n){ return (n<10?'0':'')+n; }
+  function hm(){ var m=/^(\d{1,2}):(\d{2})/.exec(hour.value||''); return m?{h:parseInt(m[1],10),m:parseInt(m[2],10)}:{h:8,m:0}; }
+  hour.value='08:00';
   function say(t,bad){ st.textContent=t; st.style.color=bad?'var(--bad)':''; }
   function esc(x){ return String(x==null?'':x).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function fmt(iso){ try{ return new Date(iso).toLocaleString('fr-CA',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } }
@@ -49330,7 +49333,7 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
   function render(j){
     if(j.cost) el('ai-cost').textContent=j.cost;
     var t=j.task; off.hidden=!t;
-    if(t){ topics.value=t.topics||''; hour.value=String(t.hour); days.value=t.weekdays_only?'1':'0'; notify.checked=!!t.notify; }
+    if(t){ topics.value=t.topics||''; hour.value=p2(t.hour)+':'+p2(t.minute||0); days.value=t.weekdays_only?'1':'0'; notify.checked=!!t.notify; }
     var list=j.runs||[]; var running=list.some(function(r){ return r.status==='running'; });
     runs.innerHTML=list.length?list.map(function(r){
       var s=ST[r.status]||['•',r.status], meta=[fmt(r.started_at), r.trigger==='manuelle'?'manuelle':'planifiée'];
@@ -49346,8 +49349,8 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
   function refresh(quiet){ return call('list').then(function(x){ if(x.ok) render(x.j); else if(quiet!==true) say(x.j.message||'Échec.',true); }); }
   el('ai-save').addEventListener('click',function(){
     say('Enregistrement…');
-    call('save',{ topics:topics.value, hour:parseInt(hour.value,10), tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'), weekdays_only:days.value==='1', notify:notify.checked, enabled:true })
-      .then(function(x){ if(x.ok){ say('✅ Briefing IA activé : '+(days.value==='1'?'en semaine':'tous les jours')+' à '+hour.value+' h, à '+((x.j.task&&x.j.task.email)||'')+'.'); render(x.j); } else say(x.j.message||'Échec.',true); });
+    call('save',{ topics:topics.value, hour:hm().h, minute:hm().m, tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'), weekdays_only:days.value==='1', notify:notify.checked, enabled:true })
+      .then(function(x){ if(x.ok){ say('✅ Briefing IA activé : '+(days.value==='1'?'en semaine':'tous les jours')+' à '+hm().h+' h '+p2(hm().m)+', à '+((x.j.task&&x.j.task.email)||'')+'.'); render(x.j); } else say(x.j.message||'Échec.',true); });
   });
   off.addEventListener('click',function(){ call('delete').then(function(x){ if(x.ok){ say('Briefing IA désactivé.'); render(x.j); } else say(x.j.message||'Échec.',true); }); });
   el('ai-run').addEventListener('click',function(){
