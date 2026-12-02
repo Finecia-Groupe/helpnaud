@@ -14075,7 +14075,30 @@
     d.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));background:var(--ink);color:var(--surface);padding:9px 14px;border-radius:10px;font-size:12.5px;z-index:99999;max-width:92vw;line-height:1.4;box-shadow:0 4px 18px rgba(0,0,0,.25);';
     document.body.appendChild(d); setTimeout(function(){ if(d.parentNode) d.parentNode.removeChild(d); }, 9000);
   }
+  /* Réponse coupée par la limite de longueur : la suite est demandée automatiquement (jusqu'à 3 fois, sans recherche web, 1 crédit chacune)
+     et assemblée en une seule réponse : plus de « écrivez continue ». */
   function aiServerCall(input, opts, wantJson){
+    var base = Array.isArray(input) ? input.slice() : [{ role:'user', content:String(input == null ? '' : input) }];
+    function step(inp, o, acc, n, chunks){
+      return aiServerCallOnce(inp, Object.assign({}, o, { onText:null }), wantJson).then(function(j){
+        if(!wantJson && j && j.cut && typeof j.partial === 'string' && n < 3){
+          var part = j.partial.replace(/\s+\S*$/, '');            // on retire le dernier mot, peut-être coupé : la suite le reprend en entier
+          if(part.length > 40){
+            var acc2 = acc + (acc ? ' ' : '') + part;
+            var msgs = base.concat([{ role:'assistant', content:acc2 }, { role:'user', content:'Continue ta réponse exactement là où elle s’est arrêtée, sans rien répéter ni reformuler ce qui précède, et sans nouvelle introduction.' }]);
+            return step(msgs, Object.assign({}, o, { __cont:true }), acc2, n + 1, chunks + 1).catch(function(){
+              /* la suite a échoué : on rend ce qui est déjà écrit, avec l'ancienne indication */
+              j.text = acc2 + '\n\n…(réponse tronquée par la limite de longueur : écrivez « continue » pour obtenir la suite.)'; return j;
+            });
+          }
+        }
+        if(n > 0 && j){ j.text = acc + (/^[\s.,;:!?)»]/.test(j.text || '') ? '' : ' ') + (j.text || ''); }
+        return j;
+      });
+    }
+    return step(input, opts, '', 0, 0).then(function(j){ if(opts && typeof opts.onText === 'function'){ try{ opts.onText({ text:j.text }); }catch(e){} } return j; });
+  }
+  function aiServerCallOnce(input, opts, wantJson){
     opts = opts || {};
     var tier = (typeof opts.modelTier === 'string' && getHmodelTierDef(opts.modelTier)) ? opts.modelTier : 'mediane';
     if(wantJson && (opts.creer === 'design' || opts.creer === 'dessin')) tier = 'creer';
@@ -14092,6 +14115,7 @@
       if(wantJson && (opts.creer === 'design' || opts.creer === 'dessin')) body.creer = opts.creer;
       if(opts.creerFi === true && body.creer) body.creerfi = true;
       if(Array.isArray(input)) body.messages = input; else body.prompt = String(input == null ? '' : input);
+      if(opts.__cont === true && !wantJson) body.cont = true;
       try{ var pf = JSON.parse(localStorage.getItem('helpnaud_prof_prefs') || 'null') || {}, pe = JSON.parse(localStorage.getItem('helpnaud_perso') || 'null') || {}, pr = { nick:String(pf.nick || '').slice(0, 40), how:String(pf.how || '').slice(0, 600) }; ['style','warm','enth','emoji','visual','heads'].forEach(function(k2){ if(pe[k2]) pr[k2] = String(pe[k2]).slice(0, 20); }); if(pe.mystyle) pr.mystyle = true; if(pf.role) pr.role = String(pf.role).slice(0, 60); if(pf.org) pr.org = String(pf.org).slice(0, 60); try{ var PL = window.__hnPerso; if(PL && PL.on('loc')){ var rg = document.getElementById('hp-region'), ct = document.getElementById('hp-country'), cy = document.getElementById('hp-city'), lc = [cy && cy.value, rg && rg.value, ct && ct.value].filter(Boolean).join(', '); if(lc) pr.loc = lc.slice(0, 80); } }catch(e6){} if(pe.hcode) pr.hcode = String(pe.hcode).slice(0, 500); try{ var PO = window.__hnPerso; if(PO){ if(PO.on('quick')) pr.quick = true; if(PO.on('hist')) pr.hist = true; if(PO.on('conn')) pr.conn = true; if(PO.on('lib') && window.__hnLibSearch){ var ms = Array.isArray(body.messages) ? body.messages : [{ role:'user', content:body.prompt }], lu = ''; for(var q = ms.length - 1; q >= 0; q--){ if(ms[q] && ms[q].role !== 'assistant'){ lu = String(ms[q].content || ''); break; } } var lb = window.__hnLibSearch(lu); if(lb.length) pr.lib = lb; } } }catch(e5){} if(pe.mem !== false && Array.isArray(pe.notes) && pe.notes.length) pr.mem = pe.notes.slice(0, 30).map(function(n){ return String(n.t || '').slice(0, 300); }); if(Object.keys(pr).some(function(k3){ return pr[k3]; })) body.prefs = pr; }catch(e){}
       try{ if(opts.researchView && window.__hnResearch){ var rp = window.__hnResearch.payload(opts.researchView); var wOff = false; try{ wOff = localStorage.getItem('helpnaud_web_auto') === '0'; }catch(e){} if(window.__hnWebOnce && !wantJson){ rp.web = true; window.__hnWebOnce = false; } if(wOff) rp.auto = false; if(rp.web || rp.public || rp.adapted !== 'general' || rp.deep || rp.multi || rp.mode || wOff) body.research = rp; } }catch(e){}
       if(a[1] && a[1].length){ body.image = a[1][0]; if(a[1].length > 1) body.images = a[1]; }
@@ -49320,6 +49344,8 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
   function say(t,bad){ st.textContent=t; st.style.color=bad?'var(--bad)':''; }
   function esc(x){ return String(x==null?'':x).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function fmt(iso){ try{ var d=new Date(iso); var x=d.toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); var t=d.toLocaleTimeString('fr-CA',{hour:'numeric',minute:'2-digit',hourCycle:'h23'}).replace(/[\u202f\u00a0]/g,' ').replace(/^(\d+):(\d+)$/,'$1 h $2'); return x.charAt(0).toUpperCase()+x.slice(1)+' à '+t; }catch(e){ return ''; } }
+  var OFF_DOM=['canada.ca','quebec.ca','revenuquebec.ca','cisa.gov','cyber.gc.ca','nist.gov','mitre.org','ssi.gouv.fr'];
+  function isOff(u){ try{ var h=new URL(u).hostname.toLowerCase().replace(/^www\./,''); return OFF_DOM.some(function(d){ return h===d||h.slice(-d.length-1)==='.'+d; }); }catch(e){ return false; } }
   function nextRun(h,m,wk){ var n=new Date(), d=new Date(n.getFullYear(),n.getMonth(),n.getDate(),h,m,0); if(n-d>=600000) d.setDate(d.getDate()+1);   /* le serveur lance la tâche jusqu'à 10 min après l'heure choisie */ while(wk&&(d.getDay()===0||d.getDay()===6)) d.setDate(d.getDate()+1); return d; }
   function md(t){ return esc(t).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>'); }
   var ST={ running:['⏳','En cours'], ok:['✅','Terminé'], error:['⚠️','Échec'], skipped:['⏭️','Non exécuté'] };
@@ -49342,7 +49368,7 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
       if(r.duration_ms!=null) meta.push(Math.max(1,Math.round(r.duration_ms/1000))+' s');
       if(r.credits) meta.push(r.credits+' crédits'); if(r.searches) meta.push(r.searches+' recherche(s)'); if(r.notified) meta.push('courriel envoyé');
       var body='';
-      if(r.status==='ok'&&r.result){ body='<div style="margin-top:8px;font-size:13.5px;line-height:1.5;">'+md(r.result)+'</div>'+((r.sources&&r.sources.length)?'<div style="margin-top:8px;font-size:12.5px;"><b>Sources :</b><ul style="margin:4px 0 0;padding-left:18px;">'+r.sources.map(function(x){ return /^https?:\/\//i.test(x.url)?'<li><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.title||x.url)+'</a></li>':''; }).join('')+'</ul></div>':'<div class="hint" style="margin-top:6px;">Aucune source n’a été renvoyée : vérifiez l’information avant d’agir.</div>'); }
+      if(r.status==='ok'&&r.result){ body='<div style="margin-top:8px;font-size:13.5px;line-height:1.5;">'+md(r.result)+'</div>'+((r.sources&&r.sources.length)?'<div style="margin-top:8px;font-size:12.5px;"><b>Sources :</b><ul style="margin:4px 0 0;padding-left:18px;">'+r.sources.map(function(x){ return /^https?:\/\//i.test(x.url)?'<li><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.title||x.url)+'</a>'+(isOff(x.url)?' <span title="Site officiel reconnu" style="display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;background:#e3f4e8;color:#17653a;font-size:11px;font-weight:700;">officielle</span>':'')+'</li>':''; }).join('')+'</ul><div class="hint" style="margin-top:4px;">'+r.sources.filter(function(x){ return isOff(x.url); }).length+' source(s) officielle(s) sur '+r.sources.length+'.</div></div>':'<div class="hint" style="margin-top:6px;">Aucune source n’a été renvoyée : vérifiez l’information avant d’agir.</div>'); }
       else if(r.error){ body='<div class="hint" style="margin-top:6px;color:var(--bad);">'+esc(r.error)+'</div>'; }
       return '<details class="task-row" style="display:block;"'+(r.status==='ok'&&list[0]===r?' open':'')+'><summary style="cursor:pointer;"><b>'+s[0]+' '+s[1]+'</b> · <span class="hint" style="display:inline;">'+esc(meta.join(' · '))+'</span></summary>'+body+'</details>';
     }).join(''):'<p class="hint">Aucune exécution pour le moment.</p>';
