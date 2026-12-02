@@ -49320,7 +49320,7 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
   function say(t,bad){ st.textContent=t; st.style.color=bad?'var(--bad)':''; }
   function esc(x){ return String(x==null?'':x).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function fmt(iso){ try{ var d=new Date(iso); var x=d.toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); var t=d.toLocaleTimeString('fr-CA',{hour:'numeric',minute:'2-digit',hourCycle:'h23'}).replace(/[\u202f\u00a0]/g,' ').replace(/^(\d+):(\d+)$/,'$1 h $2'); return x.charAt(0).toUpperCase()+x.slice(1)+' à '+t; }catch(e){ return ''; } }
-  function nextRun(h,m,wk){ var n=new Date(), d=new Date(n.getFullYear(),n.getMonth(),n.getDate(),h,m,0); if(d<=n) d.setDate(d.getDate()+1); while(wk&&(d.getDay()===0||d.getDay()===6)) d.setDate(d.getDate()+1); return d; }
+  function nextRun(h,m,wk){ var n=new Date(), d=new Date(n.getFullYear(),n.getMonth(),n.getDate(),h,m,0); if(n-d>=600000) d.setDate(d.getDate()+1);   /* le serveur lance la tâche jusqu'à 10 min après l'heure choisie */ while(wk&&(d.getDay()===0||d.getDay()===6)) d.setDate(d.getDate()+1); return d; }
   function md(t){ return esc(t).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>'); }
   var ST={ running:['⏳','En cours'], ok:['✅','Terminé'], error:['⚠️','Échec'], skipped:['⏭️','Non exécuté'] };
   function call(action,extra){
@@ -49352,7 +49352,7 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
   el('ai-save').addEventListener('click',function(){
     say('Enregistrement…');
     call('save',{ topics:topics.value, hour:hm().h, minute:hm().m, tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'), weekdays_only:days.value==='1', notify:notify.checked, enabled:true })
-      .then(function(x){ if(x.ok){ say('✅ Briefing IA activé : '+(days.value==='1'?'en semaine':'tous les jours')+' à '+hm().h+' h '+p2(hm().m)+', à '+((x.j.task&&x.j.task.email)||'')+'. Prochaine exécution : '+fmt(nextRun(hm().h,hm().m,days.value==='1').toISOString())+'.'); render(x.j,true); } else say(x.j.message||'Échec.',true); });
+      .then(function(x){ if(x.ok){ say('✅ Briefing IA activé : '+(days.value==='1'?'en semaine':'tous les jours')+' à '+hm().h+' h '+p2(hm().m)+', à '+((x.j.task&&x.j.task.email)||'')+'. Prochaine exécution : '+fmt(nextRun(hm().h,hm().m,days.value==='1').toISOString())+(nextRun(hm().h,hm().m,days.value==='1')<=new Date()?' (imminente : au prochain passage du serveur, dans les 5 minutes)':'')+'.'); render(x.j,true); } else say(x.j.message||'Échec.',true); });
   });
   off.addEventListener('click',function(){ call('delete').then(function(x){ if(x.ok){ say('Briefing IA désactivé.'); render(x.j); } else say(x.j.message||'Échec.',true); }); });
   el('ai-run').addEventListener('click',function(){
