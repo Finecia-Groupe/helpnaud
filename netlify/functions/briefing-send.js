@@ -15,11 +15,11 @@ exports.handler = async function (event) {
   if (!key || !L.SB_SECRET) { console.error('briefing-send: non configuré'); return reply(503, { error: 'not_configured' }); }
   const now = new Date(), stat = { vus: 0, envoyes: 0, vides: 0, erreurs: 0 };
   try {
-    const rows = await rest('GET', 'briefing_prefs?enabled=eq.true&select=user_id,email,hour,tz,snapshot,last_sent&limit=1000', null);
+    const rows = await rest('GET', 'briefing_prefs?enabled=eq.true&select=user_id,email,hour,minute,tz,snapshot,last_sent&limit=1000', null);
     for (const p of rows || []) {
       stat.vus++;
       const lp = B.localParts(p.tz, now);
-      if (!lp || lp.hour !== p.hour || p.last_sent === lp.ymd) continue;
+      if (!lp || !B.dueNow(lp, p.hour, p.minute) || p.last_sent === lp.ymd) continue;
       try {
         const m = B.build(B.cleanTasks(p.snapshot), p.tz, now, await S.criticalIncidents(p.user_id), { site: L.SITE });
         if (m) { await B.sendMail(key, p.email, m); stat.envoyes++; } else stat.vides++;
