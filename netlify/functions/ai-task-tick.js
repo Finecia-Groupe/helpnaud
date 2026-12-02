@@ -1,4 +1,4 @@
-/* HelpNaud.ai — déclenche, chaque heure, les tâches IA arrivées à échéance (Netlify scheduled function, ≤ 30 s : il ne fait que créer
+/* HelpNaud.ai — déclenche, toutes les 5 minutes, les tâches IA arrivées à échéance (Netlify scheduled function, ≤ 30 s : il ne fait que créer
  * l'exécution et la confier à ai-task-exec-background). Planification : voir netlify-briefing.toml.txt. */
 'use strict';
 const L = require('./stripe-lib.js'), T = require('./ai-task-lib.js');
