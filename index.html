@@ -49764,9 +49764,9 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
 #hnp .hnp-nav button.hnp-logout{ color:#b42318; font-weight:700; }
 #hn-bye{ position:fixed; inset:0; z-index:100001; background:var(--bg,#f4f6fa); display:flex; align-items:center; justify-content:center; padding:24px; }
 #hn-bye .b{ text-align:center; max-width:340px; }
-#hn-bye .lg{ width:72px; height:72px; margin:0 auto 14px; border-radius:18px; background:var(--accent,#12285a); color:#fff; font:800 38px/72px system-ui,sans-serif; }
-#hn-bye h2{ margin:0 0 6px; font-size:20px; } #hn-bye p{ margin:0 0 18px; color:var(--muted,#667); }
-#hn-bye .btn{ padding:11px 22px; font-size:15px; }
+#hn-bye .lg{ width:104px; height:104px; margin:0 auto 12px; } #hn-bye .lg svg{ width:100%; height:100%; display:block; }
+#hn-bye h2{ margin:0 0 6px; font-size:20px; color:#16304A; } #hn-bye p{ margin:0 0 18px; color:var(--muted,#667); }
+#hn-bye .btn{ padding:11px 22px; font-size:15px; background:#16304A; border-color:#16304A; color:#fff; }
 #hn-prof-btn{ display:flex; align-items:center; gap:10px; width:100%; padding:8px 8px; margin:6px 0 4px; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); cursor:pointer; text-align:left; font:inherit; }
 #hn-prof-btn:hover{ background:var(--surface-2); }
 #hn-prof-btn .hnp-dev{ display:flex; gap:7px; margin-top:3px; color:var(--muted); } #hn-prof-btn .hnp-dev svg{ width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
@@ -50522,7 +50522,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
   function showBye(){
     byeClose();
     var o = document.createElement('div'); o.id = 'hn-bye'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Déconnecté');
-    o.innerHTML = '<div class="b"><div class="lg">H</div><h2>Vous êtes déconnecté(e)</h2><p>L’application HelpNaud est fermée. À bientôt !</p><button type="button" class="btn primary" id="hn-bye-in">↩ Se connecter</button></div>';
+    o.innerHTML = '<div class="b"><div class="lg"><svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="HelpNaud"><rect x="20" y="20" width="200" height="200" rx="40" fill="#16304A"/><g><rect x="58" y="55" width="26" height="148" fill="#F7F5F0"/><rect x="156" y="55" width="26" height="148" fill="#F7F5F0"/><rect x="58" y="116" width="124" height="26" fill="#F7F5F0"/><rect x="164" y="52" width="20" height="20" fill="#C89B3C" transform="rotate(45 174 62)"/></g><circle cx="208" cy="40" r="16" fill="#2D9C93"/></svg></div><h2>Vous êtes déconnecté(e)</h2><p>L’application HelpNaud est fermée. À bientôt !</p><button type="button" class="btn primary" id="hn-bye-in">↩ Se connecter</button></div>';
     document.body.appendChild(o); document.body.classList.add('hn-bye-on');
     $('hn-bye-in').addEventListener('click', goLogin); setTimeout(function(){ var b = $('hn-bye-in'); if(b) b.focus(); }, 50);
   }
