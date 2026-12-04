@@ -5,7 +5,8 @@ const L = require('./stripe-lib.js'), T = require('./ai-task-lib.js');
 const { reply, rest, eq } = L;
 exports.handler = async function (event) {
   const h = (event && event.headers) || {}, ua = String(h['user-agent'] || h['User-Agent'] || ''), secret = process.env.AI_TASK_SECRET || '';
-  if (!(/netlify clockwork/i.test(ua) || (secret && h['x-task-secret'] === secret))) return reply(403, { error: 'forbidden' });
+  if (!(/netlify clockwork/i.test(ua) || (secret && h['x-task-secret'] === secret))) { console.error('ai-task-tick: appel refusé (403). user-agent=' + ua.slice(0, 80) + ' ; en-têtes reçus=' + Object.keys(h).join(',')); return reply(403, { error: 'forbidden' }); }
+  console.log('ai-task-tick: démarré');
   if (!L.SB_SECRET || !secret) { console.error('ai-task-tick: non configuré'); return reply(503, { error: 'not_configured' }); }
   const now = new Date(), st = { vues: 0, lancees: 0, erreurs: 0 };
   try {
