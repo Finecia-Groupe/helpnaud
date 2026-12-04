@@ -40464,7 +40464,7 @@
         }, function(){ ev.target.checked = !on; say('Connexion au serveur impossible.'); });
       });
     }
-    hnrCreerInject(card);
+    hnrCreerInject(card); hnrHomeAvInject(card);
     card.style.display = hnrOwnerNow ? '' : 'none';
     var cb = card.querySelector('#hnr-imageia-toggle'); if(cb) cb.checked = hnrImgEnabled();
   }
@@ -40507,6 +40507,39 @@
       }, function(){ ev.target.checked = !on; say('Connexion au serveur impossible.'); });
     });
   }
+  /* Icône « deux personnes + » de l'Accueil : photo de profil (réglage propriétaire, désactivé par défaut) */
+  var HNHA_KEY = 'hn_flag_homeav', hnhaOn = false;
+  try{ if(localStorage.getItem(HNHA_KEY) === '1') hnhaOn = true; }catch(e){}
+  window.__hnHomeAvOn = function(){ return hnhaOn; };
+  function hnhaApply(v){
+    var ch = (hnhaOn !== !!v); hnhaOn = !!v; try{ localStorage.setItem(HNHA_KEY, v ? '1' : '0'); }catch(e){}
+    var cb = document.getElementById('hnr-homeav-toggle'); if(cb) cb.checked = hnhaOn;
+    if(ch){ try{ document.dispatchEvent(new CustomEvent('hn-homeav')); }catch(e){} }
+  }
+  function hnhaFetch(){
+    var A = window.__hnAuth; if(!A) return;
+    var ctl = window.AbortController ? new AbortController() : null; if(ctl) setTimeout(function(){ ctl.abort(); }, 7000);
+    fetch(A.url + '/rest/v1/rpc/feature_flag_get', { method:'POST', headers:{ 'Content-Type':'application/json', apikey:A.key }, body: JSON.stringify({ p_key:'home_avatar' }), signal: ctl ? ctl.signal : undefined })
+      .then(function(r){ return r.ok ? r.json() : undefined; }).then(function(v){ if(typeof v === 'boolean') hnhaApply(v); }).catch(function(){});
+  }
+  function hnrHomeAvInject(card){
+    if(card.querySelector('#hnr-homeav-toggle')) return;
+    var w = document.createElement('div'); w.style.cssText = 'margin-top:16px; padding-top:12px; border-top:1px solid var(--line);';
+    w.innerHTML = '<strong style="font-size:13.5px;">Accueil : icône « deux personnes + »</strong><label style="display:flex; gap:8px; align-items:center; font-size:13.5px; margin-top:6px;"><input type="checkbox" id="hnr-homeav-toggle"> Utiliser la photo de profil dans l’icône « deux personnes + »</label><p class="hint" id="hnr-homeav-status" style="margin:6px 0 0;"></p><p class="hint" style="margin:6px 0 0;">Activé : si l’utilisateur a ajouté une photo, elle remplace la première silhouette (en rond), avec le « + » doré à côté. Désactivé (par défaut) : l’icône reste fixe, sans photo, même si l’utilisateur en a une. Valable pour tous les utilisateurs.</p>';
+    card.appendChild(w);
+    var cb = w.querySelector('#hnr-homeav-toggle'); cb.checked = hnhaOn;
+    cb.addEventListener('change', function(ev){
+      var on = ev.target.checked, st = document.getElementById('hnr-homeav-status'), A = window.__hnAuth, sb = A && A.client && A.client();
+      var say = function(t){ if(st){ st.textContent = t; setTimeout(function(){ if(st.textContent === t) st.textContent = ''; }, 6000); } };
+      if(!sb){ ev.target.checked = !on; say('Service indisponible.'); return; }
+      sb.rpc('feature_flag_set', { p_key:'home_avatar', p_enabled:on }).then(function(r){
+        if(r && r.error){ ev.target.checked = !on; var c = String(r.error.code || ''); say(c === '42501' ? 'Action réservée au propriétaire.' : 'Enregistrement impossible (exécutez d’abord supabase-home-avatar-flag.sql dans Supabase).'); return; }
+        hnhaApply(on); say(on ? 'Photo activée pour tous les utilisateurs ✓' : 'Photo désactivée pour tous les utilisateurs ✓');
+      }, function(){ ev.target.checked = !on; say('Connexion au serveur impossible.'); });
+    });
+  }
+  setTimeout(hnhaFetch, 1700); setInterval(hnhaFetch, 300000);
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) hnhaFetch(); });
   setTimeout(hncFetch, 1600); setInterval(hncFetch, 300000);
   document.addEventListener('visibilitychange', function(){ if(!document.hidden) hncFetch(); });
 
@@ -54364,9 +54397,10 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   function avatar(){
     var im = $('hnh-av'), b = $('hnh-ppl'); if(!im || !b) return;
     var ph = ''; try{ ph = localStorage.getItem('helpnaud_user_photo') || ''; }catch(e){}
-    var has = /^data:image\//.test(ph);
+    var has = /^data:image\//.test(ph) && !!(window.__hnHomeAvOn && window.__hnHomeAvOn());
     if(has){ if(im.getAttribute('src') !== ph) im.src = ph; if(im.hidden) im.hidden = false; b.classList.add('has-ph'); } else { if(!im.hidden) im.hidden = true; if(im.hasAttribute('src')) im.removeAttribute('src'); b.classList.remove('has-ph'); }
   }
+  document.addEventListener('hn-homeav', avatar);
   avatar(); window.addEventListener('storage', avatar); window.addEventListener('focus', avatar);
   new MutationObserver(function(){ var v = $('view-home'); if(v && !v.hidden) avatar(); }).observe($('view-home'), {attributes:true, attributeFilter:['hidden']});
   render(); hello();
