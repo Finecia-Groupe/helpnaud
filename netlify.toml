@@ -15,6 +15,12 @@
 # Rappels de tâches par courriel : toutes les 10 minutes
 [functions."task-reminders-cron"]
   schedule = "*/10 * * * *"
+# Briefing IA planifié : vérification toutes les 5 minutes (heures comme 17 h 30). Déclenche ai-task-exec-background (jusqu'à 15 min).
+[functions."ai-task-tick"]
+  schedule = "*/5 * * * *"
+# Briefing quotidien par courriel (liste de tâches) : toutes les 5 minutes
+[functions."briefing-send"]
+  schedule = "*/5 * * * *"
 # En-têtes de sécurité de base
 [[headers]]
   for = "/*"
