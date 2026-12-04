@@ -9,7 +9,7 @@ const { reply, rest, eq } = L;
 exports.handler = async function (event) {
   const h = (event && event.headers) || {}, ua = String(h['user-agent'] || h['User-Agent'] || '');
   const secret = process.env.BRIEFING_CRON_SECRET || '';
-  const ok = /netlify clockwork/i.test(ua) || (secret && (h['x-briefing-secret'] || '') === secret);
+  const ok = /netlify (clockwork|functions scheduler)/i.test(ua) || (secret && (h['x-briefing-secret'] || '') === secret);
   if (!ok) { console.error('briefing-send: appel refusé (403). user-agent=' + ua.slice(0, 80) + ' ; en-têtes reçus=' + Object.keys(h).join(',')); return reply(403, { error: 'forbidden' }); }
   const key = process.env.RESEND_API_KEY || '';
   if (!key || !L.SB_SECRET) { console.error('briefing-send: non configuré'); return reply(503, { error: 'not_configured' }); }
