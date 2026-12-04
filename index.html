@@ -2208,6 +2208,13 @@
         <header class="hnh-top">
           <span class="hnh-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg></span>
           <h1 class="hnh-h1">Accueil</h1>
+          <button type="button" class="hnh-ppl" id="hnh-ppl" aria-haspopup="menu" aria-expanded="false" aria-label="Inviter, équipe, contacts, famille" title="Inviter, équipe, contacts, famille"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M18 5v6M15 8h6"/></svg></button>
+          <div class="hnh-pm" id="hnh-pm" role="menu" hidden>
+            <button type="button" role="menuitem" data-hnh-p="inv"><b>Inviter quelqu’un</b><small>Partager un lien d’invitation</small></button>
+            <button type="button" role="menuitem" data-hnh-p="team"><b>Équipe</b><small>Collègues et organisation (Affaires)</small></button>
+            <button type="button" role="menuitem" data-hnh-p="ctc"><b>Contacts</b><small>Inviter par courriel depuis mes contacts</small></button>
+            <button type="button" role="menuitem" data-hnh-p="fam"><b>Famille</b><small>Proches, contact de confiance, contrôle parental</small></button>
+          </div>
         </header>
         <p class="hnh-hello" id="hnh-hello">Qu’avez-vous en tête aujourd’hui ?</p>
         <div class="hnh-seg" role="tablist" aria-label="Assistants IA de clavardage HelpNaud">
@@ -54101,7 +54108,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
 </script>
 <style id="hnh-css">
 #view-home .hnh{ max-width:760px; margin:0 auto; padding:8px 12px 40px; display:flex; flex-direction:column; align-items:stretch; }
-#view-home .hnh-top{ display:flex; align-items:center; gap:10px; padding:6px 0 0; }
+#view-home .hnh-top{ position:relative; display:flex; align-items:center; gap:10px; padding:6px 0 0; }
 #view-home .hnh-ico svg{ width:26px; height:26px; fill:none; stroke:#16304A; stroke-width:1.8; stroke-linejoin:round; }
 #view-home .hnh-h1{ margin:0; font-size:15px; letter-spacing:.12em; text-transform:uppercase; font-weight:800; color:var(--ink,#16304A); }
 #view-home .hnh-hello{ text-wrap:balance; text-align:center; margin:34px 0 14px; font-size:18px; color:var(--ink,#16304A); }
@@ -54127,6 +54134,14 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
 #view-home .hnh-about dd{ margin:0; }
 #view-home .hnh-note{ font-size:12.5px; margin:8px 0 0; }
 @media (max-width:600px){ #view-home .hnh-about dl{ grid-template-columns:1fr; } #view-home .hnh-about dd{ margin-bottom:6px; } }
+#view-home .hnh-ppl{ margin-left:auto; width:44px; height:44px; border-radius:50%; border:0; background:transparent; cursor:pointer; display:grid; place-items:center; color:#16304A; }
+#view-home .hnh-ppl:hover{ background:var(--soft,#eef1f6); }
+#view-home .hnh-ppl svg{ width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
+#view-home .hnh-pm{ position:absolute; right:0; top:50px; z-index:30; width:min(320px,92vw); background:var(--surface,#fff); border:1px solid var(--line,#d8dfea); border-radius:16px; box-shadow:0 10px 30px rgba(16,24,40,.18); padding:6px; }
+#view-home .hnh-pm[hidden]{ display:none; }
+#view-home .hnh-pm button{ display:block; width:100%; text-align:left; border:0; background:transparent; padding:10px 12px; border-radius:10px; cursor:pointer; font:inherit; color:var(--ink,#16304A); min-height:44px; }
+#view-home .hnh-pm button:hover{ background:var(--soft,#eef1f6); }
+#view-home .hnh-pm small{ display:block; color:var(--muted,#5b6b7e); font-size:12.5px; }
 </style>
 
 <script id="hnh-js">
@@ -54220,6 +54235,35 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     var nb = document.querySelector('#view-home [data-hnh-a="' + ks[i] + '"]'); if(nb) nb.focus();
   });
   new MutationObserver(function(){ var v = $('view-home'); if(v && !v.hidden) hello(); }).observe(document.body, {subtree:true, attributes:true, attributeFilter:['hidden']});
+
+  /* Menu « personnes + » : inviter, équipe, contacts, famille — réutilise les modules existants. */
+  function pmClose(){ var m = $('hnh-pm'), b = $('hnh-ppl'); if(m) m.hidden = true; if(b) b.setAttribute('aria-expanded', 'false'); }
+  function invite(){
+    var url = location.origin, txt = 'Je t’invite à essayer HelpNaud.ai, un assistant IA du quotidien : ' + url;
+    if(navigator.share){ navigator.share({ title: 'HelpNaud.ai', text: 'Essayez HelpNaud.ai, un assistant IA du quotidien', url: url }).catch(function(){}); return; }
+    var done = function(){ if(window.__hnToast) try{ window.__hnToast('Invitation copiée : collez-la dans un message.'); }catch(e){} else alert('Invitation copiée.'); };
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done, function(){ window.prompt('Copiez cette invitation :', txt); }); } else window.prompt('Copiez cette invitation :', txt);
+  }
+  function team(){
+    var n = document.querySelector('.nav-btn[data-view="assistant"], .mobile-nav [data-view="assistant"]'); if(n) n.click();
+    setTimeout(function(){
+      var b = document.querySelector('#chat-form .hnpn-btn'); if(b) b.click();
+      setTimeout(function(){ var t = document.querySelector('#view-assistant .hnpn-panel [data-tab="biz"]'); if(t) t.click(); }, 150);
+    }, 250);
+  }
+  document.addEventListener('click', function(e){
+    var pb = e.target.closest && e.target.closest('#hnh-ppl');
+    if(pb){ var m = $('hnh-pm'); var open = m.hidden; m.hidden = !open; pb.setAttribute('aria-expanded', open ? 'true' : 'false'); return; }
+    var it = e.target.closest && e.target.closest('#hnh-pm [data-hnh-p]');
+    if(it){ var k = it.getAttribute('data-hnh-p'); pmClose();
+      if(k === 'inv') invite();
+      else if(k === 'team') team();
+      else if(k === 'ctc'){ if(window.__hnContacts) window.__hnContacts.open(); }
+      else if(k === 'fam'){ if(window.__hnProfile) window.__hnProfile.open('parental'); }
+      return; }
+    if(!(e.target.closest && e.target.closest('#hnh-pm'))) pmClose();
+  });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') pmClose(); });
   render(); hello();
   window.__hnHome = { open: function(k){ if(k) setCur(k); var n = document.querySelector('.nav-btn[data-view="home"]'); if(n) n.click(); } };
 })();
