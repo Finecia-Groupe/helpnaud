@@ -2020,6 +2020,10 @@
     <hr class="sidebar-divider">
 
     <nav class="nav" id="nav-desktop">
+      <button class="nav-btn" data-view="home" id="nav-home-btn">
+        <svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>
+        <span>Accueil</span>
+      </button>
       <button class="nav-btn" data-view="dashboard">
         <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.3"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.3"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.3"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.3"/></svg>
         <span data-i18n="nav.dashboard">Tableau de bord</span>
@@ -2114,6 +2118,7 @@
 
   <nav class="mobile-nav" id="nav-mobile">
     <div class="mobile-nav-scroll">
+      <button data-view="home"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg><span>Accueil</span></button>
       <button data-view="dashboard"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.3"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.3"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.3"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.3"/></svg><span data-i18n="navm.dashboard">Tableau</span></button>
       <button data-hn-dossier type="button"><svg viewBox="0 0 24 24"><path d="M3 6.5a1.5 1.5 0 0 1 1.5-1.5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg><span>Dossier</span></button>
       <button data-view="documents"><svg viewBox="0 0 24 24"><path d="M6 2.5h8l5 5v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-18a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg><span data-i18n="navm.documents">Docs</span></button>
@@ -2198,6 +2203,33 @@
     </div>
 
     <!-- DASHBOARD -->
+    <section class="view" id="view-home" hidden>
+      <div class="hnh">
+        <header class="hnh-top">
+          <span class="hnh-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg></span>
+          <h1 class="hnh-h1">Accueil</h1>
+        </header>
+        <p class="hnh-hello" id="hnh-hello">Qu’avez-vous en tête aujourd’hui ?</p>
+        <div class="hnh-seg" role="tablist" aria-label="Assistants IA de clavardage HelpNaud">
+          <button type="button" role="tab" data-hnh-a="chat" aria-selected="true">Chat</button>
+          <button type="button" role="tab" data-hnh-a="cowork" aria-selected="false">Co-work</button>
+          <button type="button" role="tab" data-hnh-a="consult" aria-selected="false">Consult</button>
+        </div>
+        <div class="hnh-start" id="hnh-start">Par où commencer ?</div>
+        <form class="hnh-form" id="hnh-form" autocomplete="off">
+          <button type="button" class="hnh-plus" id="hnh-plus" aria-label="Joindre un fichier ou une image" title="Joindre un fichier ou une image">+</button>
+          <textarea id="hnh-input" rows="1" aria-label="Votre message" placeholder="Demander à Assistant…"></textarea>
+          <button type="submit" class="hnh-send" id="hnh-send" aria-label="Envoyer" title="Envoyer" disabled><svg viewBox="0 0 24 24"><path d="M12 19V6M6 11.5 12 5.5l6 6"/></svg></button>
+        </form>
+        <div class="hnh-sugg" id="hnh-sugg"></div>
+        <details class="hnh-about" id="hnh-about">
+          <summary>Fonctionnement de cet assistant</summary>
+          <dl id="hnh-dl"></dl>
+          <p class="hnh-note">Votre message est transmis à l’assistant choisi (Chat, Co-work ou Consult) : il applique ses propres consignes, ses outils et vos crédits IA, exactement comme s’il était écrit dans sa page.</p>
+        </details>
+      </div>
+    </section>
+
     <section class="view" id="view-dashboard">
       <header class="topbar">
         <div>
@@ -39699,7 +39731,7 @@
   });
 
   /* ================= Nav ================= */
-  var views = ['dashboard','documents','catalogue','anomalies','assistant','cowork','hstat','report','resolutions','tasks','library','database','hweb','hntools','fghlab','ifhelp','taiso','itaf','cybersec','settings'];
+  var views = ['home','dashboard','documents','catalogue','anomalies','assistant','cowork','hstat','report','resolutions','tasks','library','database','hweb','hntools','fghlab','ifhelp','taiso','itaf','cybersec','settings'];
   function scrollAppToTop(){
     // Remonte en haut de la page à chaque changement de vue (Tableau, Docs, Catalogue,
     // Alertes, Chat, Co-work, Rapport, Infos) : sans ça, l'utilisateur reste scrollé là où
@@ -40544,7 +40576,7 @@
     loadHnPlanState();
     loadHnCompteState();
     var startView = 'dashboard';
-    try{ startView = localStorage.getItem('helpnaud_view') || 'dashboard'; }catch(e){}
+    try{ startView = localStorage.getItem('helpnaud_view') || 'home'; }catch(e){}
 
     var persisted = null;
     try{
@@ -42485,6 +42517,7 @@ body.hnd-dragging #hnd-drawer{ display:flex; }
     var unread = notifs().filter(function(n){ return !n.read; }).length;
     var h = '';
     openPanels.projets = openPanels.projets || false; openPanels.menu = openPanels.menu || false; openPanels.notif = openPanels.notif || false;
+    h += item('home', '<svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>', 'Accueil');
     h += item('projets', ICON.proj, 'Projets', '<span class="hnd-chev">▸</span>');
     if(openPanels.projets) h += '<div class="hnd-panel">' + projetsHtml() + '</div>';
     h += item('menu', ICON.menu, 'Menu (toutes les sections)', '<span class="hnd-chev">▸</span>');
@@ -42607,6 +42640,7 @@ body.hnd-dragging #hnd-drawer{ display:flex; }
       case 'taiso': close(); go('taiso'); break;
       case 'itaf': close(); go('itaf'); break;
       case 'cybersec': close(); go('cybersec'); break;
+      case 'home': close(); go('home'); break;
       case 'tasks': close(); go('tasks'); break;
       case 'ad': close(); openAd(); break;
       case 'newfolder': close(); go('dashboard'); setTimeout(function(){ var b = $('folder-new-btn'); if(b) b.click(); }, 150); break;
@@ -54065,4 +54099,130 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   window.__hnProj = { open:function(){ pick(alive()); }, stop:function(){ stop(true); }, active:alive };
 })();
 </script>
+<style id="hnh-css">
+#view-home .hnh{ max-width:760px; margin:0 auto; padding:8px 12px 40px; display:flex; flex-direction:column; align-items:stretch; }
+#view-home .hnh-top{ display:flex; align-items:center; gap:10px; padding:6px 0 0; }
+#view-home .hnh-ico svg{ width:26px; height:26px; fill:none; stroke:#16304A; stroke-width:1.8; stroke-linejoin:round; }
+#view-home .hnh-h1{ margin:0; font-size:15px; letter-spacing:.12em; text-transform:uppercase; font-weight:800; color:var(--ink,#16304A); }
+#view-home .hnh-hello{ text-wrap:balance; text-align:center; margin:34px 0 14px; font-size:18px; color:var(--ink,#16304A); }
+#view-home .hnh-seg{ align-self:center; display:inline-flex; gap:2px; padding:3px; border-radius:999px; background:var(--soft,#eef1f6); }
+#view-home .hnh-seg button{ border:0; background:transparent; padding:7px 18px; border-radius:999px; font:inherit; font-size:14px; font-weight:600; color:var(--muted,#5b6b7e); cursor:pointer; min-height:38px; }
+#view-home .hnh-seg button[aria-selected="true"]{ background:var(--surface,#fff); color:var(--ink,#16304A); box-shadow:0 1px 4px rgba(16,24,40,.14); }
+#view-home .hnh-start{ text-align:center; margin:clamp(24px,8vh,70px) 0 14px; font-size:20px; font-weight:600; color:var(--ink,#16304A); }
+#view-home .hnh-form{ display:flex; align-items:flex-end; gap:8px; padding:8px 10px; border:1px solid var(--line,#d8dfea); border-radius:26px; background:var(--surface,#fff); box-shadow:0 2px 12px rgba(16,24,40,.07); }
+#view-home .hnh-form:focus-within{ border-color:#16304A; }
+#view-home .hnh-plus{ flex:none; width:40px; height:40px; border-radius:50%; border:0; background:transparent; font-size:26px; line-height:1; color:var(--ink,#16304A); cursor:pointer; }
+#view-home .hnh-plus:hover{ background:var(--soft,#eef1f6); }
+#view-home .hnh-form textarea{ flex:1; min-width:0; border:0; outline:0; resize:none; background:transparent; font:inherit; font-size:16px; line-height:1.4; padding:9px 2px; max-height:180px; color:var(--ink,#16304A); }
+#view-home .hnh-send{ flex:none; width:40px; height:40px; border-radius:50%; border:0; background:#16304A; color:#fff; cursor:pointer; display:grid; place-items:center; }
+#view-home .hnh-send:disabled{ opacity:.35; cursor:default; }
+#view-home .hnh-send svg{ width:20px; height:20px; fill:none; stroke:#fff; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+#view-home .hnh-sugg{ display:flex; flex-direction:column; margin-top:12px; }
+#view-home .hnh-sugg button{ text-align:left; border:0; background:transparent; padding:12px 10px; font:inherit; font-size:15px; color:var(--muted,#5b6b7e); cursor:pointer; border-radius:12px; min-height:44px; display:flex; gap:12px; align-items:center; }
+#view-home .hnh-sugg button:hover{ background:var(--soft,#eef1f6); color:var(--ink,#16304A); }
+#view-home .hnh-about{ margin-top:22px; font-size:13.5px; color:var(--muted,#5b6b7e); }
+#view-home .hnh-about summary{ cursor:pointer; padding:8px 4px; }
+#view-home .hnh-about dl{ margin:6px 0; display:grid; grid-template-columns:max-content 1fr; gap:6px 14px; }
+#view-home .hnh-about dt{ font-weight:700; color:var(--ink,#16304A); }
+#view-home .hnh-about dd{ margin:0; }
+#view-home .hnh-note{ font-size:12.5px; margin:8px 0 0; }
+@media (max-width:600px){ #view-home .hnh-about dl{ grid-template-columns:1fr; } #view-home .hnh-about dd{ margin-bottom:6px; } }
+</style>
+
+<script id="hnh-js">
+(function(){
+  'use strict';
+  /* Accueil : un seul écran commun pour les assistants IA de clavardage (Chat, Co-work, Consult).
+     Chaque assistant garde sa vraie page, ses consignes, ses outils et son facturation de crédits :
+     l'Accueil ne fait que lui transmettre le message (même chemin que s'il était saisi dans sa page). */
+  var KEY = 'hn_home_asst';
+  var A = {
+    chat: {
+      name: 'Assistant', view: 'assistant', input: 'chat-input', form: 'chat-form', attach: 'btn-attach',
+      role: 'Assistant IA généraliste de votre dossier ouvert.',
+      mission: 'Répondre aux questions sur vos transactions, anomalies, budgets et documents ; expliquer, résumer, rédiger.',
+      rules: 'Répond en français, de façon concise ; ne devine pas les chiffres ; cite la page officielle quand elle existe.',
+      sugg: ['Quel est le solde net ce trimestre ?', 'Résume les anomalies à traiter cette semaine', 'Écrire ou modifier un texte', 'Expliquer un terme financier simplement']
+    },
+    cowork: {
+      name: 'Co-work', view: 'cowork', input: 'cowork-discuss-input', form: 'cowork-discuss-form', attach: 'cowork-discuss-btn-attach', tool: 'discuss',
+      role: 'Collaborateur IA qui produit des livrables.',
+      mission: 'Analyser un fichier, rédiger un document, générer un fichier Excel ou PowerPoint, un graphique ou du code.',
+      rules: 'Part de vos pièces jointes ; propose l’outil adapté (tapez / dans Co-work) ; livre un fichier utilisable.',
+      sugg: ['Analyser un fichier joint', 'Rédiger un document à partir de mes notes', 'Créer un tableau Excel de budget', 'Préparer une présentation PowerPoint']
+    },
+    consult: {
+      name: 'Consult', view: 'hstat', input: 'hstat-input', form: 'hstat-form', attach: 'hstat-btn-attach', tab: 'consult',
+      role: 'Consultant IA senior, multi-domaines.',
+      mission: 'Conseiller en statistiques, finance, économie, droit, gestion de projets, informatique, santé, etc., avec recherche documentaire.',
+      rules: 'Recommandation en tête, hypothèses annoncées, sources vérifiées ; signale les limites et ne remplace pas un professionnel.',
+      sugg: ['Compare deux options d’investissement', 'Explique ce résultat statistique', 'Évalue les risques de ce projet', 'Aide-moi à préparer une décision']
+    }
+  };
+  var cur = 'chat';
+  try{ var sv = localStorage.getItem(KEY); if(A[sv]) cur = sv; }catch(e){}
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(t){ return String(t).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  function hello(){
+    var h = new Date().getHours(), g = h < 5 ? 'Bonsoir' : h < 18 ? 'Bonjour' : 'Bonsoir';
+    var n = ''; try{ var pr = JSON.parse(localStorage.getItem('helpnaud_prof_prefs') || '{}'); n = (pr.name || pr.prenom || pr.firstName || '').toString().trim().split(/\s+/)[0]; }catch(e){}
+    var el = $('hnh-hello'); if(el) el.textContent = g + (n ? ' ' + n : '') + '. Qu’avez-vous en tête aujourd’hui ?';
+  }
+  function render(){
+    var a = A[cur];
+    document.querySelectorAll('#view-home [data-hnh-a]').forEach(function(b){ b.setAttribute('aria-selected', b.getAttribute('data-hnh-a') === cur ? 'true' : 'false'); });
+    var ta = $('hnh-input'); if(ta) ta.placeholder = 'Demander à ' + a.name + '…';
+    var sg = $('hnh-sugg'); if(sg) sg.innerHTML = a.sugg.map(function(t, i){ return '<button type="button" data-hnh-s="' + i + '">' + esc(t) + '</button>'; }).join('');
+    var dl = $('hnh-dl'); if(dl) dl.innerHTML = '<dt>Rôle</dt><dd>' + esc(a.role) + '</dd><dt>Mission</dt><dd>' + esc(a.mission) + '</dd><dt>Consignes</dt><dd>' + esc(a.rules) + '</dd>';
+  }
+  function setCur(k){ if(!A[k]) return; cur = k; try{ localStorage.setItem(KEY, k); }catch(e){} render(); var ta = $('hnh-input'); if(ta && window.innerWidth > 860) ta.focus(); }
+  function grow(){ var ta = $('hnh-input'); if(!ta) return; ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 180) + 'px'; var b = $('hnh-send'); if(b) b.disabled = !ta.value.trim(); }
+
+  /* Ouvre la vraie page de l'assistant (et le bon onglet) ; renvoie quand elle est prête. */
+  function open(a, cb){
+    var nav = document.querySelector('.nav-btn[data-view="' + a.view + '"], .mobile-nav [data-view="' + a.view + '"]');
+    if(nav) nav.click();
+    setTimeout(function(){
+      if(a.tool){ var c = document.querySelector('#cowork-grid .cowork-card[data-tool="' + a.tool + '"]'); if(c) c.click(); }
+      if(a.tab){ var t = document.getElementById('hstat-tab-btn-' + a.tab); if(t) t.click(); }
+      setTimeout(cb, 220);
+    }, 120);
+  }
+  function send(){
+    var ta = $('hnh-input'), txt = ta ? ta.value.trim() : ''; if(!txt) return;
+    var a = A[cur];
+    open(a, function(){
+      var t = $(a.input), f = $(a.form);
+      if(!t || !f){ if(window.__hnToast) try{ window.__hnToast('Assistant indisponible.'); }catch(e){} return; }
+      t.value = txt; t.dispatchEvent(new Event('input', {bubbles:true}));
+      if(f.requestSubmit) f.requestSubmit(); else { var b = f.querySelector('.chat-send-btn'); if(b) b.click(); }
+    });
+    ta.value = ''; grow();
+  }
+
+  document.addEventListener('click', function(e){
+    var t = e.target.closest && e.target.closest('#view-home [data-hnh-a], #view-home [data-hnh-s], #hnh-plus');
+    if(!t) return;
+    if(t.hasAttribute('data-hnh-a')){ setCur(t.getAttribute('data-hnh-a')); return; }
+    if(t.hasAttribute('data-hnh-s')){ var ta = $('hnh-input'); ta.value = A[cur].sugg[+t.getAttribute('data-hnh-s')]; grow(); ta.focus(); return; }
+    if(t.id === 'hnh-plus'){ var a = A[cur]; open(a, function(){ var b = $(a.attach); if(b) b.click(); }); }
+  });
+  document.addEventListener('submit', function(e){ if(e.target && e.target.id === 'hnh-form'){ e.preventDefault(); send(); } });
+  document.addEventListener('input', function(e){ if(e.target && e.target.id === 'hnh-input') grow(); });
+  document.addEventListener('keydown', function(e){
+    if(e.target && e.target.id === 'hnh-input' && e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); send(); }
+  });
+  /* Flèches gauche/droite dans le sélecteur */
+  document.addEventListener('keydown', function(e){
+    var b = e.target.closest && e.target.closest('#view-home [data-hnh-a]'); if(!b || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+    var ks = Object.keys(A), i = ks.indexOf(cur); i = (i + (e.key === 'ArrowRight' ? 1 : ks.length - 1)) % ks.length; setCur(ks[i]);
+    var nb = document.querySelector('#view-home [data-hnh-a="' + ks[i] + '"]'); if(nb) nb.focus();
+  });
+  new MutationObserver(function(){ var v = $('view-home'); if(v && !v.hidden) hello(); }).observe(document.body, {subtree:true, attributes:true, attributeFilter:['hidden']});
+  render(); hello();
+  window.__hnHome = { open: function(k){ if(k) setCur(k); var n = document.querySelector('.nav-btn[data-view="home"]'); if(n) n.click(); } };
+})();
+</script>
+
 </body></html>
