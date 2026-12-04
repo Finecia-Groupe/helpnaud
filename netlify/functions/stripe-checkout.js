@@ -164,6 +164,60 @@ exports.handler = async function (event) {
       return reply(200, out);
     }
 
+    if (action === 'history') {   // « Paramètres › Facturation › Historique de votre facturation » : factures + abonnements annulés (lecture seule)
+      const row = await getRow(user.id);
+      const out = { ok: true, invoices: [], subs: [], more: false };
+      if (!row || !row.stripe_customer_id) return reply(200, out);
+      const cid = row.stripe_customer_id, names = {};
+      const NAMES = { taiso: 'TAISO', itaf: 'iTAF', suite: 'TAISO + iTAF', cybersec: 'Agent cybersec' };
+      const clean = t => String(t || '').replace(/^\d+\s*[×x]\s*/i, '').replace(/\s*\(at .*\)\s*$/i, '').replace(/\s*\(à .*\)\s*$/i, '').slice(0, 120);
+      const prodName = async id => { if (!id) return ''; if (names[id] === undefined) { try { names[id] = (await stripe('GET', 'products/' + encodeURIComponent(id))).name || ''; } catch (e) { names[id] = ''; } } return names[id]; };
+      const priceName = async p => {
+        if (!p) return 'Abonnement HelpNaud';
+        const m = /^ops_(taiso|itaf|suite|cybersec)(?:_|$)/.exec(p.lookup_key || '');
+        if (m) return 'HelpNaud ' + NAMES[m[1]];
+        return (await prodName(typeof p.product === 'string' ? p.product : p.product && p.product.id)) || p.nickname || 'Abonnement HelpNaud';
+      };
+      try {
+        const inv = await stripe('GET', 'invoices', { customer: cid, limit: 25 });
+        out.more = !!inv.has_more;
+        out.invoices = (inv.data || []).filter(i => i.status !== 'draft').map(i => {
+          const l = i.lines && i.lines.data && i.lines.data[0];
+          return { id: i.id, ts: (i.created || 0) * 1000, amount: typeof i.amount_paid === 'number' && i.status === 'paid' ? i.amount_paid : i.total, currency: String(i.currency || 'usd').toUpperCase(), status: i.status,
+            label: clean(l && l.description) || (i.number ? 'Facture ' + i.number : 'Facture HelpNaud'), url: /^https:\/\//.test(i.hosted_invoice_url || '') ? i.hosted_invoice_url : '' };
+        });
+        /* remboursements : on rapproche les paiements (charges) du client de ses factures */
+        const ch = await stripe('GET', 'charges', { customer: cid, limit: 50 });
+        const byInv = {}, byPi = {};
+        (ch.data || []).forEach(c => { if (c.invoice) byInv[typeof c.invoice === 'string' ? c.invoice : c.invoice.id] = c; if (c.payment_intent) byPi[typeof c.payment_intent === 'string' ? c.payment_intent : c.payment_intent.id] = c; });
+        const raw = {}; (inv.data || []).forEach(i => { raw[i.id] = i; });
+        let extra = 0;
+        for (const o of out.invoices) {
+          if (o.status !== 'paid') continue;
+          const i = raw[o.id] || {};
+          let c = byInv[o.id] || (i.payment_intent && byPi[typeof i.payment_intent === 'string' ? i.payment_intent : i.payment_intent.id]) || (i.charge && (ch.data || []).find(x => x.id === (typeof i.charge === 'string' ? i.charge : i.charge.id)));
+          if (!c && extra < 10) {   // versions récentes de l'API Stripe : le paiement se trouve dans invoice_payments
+            extra++;
+            try {
+              const ip = await stripe('GET', 'invoice_payments', { invoice: o.id, limit: 1 });
+              const pi = ip.data && ip.data[0] && ip.data[0].payment && ip.data[0].payment.payment_intent;
+              if (pi) c = byPi[typeof pi === 'string' ? pi : pi.id];
+            } catch (e) { /* pas de rapprochement possible pour cette facture */ }
+          }
+          if (c && c.amount_refunded > 0) { o.refunded = c.amount_refunded; o.refundedAll = !!c.refunded || c.amount_refunded >= c.amount; }
+        }
+      } catch (e) { out.invoicesError = true; }
+      try {
+        const subs = await stripe('GET', 'subscriptions', { customer: cid, status: 'all', limit: 30 });
+        const gone = (subs.data || []).filter(x => x.status === 'canceled' || x.cancel_at_period_end).slice(0, 10);
+        for (const x of gone) {
+          const it = x.items && x.items.data && x.items.data[0];
+          out.subs.push({ id: x.id, name: await priceName(it && it.price), canceled: x.status === 'canceled', ts: ((x.status === 'canceled' ? (x.ended_at || x.canceled_at) : x.cancel_at) || x.current_period_end || 0) * 1000 });
+        }
+      } catch (e) { out.subsError = true; }
+      return reply(200, out);
+    }
+
     if (action === 'portal') {
       const row = await getRow(user.id);
       if (!row || !row.stripe_customer_id) return reply(404, { error: 'no_customer', message: 'Aucun abonnement ni achat à gérer pour ce compte.' });
