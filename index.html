@@ -49889,7 +49889,51 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
   var cur = 'profil', root = null, invite = false, usageTab = 'apercu', famOpen = '', trustOpen = false, famMode = 'email', fam = null, famLoading = false, famSel = '', EPF = '/.netlify/functions/family', peEdit = '', peMem = false, PE = 'helpnaud_perso', PHR = 'helpnaud_refphotos';
   var loadingB = false, billing = null, EPB = '/.netlify/functions/stripe-checkout';
   function bapi(body){ return Promise.resolve(window.__hnAiToken ? window.__hnAiToken() : null).then(function(tk){ if(!tk) return { ok:false, message:'Connectez-vous pour continuer.' }; return fetch(EPB, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + tk }, body:JSON.stringify(body) }).then(function(r){ return r.json().catch(function(){ return {}; }); }).catch(function(){ return { ok:false, message:'Connexion impossible. Vérifiez votre réseau.' }; }); }); }
-  function loadBilling(){ billing = null; if(!signedIn()) return; Promise.all([bapi({ action:'billing' }), bapi({ action:'status' })]).then(function(a){ billing = { email:a[0] && a[0].email, name:a[0] && a[0].name, cards:(a[0] && a[0].cards) || [], hasCustomer:!!(a[0] && a[0].hasCustomer) || !!(a[1] && a[1].hasCustomer), status:(a[1] && a[1].ok) ? a[1] : null }; if(root && root.classList.contains('on') && cur === 'factu') render(); }); }
+  function loadBilling(){ billing = null; if(!signedIn()) return; Promise.all([bapi({ action:'billing' }), bapi({ action:'status' }), bapi({ action:'history' })]).then(function(a){ billing = { hist:(a[2] && a[2].ok) ? a[2] : { invoices:[], subs:[], failed:true }, email:a[0] && a[0].email, name:a[0] && a[0].name, cards:(a[0] && a[0].cards) || [], hasCustomer:!!(a[0] && a[0].hasCustomer) || !!(a[1] && a[1].hasCustomer), status:(a[1] && a[1].ok) ? a[1] : null }; if(root && root.classList.contains('on') && cur === 'factu') render(); }); }
+  var histAll = false;
+  function money(c, cur){ try{ return (c / 100).toLocaleString('fr-CA', { style:'currency', currency:cur || 'USD', currencyDisplay:'code' }).replace(/\s?USD/, ' $ US'); }catch(e){ return (c / 100).toFixed(2) + ' ' + (cur || ''); } }
+  function hdate(ts){ try{ return ts ? new Date(ts).toLocaleDateString('fr-CA', { day:'numeric', month:'short', year:'numeric' }) : ''; }catch(e){ return ''; } }
+  var HST = { paid:['Payée','#067647','#e3f4e8'], open:['À payer','#b54708','#fef0c7'], uncollectible:['Impayée','#b42318','#fee4e2'], void:['Annulée','#475467','#eef0f3'] };
+  function badge(txt, fg, bg){ return '<span style="display:inline-block;padding:2px 9px;border-radius:8px;font-size:11.5px;font-weight:700;color:' + fg + ';background:' + bg + ';white-space:nowrap">' + esc(txt) + '</span>'; }
+  function histHtml(bl, li){
+    var h = '<h3 style="margin-top:18px">Historique de votre facturation</h3>';
+    if(!li) return h + '<p class="hint">Connectez-vous pour voir votre historique.</p>';
+    if(!bl || !bl.hist) return h + '<p class="hint">Chargement…</p>';
+    var H = bl.hist, inv = H.invoices || [], subs = H.subs || [];
+    if(H.failed) return h + '<p class="hint">Historique momentanément indisponible. Réessayez dans un instant ou ouvrez « Informations de facturation › Modifier » pour les factures.</p>';
+    if(subs.length){
+      h += '<p class="hint" style="margin:6px 0 4px"><b>Abonnements annulés ou en cours de résiliation</b></p>';
+      subs.forEach(function(x){ h += '<div class="hnp-row"><div class="hnp-l"><b>' + esc(x.name) + '</b><small>' + (x.canceled ? 'Annulé' + (x.ts ? ' le ' + esc(hdate(x.ts)) : '') : 'Résiliation prévue' + (x.ts ? ' le ' + esc(hdate(x.ts)) + ' (accès complet jusque-là)' : '')) + '</small></div>' + (x.canceled ? badge('Annulé', '#b42318', '#fee4e2') : badge('Résiliation prévue', '#b54708', '#fef0c7')) + '</div>'; });
+    }
+    h += '<p class="hint" style="margin:10px 0 4px"><b>Factures</b></p>';
+    if(!inv.length) return h + '<p class="hint">Aucune facture pour le moment.</p>';
+    (histAll ? inv : inv.slice(0, 5)).forEach(function(i){
+      var st = HST[i.status] || [i.status || '—', '#475467', '#eef0f3'];
+      h += '<div class="hnp-row"><div class="hnp-l"><b>' + esc(hdate(i.ts)) + ' · ' + esc(money(i.amount, i.currency)) + '</b><small>' + esc(i.label) + (/^https:\/\//i.test(i.url || '') ? ' · <a href="' + esc(i.url) + '" target="_blank" rel="noopener noreferrer">Voir la facture</a>' : '') + '</small></div>' + badge(st[0], st[1], st[2]) + '</div>';
+    });
+    if(inv.length > 5) h += '<p><button type="button" class="btn" data-hnp="hist-more">' + (histAll ? 'Afficher moins' : 'Afficher plus (' + (inv.length - 5) + ')') + '</button></p>';
+    if(H.more) h += '<p class="hint">Les factures plus anciennes sont dans « Informations de facturation › Modifier ».</p>';
+    return h;
+  }
+  function modsHtml(){
+    var cards = [['itaf','🛡️','iTAF','Contrôles et analyse des anomalies.','Gérer iTAF'],['taiso','📑','TAISO','Gestion et rapprochement des opérations.','Gérer TAISO'],['both','🧩','Suite TAISO + iTAF','Suite intégrée : TAISO et iTAF ensemble.','Gérer la Suite'],['cybersec','🔐','Agent Cybersec','Cyberdéfense des événements de compte et d’audit, registre d’incidents, guides de réponse.','Gérer Agent Cybersec']];
+    var h = '<p><button type="button" class="btn" data-hnp="mods-back">‹ Facturation</button></p><h3>Modules</h3><p class="hint">Chaque module a son espace d’abonnement : tarifs, changement de forfait, utilisateurs supplémentaires, factures et annulation. Il faut être administrateur de l’organisation.</p>';
+    cards.forEach(function(c){ h += '<div class="hnp-row"><div class="hnp-l"><b>' + c[1] + ' ' + c[2] + '</b><small>' + esc(c[3]) + '</small></div><button type="button" class="btn primary" data-hnp-mod="' + c[0] + '">' + esc(c[4]) + '</button></div>'; });
+    h += '<div class="hnp-row"><div class="hnp-l"><b>💳 Gestion des crédits IA et lots</b><small>Crédits IA HelpNaud (achat, solde, expiration) et lots d’unités documentaires et d’analyses IA.</small></div><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn primary" data-hnp-mod="credits">Crédits IA</button><button type="button" class="btn" data-hnp-mod="lots">Lots</button></span></div>';
+    return h;
+  }
+  function openMod(m){
+    if(m === 'credits'){ cur = 'usage'; if(window.innerWidth <= 860) root.setAttribute('data-m', 'det'); render(); return; }
+    var view = (m === 'itaf') ? 'itaf' : (m === 'cybersec') ? 'cybersec' : 'taiso', plan = (m === 'lots') ? 'taiso' : m;
+    closePanel();
+    var nb = document.querySelector('.nav-btn[data-view="' + view + '"], .mobile-nav [data-view="' + view + '"]'); if(nb) nb.click();
+    var tries = 0, tm = setInterval(function(){
+      tries++;
+      var b = document.querySelector('#view-' + view + ' [data-act="org-billing"]');
+      if(b){ clearInterval(tm); b.setAttribute('data-plan', plan); b.click(); return; }
+      if(tries > 24){ clearInterval(tm); toast('Ouvrez l’onglet « Abonnement » du module (connexion et organisation requises).'); }
+    }, 250);
+  }
   function openPortal(flow, t){ t.disabled = true; bapi({ action:'portal', flow:flow }).then(function(r){ if(r && r.ok && r.url){ window.location.href = r.url; return; } t.disabled = false; toast((r && r.message) || 'Impossible d’ouvrir la page de facturation. Réessayez.'); }); }
   function $(id){ return document.getElementById(id); }
   function J(k, d){ try{ var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; }catch(e){ return d; } }
@@ -50013,12 +50057,16 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
       h += '<div class="hnp-row"><div class="hnp-l"><b>' + (planName ? 'HelpNaud ' + esc(planName) : 'Forfait actuel') + '</b><small>' + subLine + '</small></div><button type="button" class="btn primary" data-hnp="plans">Gérer</button></div>';
       h += '<div class="hnp-row"><div class="hnp-l"><b>Informations de facturation</b></div><button type="button" class="btn" data-hnp="bill-edit"' + (bl && bl.hasCustomer ? '' : ' disabled') + '>Modifier</button></div>';
       h += '<div class="hnp-row"><div class="hnp-l">E-mail de facturation<small>' + esc((bl && bl.email) || w.email || '—') + (bl && bl.name ? ' · ' + esc(bl.name) : '') + '</small></div></div>';
+      h += '<div class="hnp-row"><div class="hnp-l"><b>Modules</b><small>iTAF, TAISO, Suite TAISO + iTAF, Agent Cybersec, crédits IA et lots</small></div><button type="button" class="btn" data-hnp="mods">Gérer</button></div>';
       h += '<div class="hnp-row"><div class="hnp-l"><b>Moyens de paiement</b></div><button type="button" class="btn" data-hnp="bill-pay"' + (bl && bl.hasCustomer ? '' : ' disabled') + '>Ajouter un moyen de paiement</button></div>';
       if(bl && bl.cards && bl.cards.length) bl.cards.forEach(function(c){ h += '<div class="hnp-row"><div class="hnp-l">💳 ' + esc(String(c.brand || 'Carte').replace(/^./, function(x){ return x.toUpperCase(); })) + ' •••• ' + esc(c.last4 || '') + '<small>Expire ' + esc(String(c.exp_month || '').padStart(2, '0')) + '/' + esc(String(c.exp_year || '')) + '</small></div></div>'; });
       else h += '<div class="hnp-row"><div class="hnp-l"><small>' + (bl ? 'Aucun moyen de paiement disponible' : 'Chargement…') + '</small></div></div>';
       h += '<p class="hint">Vos informations de paiement sont gérées de façon sécurisée par Stripe : HelpNaud ne conserve pas vos numéros de carte.</p>';
+      h += histHtml(bl, li);
       h += '<div class="hnp-row"><div class="hnp-l"><b>Résilier le forfait</b><small>Si vous annulez, vous conserverez un accès complet aux fonctionnalités de votre forfait jusqu’à la fin de votre période de facturation.</small></div><button type="button" class="btn hnp-cancel" data-hnp="bill-cancel"' + (sub && !sub.cancels ? '' : ' disabled') + '>Résilier le forfait</button></div>';
       h += '<div class="hnp-row"><div class="hnp-l"><b>Besoin d’aide sur un paiement ?</b><small>Écrivez-nous, nous répondons rapidement.</small></div><a class="btn" href="mailto:support@helpnaud.ai?subject=' + encodeURIComponent('Aide sur un paiement HelpNaud.ai') + '&body=' + encodeURIComponent('Bonjour,\n\nJ’ai besoin d’aide au sujet d’un paiement.\nCourriel du compte : ' + (w.email || '') + '\n\nDétails :\n') + '">Contacter le support</a></div>';
+    } else if(k === 'modules'){
+      h += modsHtml();
     } else if(k === 'usage'){
       var lb = $('ai-credits-label'), fl = $('ai-credits-fill'), lbt = lb ? lb.textContent : '', wd = esc(fl ? fl.style.width || '0%' : '0%');
       var mm = /(\d+)\s*\/\s*(\d+)/.exec(lbt), left = mm ? Math.max(0, (+mm[2]) - (+mm[1])) : null;
@@ -50450,14 +50498,14 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
   }
   function render(){
     if(!root) return;
-    root.querySelector('.hnp-nav').innerHTML = SECS.map(function(s){ if(s[0] === 'logout'){ var inn = signedIn(); return '<button type="button" data-hnp-sec="logout" class="hnp-logout"><span>' + (inn ? '↪' : '↩') + '</span><span>' + (inn ? 'Se déconnecter' : 'Se connecter') + '</span></button>'; } return '<button type="button" data-hnp-sec="' + s[0] + '" class="' + (s[0] === cur && root.getAttribute('data-m') !== 'list' ? 'on' : (s[0] === cur && window.innerWidth > 860 ? 'on' : '')) + '"><span>' + s[1] + '</span><span>' + s[2] + '</span><span class="hnp-chev">›</span></button>'; }).join('');
+    root.querySelector('.hnp-nav').innerHTML = SECS.map(function(s){ if(s[0] === 'logout'){ var inn = signedIn(); return '<button type="button" data-hnp-sec="logout" class="hnp-logout"><span>' + (inn ? '↪' : '↩') + '</span><span>' + (inn ? 'Se déconnecter' : 'Se connecter') + '</span></button>'; } return '<button type="button" data-hnp-sec="' + s[0] + '" class="' + (s[0] === (cur === 'modules' ? 'factu' : cur) && root.getAttribute('data-m') !== 'list' ? 'on' : (s[0] === (cur === 'modules' ? 'factu' : cur) && window.innerWidth > 860 ? 'on' : '')) + '"><span>' + s[1] + '</span><span>' + s[2] + '</span><span class="hnp-chev">›</span></button>'; }).join('');
     if(cur === 'factu' && billing === null && !loadingB){ loadingB = true; loadBilling(); setTimeout(function(){ loadingB = false; }, 8000); }
     if((cur === 'parental' || cur === 'confiance') && fam === null && signedIn()) loadFam();
     if(cur === 'usage' && stat === null && signedIn()) loadStats();
     root.querySelector('.hnp-pane').innerHTML = secHtml(cur);
     if(root.querySelector('[data-rot]')) startRot();
     try{ var ce = $('hnp-country'), re = $('hnp-region'); if(ce && re && window.__hnGeo){ window.__hnGeo.bind(ce, re); } }catch(e){}
-    var t = root.querySelector('.hnp-head h2'); var s = SECS.filter(function(x){ return x[0] === cur; })[0];
+    var t = root.querySelector('.hnp-head h2'); var s = SECS.filter(function(x){ return x[0] === cur; })[0] || (cur === 'modules' ? ['modules', '', 'Modules'] : null);
     t.textContent = (root.getAttribute('data-m') === 'det' && s) ? s[2] : 'Paramètres';
   }
   function build(){
@@ -50533,7 +50581,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
   }
   window.__hnLogout = doLogout;
   function onClick(e){
-    var t = e.target.closest('[data-hnp],[data-hnp-theme],[data-hnp-sec],[data-hnp-day],[data-hnp-copy],[data-hnp-off],[data-hnp-go],[data-hnp-tab],[data-hnp-fam],[data-hnp-fa],[data-hnp-st],[data-hnp-pe],[data-hnp-selb],[data-hnp-selo],[data-hnp-act],[data-hnp-cp]'); if(!t){ closeSel(); return; }
+    var t = e.target.closest('[data-hnp],[data-hnp-theme],[data-hnp-sec],[data-hnp-mod],[data-hnp-day],[data-hnp-copy],[data-hnp-off],[data-hnp-go],[data-hnp-tab],[data-hnp-fam],[data-hnp-fa],[data-hnp-st],[data-hnp-pe],[data-hnp-selb],[data-hnp-selo],[data-hnp-act],[data-hnp-cp]'); if(!t){ closeSel(); return; }
     if(t.hasAttribute('data-hnp-selb') || t.hasAttribute('data-hnp-selo')){ selAct(t); return; }
     if(t.hasAttribute('data-hnp-cp')){ if(acctId && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(acctId).then(function(){ toast('Identifiant copié.'); }); return; }
     if(t.hasAttribute('data-hnp-act')){ var ac = t.getAttribute('data-hnp-act'); if(ac === 'export') exportData(); else if(ac === 'passkey') toast('Les clés d’accès arrivent bientôt.'); else if(ac === 'lib'){ closePanel(); var lb = document.querySelector('.nav-btn[data-view="library"]'); if(lb) lb.click(); } else if(ac === 'fb'){ closePanel(); var fb = document.getElementById('btn-feedback'); if(fb) fb.click(); } return; }
@@ -50542,6 +50590,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
     if(t.hasAttribute('data-hnp-fa')){ famAct(t); return; }
     if(t.hasAttribute('data-hnp-tab')){ usageTab = t.getAttribute('data-hnp-tab'); render(); return; }
     if(t.hasAttribute('data-hnp-fam')){ famMode = t.getAttribute('data-hnp-fam'); render(); return; }
+    if(t.hasAttribute('data-hnp-mod')){ openMod(t.getAttribute('data-hnp-mod')); return; }
     if(t.hasAttribute('data-hnp-sec')){ if(t.getAttribute('data-hnp-sec') === 'logout'){ doLogout(); return; } cur = t.getAttribute('data-hnp-sec'); if(window.innerWidth <= 860) root.setAttribute('data-m', 'det'); render(); return; }
     if(t.hasAttribute('data-hnp-theme')){ var th = t.getAttribute('data-hnp-theme'); try{ localStorage.setItem('helpnaud_theme', th); }catch(x){} var r = document.documentElement; if(th === 'clair') r.setAttribute('data-theme','light'); else if(th === 'sombre') r.setAttribute('data-theme','dark'); else if(th === 'dégradé') r.setAttribute('data-theme','degrade'); else r.removeAttribute('data-theme'); var tb = $('theme-toggle'); if(tb) tb.textContent = ({ 'système':'◐', 'clair':'☀', 'sombre':'☾', 'dégradé':'◒' }[th]) + ' ' + th.charAt(0).toUpperCase() + th.slice(1); render(); return; }
     if(t.hasAttribute('data-hnp-go')){ cur = t.getAttribute('data-hnp-go'); render(); return; }
@@ -50576,6 +50625,9 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
         renderBtn(); toast('Profil enregistré ✓'); break;
       case 'logout': closePanel(); clickId('cust-logout-btn'); break;
       case 'login': closePanel(); if(!reveal('#cust-card')) toast('Ouvrez Réglages › Mon compte.'); break;
+      case 'hist-more': histAll = !histAll; render(); break;
+      case 'mods': cur = 'modules'; if(window.innerWidth <= 860) root.setAttribute('data-m', 'det'); render(); break;
+      case 'mods-back': cur = 'factu'; render(); break;
       case 'plans': closePanel(); if(!clickId('cust-plans-btn')) clickId('btn-abonnements'); break;
       case 'more': closePanel(); if(!clickId('ai-credits-get-more-btn')) reveal('#ai-credits-get-more-btn'); break;
       case 'bill-edit': openPortal('', t); break;
