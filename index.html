@@ -49908,8 +49908,8 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
     h += '<p class="hint" style="margin:10px 0 4px"><b>Factures</b></p>';
     if(!inv.length) return h + '<p class="hint">Aucune facture pour le moment.</p>';
     (histAll ? inv : inv.slice(0, 5)).forEach(function(i){
-      var st = HST[i.status] || [i.status || '—', '#475467', '#eef0f3'];
-      h += '<div class="hnp-row"><div class="hnp-l"><b>' + esc(hdate(i.ts)) + ' · ' + esc(money(i.amount, i.currency)) + '</b><small>' + esc(i.label) + (/^https:\/\//i.test(i.url || '') ? ' · <a href="' + esc(i.url) + '" target="_blank" rel="noopener noreferrer">Voir la facture</a>' : '') + '</small></div>' + badge(st[0], st[1], st[2]) + '</div>';
+      var st = i.refunded ? (i.refundedAll ? ['Remboursée', '#175cd3', '#d1e9ff'] : ['Remboursement partiel', '#175cd3', '#d1e9ff']) : (HST[i.status] || [i.status || '—', '#475467', '#eef0f3']);
+      h += '<div class="hnp-row"><div class="hnp-l"><b>' + esc(hdate(i.ts)) + ' · ' + esc(money(i.amount, i.currency)) + '</b><small>' + esc(i.label) + (i.refunded ? ' · Remboursé : ' + esc(money(i.refunded, i.currency)) + (i.refundedAll ? '' : ' sur ' + esc(money(i.amount, i.currency))) : '') + (/^https:\/\//i.test(i.url || '') ? ' · <a href="' + esc(i.url) + '" target="_blank" rel="noopener noreferrer">Voir la facture</a>' : '') + '</small></div>' + badge(st[0], st[1], st[2]) + '</div>';
     });
     if(inv.length > 5) h += '<p><button type="button" class="btn" data-hnp="hist-more">' + (histAll ? 'Afficher moins' : 'Afficher plus (' + (inv.length - 5) + ')') + '</button></p>';
     if(H.more) h += '<p class="hint">Les factures plus anciennes sont dans « Informations de facturation › Modifier ».</p>';
