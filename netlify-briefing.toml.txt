@@ -1,6 +1,0 @@
-# À METTRE À JOUR dans votre netlify.toml : les deux fonctions planifiées passent maintenant toutes les 5 minutes (pour les heures comme 17 h 30).
-[functions."briefing-send"]
-  schedule = "*/5 * * * *"
-
-[functions."ai-task-tick"]
-  schedule = "*/5 * * * *"
