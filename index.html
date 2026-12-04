@@ -2208,7 +2208,7 @@
         <header class="hnh-top">
           <span class="hnh-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg></span>
           <h1 class="hnh-h1">Accueil</h1>
-          <button type="button" class="hnh-ppl" id="hnh-ppl" aria-haspopup="menu" aria-expanded="false" aria-label="Inviter, équipe, contacts, famille" title="Inviter, équipe, contacts, famille"><svg viewBox="0 0 48 40" aria-hidden="true"><g fill="none" stroke="#6b6e73" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="21" r="5.2"/><path d="M5.5 34.5v-1c0-3 2.6-5 6-5h7c3.4 0 6 2 6 5v1z"/><circle cx="27" cy="12.5" r="4.6"/><path d="M24.5 21.5c1-.7 2-.9 3.2-.9h2.3"/></g><path d="M38 5v13M31.5 11.5h13" stroke="#C89B3C" stroke-width="4" stroke-linecap="round"/></svg></button>
+          <button type="button" class="hnh-ppl" id="hnh-ppl" aria-haspopup="menu" aria-expanded="false" aria-label="Inviter, équipe, contacts, famille" title="Inviter, équipe, contacts, famille"><svg viewBox="0 0 48 40" aria-hidden="true"><g fill="none" stroke="#6b6e73" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><g class="hnh-front"><circle cx="15" cy="21" r="5.2"/><path d="M5.5 34.5v-1c0-3 2.6-5 6-5h7c3.4 0 6 2 6 5v1z"/></g><circle cx="27" cy="9.5" r="4.6"/><path d="M20.5 20.5c1.4-1.9 3.6-2.8 6.5-2.8"/></g><path d="M38 17v13M31.5 23.5h13" stroke="#C89B3C" stroke-width="4" stroke-linecap="round"/></svg><img class="hnh-av" id="hnh-av" alt="" hidden></button>
           <div class="hnh-pm" id="hnh-pm" role="menu" hidden>
             <button type="button" role="menuitem" data-hnh-p="inv"><b>Inviter quelqu’un</b><small>Partager un lien d’invitation</small></button>
             <button type="button" role="menuitem" data-hnh-p="team"><b>Équipe</b><small>Collègues et organisation (Affaires)</small></button>
@@ -54162,6 +54162,10 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
 #view-home .hnh-card h3{ margin:0 0 6px; font-size:17px; }
 #view-home .hnh-card p{ margin:0 0 8px; font-size:13.5px; color:var(--muted,#5b6b7e); line-height:1.45; }
 #view-home .hnh-card b{ color:var(--ink,#16304A); }
+#view-home .hnh-ppl{ position:relative; }
+#view-home .hnh-av{ position:absolute; left:3px; bottom:4px; width:24px; height:24px; border-radius:50%; object-fit:cover; border:2px solid #fff; box-shadow:0 0 0 1.5px #6b6e73; }
+#view-home .hnh-av[hidden]{ display:none; }
+#view-home .hnh-ppl.has-ph .hnh-front{ display:none; }
 </style>
 
 <script id="hnh-js">
@@ -54285,6 +54289,15 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     if(!(e.target.closest && e.target.closest('#hnh-pm'))) pmClose();
   });
   document.addEventListener('keydown', function(e){ if(e.key === 'Escape') pmClose(); });
+
+  function avatar(){
+    var im = $('hnh-av'), b = $('hnh-ppl'); if(!im || !b) return;
+    var ph = ''; try{ ph = localStorage.getItem('helpnaud_user_photo') || ''; }catch(e){}
+    var has = /^data:image\//.test(ph);
+    if(has){ if(im.getAttribute('src') !== ph) im.src = ph; if(im.hidden) im.hidden = false; b.classList.add('has-ph'); } else { if(!im.hidden) im.hidden = true; if(im.hasAttribute('src')) im.removeAttribute('src'); b.classList.remove('has-ph'); }
+  }
+  avatar(); window.addEventListener('storage', avatar); window.addEventListener('focus', avatar);
+  new MutationObserver(function(){ var v = $('view-home'); if(v && !v.hidden) avatar(); }).observe($('view-home'), {attributes:true, attributeFilter:['hidden']});
   render(); hello();
   window.__hnHome = { open: function(k){ if(k) setCur(k); var n = document.querySelector('.nav-btn[data-view="home"]'); if(n) n.click(); } };
 })();
