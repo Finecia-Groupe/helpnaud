@@ -54712,7 +54712,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     var n = function(f){ return items.filter(function(it){ return !it.trashed && (f === 'all' || (f === 'fav' && it.fav) || (f === 'recent' && Date.now() - it.modified < 14 * 86400000)); }).length; };
     var nav = '';
     [['all', '🗂️', 'Tout'], ['recent', '🕘', 'Récents'], ['fav', '⭐', 'Favoris']].forEach(function(x){ nav += '<button type="button" data-f="' + x[0] + '" class="' + (filter === x[0] ? 'on' : '') + '"><span>' + x[1] + '</span><span>' + x[2] + '</span><small>' + n(x[0]) + '</small></button>'; });
-    nav += '<button type="button" disabled title="Phase 2 : synchronisation et partage par compte"><span>👥</span><span>Partagés avec vous</span><small>Bientôt</small></button>';
+    nav += '<button type="button" data-a="shared" title="Tableaux blancs partagés dans votre organisation"><span>👥</span><span>Partagés avec vous</span></button>';
     nav += '<h5>Espaces</h5>';
     spaces.forEach(function(s){ nav += '<button type="button" data-f="space:' + s.id + '" class="' + (filter === 'space:' + s.id ? 'on' : '') + '"><span>📁</span><span>' + esc(s.name) + '</span><small>' + items.filter(function(it){ return !it.trashed && it.space === s.id; }).length + '</small></button>'; });
     nav += '<button type="button" data-a="newspace"' + (mode !== 'ok' ? ' disabled' : '') + '><span>＋</span><span>Nouvel espace</span></button>';
@@ -54829,9 +54829,10 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     else if(kind === 'data'){ if(window.__hnDa) window.__hnDa.open(); }
     else if(kind === 'db'){ nav('database'); }
     else if(kind === 'wb'){ if(window.__hnWb) window.__hnWb.open(); }
+    else if(kind === 'wbc'){ if(window.__hnWbc) window.__hnWbc.create(); }
   }
   function createMenu(btn){
-    var h = '<button type="button" data-m="sheet">📊 <span>Feuille de calcul</span></button><button type="button" data-m="data">📈 <span>Data (analyse)</span></button><button type="button" data-m="db">🗄️ <span>Base de données</span></button><button type="button" data-m="wb">🧑‍🏫 <span>Tableau blanc</span></button><button type="button" data-m="doc">📝 <span>Document</span></button><button type="button" data-m="ppt">📽️ <span>Présentation</span></button><hr>' +
+    var h = '<button type="button" data-m="sheet">📊 <span>Feuille de calcul</span></button><button type="button" data-m="data">📈 <span>Data (analyse)</span></button><button type="button" data-m="db">🗄️ <span>Base de données</span></button><button type="button" data-m="wb">🧑‍🏫 <span>Tableau blanc</span></button><button type="button" data-m="wbc">👥 <span>Tableau blanc collaboratif</span></button><button type="button" data-m="doc">📝 <span>Document</span></button><button type="button" data-m="ppt">📽️ <span>Présentation</span></button><hr>' +
       '<button type="button" data-m="space"' + (mode !== 'ok' ? ' disabled' : '') + '>📁 <span>Espace</span></button><button type="button" data-m="import"' + (mode !== 'ok' ? ' disabled' : '') + '>⬆️ <span>Importer des fichiers</span></button>';
     showMenu(btn, h, function(k){ if(k === 'space') newSpace(); else if(k === 'import') $('hnsp-file').click(); else goTool(k); });
   }
@@ -54846,7 +54847,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     var v = $('view-spaces'); if(!v || v.hidden){ return; }
     var t = e.target;
     var f = t.closest('[data-f]'); if(f && v.contains(f)){ filter = f.getAttribute('data-f'); sel = {}; render(); return; }
-    var a = t.closest('#hnsp-nav [data-a]'); if(a){ if(a.getAttribute('data-a') === 'newspace') newSpace(); return; }
+    var a = t.closest('#hnsp-nav [data-a]'); if(a){ if(a.getAttribute('data-a') === 'newspace') newSpace(); else if(a.getAttribute('data-a') === 'shared' && window.__hnWbc) window.__hnWbc.list(); return; }
     if(t.closest('[data-a="empty"]')){ purge(items.filter(function(it){ return it.trashed; }).map(function(it){ return it.id; })); return; }
     if(t.closest('#hnsp-create')){ createMenu($('hnsp-create')); return; }
     var fv = t.closest('[data-fav]'); if(fv){ var it = get(fv.getAttribute('data-fav')); if(it) upd(it, { fav:!it.fav }); return; }
@@ -55462,6 +55463,222 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     else { H = []; R = []; view(); }
   }
   window.__hnDa = { open: open };
+})();
+</script>
+
+<style id="hnwc-css">
+#hnwc-dlg{ position:fixed; inset:0; z-index:100455; background:rgba(16,24,40,.5); display:flex; align-items:center; justify-content:center; padding:12px; }
+#hnwc-dlg[hidden]{ display:none; }
+#hnwc-dlg .bx{ width:min(680px,100%); max-height:92vh; overflow:auto; background:var(--surface,#fff); color:var(--ink,#16304A); border-radius:20px; padding:18px; box-shadow:0 20px 60px rgba(16,24,40,.35); }
+#hnwc-dlg .hd{ display:flex; align-items:center; gap:10px; } #hnwc-dlg .hd h3{ margin:0; flex:1; font-size:18px; }
+#hnwc-dlg .x{ border:0; background:transparent; font-size:26px; cursor:pointer; min-width:44px; min-height:44px; color:inherit; }
+#hnwc-dlg button.b, #hnwc-dlg select{ border:1px solid var(--line,#d8dfea); background:var(--surface,#fff); border-radius:999px; padding:8px 14px; font:inherit; cursor:pointer; min-height:40px; color:inherit; }
+#hnwc-dlg button.p{ background:#16304A; color:#fff; border-color:#16304A; font-weight:600; }
+#hnwc-dlg .row{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:10px 4px; border-bottom:1px solid var(--line,#e3e8f0); }
+#hnwc-dlg .row .nm{ flex:1; min-width:160px; } #hnwc-dlg .row small{ display:block; color:var(--muted,#5b6b7e); font-size:12px; }
+#hnwc-dlg .msg{ padding:20px 6px; color:var(--muted,#5b6b7e); text-align:center; } #hnwc-dlg .note{ font-size:12.5px; color:var(--muted,#5b6b7e); margin:10px 0 0; }
+#hnwc{ position:fixed; inset:0; z-index:100465; background:var(--surface,#fff); color:var(--ink,#16304A); display:flex; flex-direction:column; }
+#hnwc[hidden]{ display:none; }
+#hnwc .tb{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:8px 10px; border-bottom:1px solid var(--line,#e3e8f0); }
+#hnwc .tb button{ border:1px solid var(--line,#d8dfea); background:var(--surface,#fff); border-radius:999px; padding:8px 13px; font:inherit; cursor:pointer; min-height:44px; color:inherit; }
+#hnwc .tb button.on{ background:#16304A; color:#fff; border-color:#16304A; } #hnwc .tb button.pri{ background:#16304A; color:#fff; border-color:#16304A; font-weight:600; }
+#hnwc .tb .ti{ font-weight:700; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#hnwc .sw{ width:30px; height:30px; min-height:30px !important; min-width:30px; padding:0 !important; border-radius:50% !important; }
+#hnwc .sw.on{ outline:3px solid #C89B3C; outline-offset:2px; }
+#hnwc .bar{ padding:5px 12px; font-size:12.5px; background:#eef1f6; color:#16304A; } #hnwc .bar.warn{ background:#fff4e0; color:#7a4b00; }
+#hnwc .st{ position:relative; flex:1; overflow:auto; background:#e9edf3; display:grid; place-items:start center; padding:10px; }
+#hnwc .cv{ position:relative; width:min(1200px,100%); aspect-ratio:3/2; background:#fff; box-shadow:0 2px 14px rgba(16,24,40,.18); touch-action:none; }
+#hnwc canvas{ position:absolute; inset:0; width:100%; height:100%; touch-action:none; }
+#hnwc .nt{ position:absolute; width:16%; min-width:110px; min-height:70px; background:#fff3a8; border-radius:6px; box-shadow:0 3px 10px rgba(0,0,0,.2); display:flex; flex-direction:column; color:#222; }
+#hnwc .nt .hh{ height:20px; background:rgba(0,0,0,.1); cursor:move; border-radius:6px 6px 0 0; display:flex; justify-content:flex-end; touch-action:none; } #hnwc .nt .hh span{ cursor:pointer; padding:0 7px; font-size:14px; line-height:20px; }
+#hnwc .nt .tx{ flex:1; padding:6px 8px; outline:0; font-size:14px; white-space:pre-wrap; min-height:44px; }
+</style>
+<script id="hnwc-js">
+(function(){
+  'use strict';
+  /* Tableau blanc collaboratif : tableaux partagés dans l'organisation (Supabase), rôles Lecteur / Éditeur, temps réel. */
+  var W = 1200, H = 800, COLORS = ['#16304A', '#C89B3C', '#d33b2f', '#1f8a4c', '#2a6fdb', '#7a3fb5'];
+  var ROLE = { owner:'Propriétaire', admin:'Administrateur', editor:'Éditeur', viewer:'Lecteur' };
+  var dlg = null, ed = null;
+  var B = null;   /* tableau ouvert */
+  function $(id){ return document.getElementById(id); }
+  function esc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function sb(){ var A = window.__hnAuth; return A && A.client && A.client(); }
+  function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
+  function errTxt(e){ var m = e && (e.message || e.error_description) || ''; if(e && (e.code === 'PGRST202' || /Could not find the function/i.test(m))) return 'Le serveur n’est pas encore configuré : exécutez supabase-whiteboard-collab.sql dans Supabase.'; if(e && e.code === '42501') return 'Action non autorisée avec votre rôle.'; return m || 'Erreur de connexion.'; }
+  function session(){ var c = sb(); if(!c) return Promise.resolve(null); return c.auth.getSession().then(function(r){ return r && r.data && r.data.session ? r.data.session : null; }, function(){ return null; }); }
+
+  /* ---------- Fenêtre : liste / partage ---------- */
+  function dlgEl(){ if(!dlg){ dlg = document.createElement('div'); dlg.id = 'hnwc-dlg'; dlg.hidden = true; dlg.setAttribute('role', 'dialog'); document.body.appendChild(dlg); dlg.addEventListener('click', function(e){ if(e.target === dlg || (e.target.hasAttribute && e.target.hasAttribute('data-x'))) dlg.hidden = true; }); } return dlg; }
+  function shell(title, inner){ var d = dlgEl(); d.innerHTML = '<div class="bx"><div class="hd"><h3>' + esc(title) + '</h3><button type="button" class="x" data-x aria-label="Fermer">×</button></div>' + inner + '</div>'; d.hidden = false; return d; }
+  function needLogin(){ shell('Tableaux partagés', '<div class="msg"><b>Connexion requise.</b><br>Les tableaux partagés sont réservés aux membres d’une organisation connectés à leur compte HelpNaud. Votre tableau blanc personnel reste disponible sans compte (« Créer › Tableau blanc »).</div>'); }
+  function list(){
+    session().then(function(s){
+      if(!s){ needLogin(); return; }
+      shell('Tableaux partagés', '<div class="msg">Chargement…</div>');
+      sb().rpc('wb_board_list').then(function(r){
+        if(r.error){ shell('Tableaux partagés', '<div class="msg">' + esc(errTxt(r.error)) + '</div>'); return; }
+        var rows = r.data || [], h = '<div style="margin:12px 0"><button type="button" class="b p" data-new>＋ Nouveau tableau collaboratif</button></div>';
+        if(!rows.length) h += '<div class="msg">Aucun tableau pour l’instant. Créez-en un, ou attendez qu’un collègue en partage un avec vous.</div>';
+        rows.forEach(function(b){ var mg = b.role === 'owner' || b.role === 'admin';
+          h += '<div class="row" data-id="' + esc(b.id) + '"><div class="nm"><b>' + esc(b.name) + '</b><small>' + esc(ROLE[b.role] || b.role) + (b.role !== 'owner' && b.owner_name ? ' · de ' + esc(b.owner_name) : '') + ' · ' + esc(new Date(b.updated_at).toLocaleDateString('fr-CA', { day:'numeric', month:'short', year:'numeric' })) + '</small></div>' +
+            '<button type="button" class="b p" data-open>Ouvrir</button>' + (mg ? '<button type="button" class="b" data-share>Partager</button><button type="button" class="b" data-ren>Renommer</button><button type="button" class="b" data-del style="color:#c0261b">Supprimer</button>' : '') + '</div>'; });
+        h += '<p class="note">Les tableaux sont enregistrés sur le serveur HelpNaud et visibles uniquement par les personnes à qui vous donnez accès, parmi les membres de votre organisation.</p>';
+        var d = shell('Tableaux partagés', h);
+        d.querySelector('[data-new]').onclick = create;
+        d.querySelectorAll('.row').forEach(function(row){ var id = row.getAttribute('data-id'), b = rows.filter(function(x){ return x.id === id; })[0];
+          row.querySelector('[data-open]').onclick = function(){ dlg.hidden = true; open(b); };
+          var sh = row.querySelector('[data-share]'); if(sh){ sh.onclick = function(){ shareDlg(b); }; row.querySelector('[data-ren]').onclick = function(){ var n = window.prompt('Nouveau nom du tableau', b.name); if(n && n.trim()) sb().rpc('wb_board_rename', { p_board: id, p_name: n.trim() }).then(function(x){ if(x.error) window.alert(errTxt(x.error)); list(); }); };
+            row.querySelector('[data-del]').onclick = function(){ if(window.confirm('Supprimer définitivement « ' + b.name + ' » pour tout le monde ?')) sb().rpc('wb_board_delete', { p_board: id }).then(function(x){ if(x.error) window.alert(errTxt(x.error)); list(); }); }; } });
+      }, function(){ shell('Tableaux partagés', '<div class="msg">Connexion au serveur impossible.</div>'); });
+    });
+  }
+  function create(){
+    var n = window.prompt('Nom du tableau collaboratif', 'Tableau blanc d’équipe'); if(n === null) return;
+    sb().rpc('wb_board_create', { p_name: n }).then(function(r){ if(r.error){ window.alert(errTxt(r.error)); return; } dlg.hidden = true; open({ id: r.data, name: n.trim() || 'Tableau blanc', role: 'owner' }); });
+  }
+  function shareDlg(b){
+    shell('Partager « ' + b.name + ' »', '<div class="msg">Chargement…</div>');
+    sb().rpc('wb_members', { p_board: b.id }).then(function(r){
+      if(r.error){ shell('Partager', '<div class="msg">' + esc(errTxt(r.error)) + '</div>'); return; }
+      var h = '', m = r.data || [];
+      if(!m.length) h += '<div class="msg">Aucun autre membre actif dans votre organisation. Invitez d’abord vos collègues dans l’espace Organisation.</div>';
+      m.forEach(function(x){ h += '<div class="row" data-u="' + esc(x.user_id) + '"><div class="nm"><b>' + esc(x.name || x.email) + '</b><small>' + esc(x.email) + '</small></div><select aria-label="Accès de ' + esc(x.name || x.email) + '"><option value="none"' + (!x.share_role ? ' selected' : '') + '>Aucun accès</option><option value="viewer"' + (x.share_role === 'viewer' ? ' selected' : '') + '>Lecteur</option><option value="editor"' + (x.share_role === 'editor' ? ' selected' : '') + '>Éditeur</option></select></div>'; });
+      h += '<p class="note"><b>Lecteur</b> : consulte. <b>Éditeur</b> : modifie en temps réel. Un accès retiré prend effet tout de suite, même si la personne a déjà le tableau ouvert. Les administrateurs de l’organisation ont toujours accès à ce tableau.</p><p class="note" id="hnwc-sm"></p><div style="margin-top:12px"><button type="button" class="b" data-back>← Retour</button></div>';
+      var d = shell('Partager « ' + b.name + ' »', h);
+      d.querySelector('[data-back]').onclick = list;
+      d.querySelectorAll('select').forEach(function(s){ s.onchange = function(){ var u = s.closest('.row').getAttribute('data-u'), prev = s; s.disabled = true;
+        sb().rpc('wb_share_set', { p_board: b.id, p_user: u, p_role: s.value }).then(function(x){ s.disabled = false; $('hnwc-sm').textContent = x.error ? errTxt(x.error) : 'Enregistré ✓'; if(x.error) shareDlg(b); }); }; });
+    });
+  }
+
+  /* ---------- Éditeur temps réel ---------- */
+  function buildEd(){
+    ed = document.createElement('div'); ed.id = 'hnwc'; ed.hidden = true; ed.setAttribute('role', 'dialog'); ed.setAttribute('aria-label', 'Tableau blanc collaboratif');
+    var sw = COLORS.map(function(c, i){ return '<button type="button" class="sw' + (i === 0 ? ' on' : '') + '" data-col="' + c + '" style="background:' + c + '" aria-label="Couleur ' + (i + 1) + '"></button>'; }).join('');
+    ed.innerHTML = '<div class="tb"><span class="ti" id="hnwc-ti"></span><span data-edit style="display:contents"><button type="button" data-t="pen" class="on">✏️ Stylo</button><button type="button" data-t="note">🗒️ Note</button>' + sw + '<button type="button" data-w="4">Fin</button><button type="button" data-w="8">Moyen</button><button type="button" data-w="16">Épais</button><button type="button" data-a="undo">↩︎ Annuler</button><button type="button" data-a="clear" id="hnwc-clr">Tout effacer</button></span>' +
+      '<span style="flex:1"></span><button type="button" data-a="png">PNG</button><button type="button" data-a="lib">Copie dans la bibliothèque</button><button type="button" data-a="share" id="hnwc-shr">Partager</button><button type="button" class="pri" data-a="close">Fermer</button></div><div class="bar" id="hnwc-bar"></div>' +
+      '<div class="st"><div class="cv" id="hnwc-cv"><canvas width="' + W + '" height="' + H + '"></canvas></div></div>';
+    document.body.appendChild(ed);
+    ed.addEventListener('click', function(e){ var b = e.target.closest('button'); if(!b) return;
+      if(b.hasAttribute('data-t')){ B.tool = b.getAttribute('data-t'); ed.querySelectorAll('[data-t]').forEach(function(x){ x.classList.toggle('on', x === b); }); }
+      else if(b.hasAttribute('data-col')){ B.color = b.getAttribute('data-col'); ed.querySelectorAll('.sw').forEach(function(x){ x.classList.toggle('on', x === b); }); }
+      else if(b.hasAttribute('data-w')) B.wid = +b.getAttribute('data-w');
+      else if(b.hasAttribute('data-a')){ var a = b.getAttribute('data-a');
+        if(a === 'undo') undo(); else if(a === 'clear'){ if(window.confirm('Effacer tout le tableau pour tous les participants ?')) send({ t:'clear' }); }
+        else if(a === 'png') png().then(function(bl){ if(window.__hnLib) window.__hnLib.download(bl, safe() + '.png'); });
+        else if(a === 'lib') png().then(function(bl){ if(!window.__hnLib) return; return window.__hnLib.ready().then(function(){ if(window.__hnLib.mode() !== 'ok'){ window.alert('Bibliothèque indisponible dans ce mode. Utilisez PNG.'); return; } return window.__hnLib.save(bl, safe() + '.png').then(function(){ bar('Copie enregistrée dans votre bibliothèque ✓'); }); }); });
+        else if(a === 'share') shareDlg({ id: B.id, name: B.name });
+        else if(a === 'close') close(); } });
+    var cv = ed.querySelector('canvas'), down = false;
+    function pos(e){ var r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) * W / r.width * 10) / 10, Math.round((e.clientY - r.top) * H / r.height * 10) / 10]; }
+    cv.addEventListener('pointerdown', function(e){ if(!B || !B.canEdit) return;
+      if(B.tool === 'note'){ var p0 = pos(e), id = 'n' + uid(); send({ t:'note', id:id, x: Math.max(0, p0[0] - 70) / W, y: Math.max(0, p0[1] - 20) / H, tx:'' }); B.tool = 'pen'; ed.querySelectorAll('[data-t]').forEach(function(x){ x.classList.toggle('on', x.getAttribute('data-t') === 'pen'); }); setTimeout(function(){ var t = ed.querySelector('.nt[data-id="' + id + '"] .tx'); if(t) t.focus(); }, 50); return; }
+      down = true; cv.setPointerCapture(e.pointerId); B.cur = { id:'s' + uid(), c:B.color, w:B.wid, p:[pos(e)] }; draw(); });
+    cv.addEventListener('pointermove', function(e){ if(!down || !B.cur) return; var p = pos(e), l = B.cur.p[B.cur.p.length - 1]; if(Math.abs(p[0] - l[0]) + Math.abs(p[1] - l[1]) < 1.5) return; if(B.cur.p.length < 3000) B.cur.p.push(p); draw(); });
+    ['pointerup', 'pointercancel'].forEach(function(n){ cv.addEventListener(n, function(){ if(!down) return; down = false; var s = B.cur; B.cur = null; if(s) send({ t:'stroke', id:s.id, c:s.c, w:s.w, p:s.p }); }); });
+    document.addEventListener('keydown', function(e){ if(ed && !ed.hidden && e.key === 'Escape' && !e.target.closest('.nt')) close(); });
+  }
+  function safe(){ return String(B.name || 'Tableau').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80); }
+  function bar(t, warn){ var b = $('hnwc-bar'); if(!b) return; b.textContent = t; b.classList.toggle('warn', !!warn); }
+  function setRole(role){
+    B.role = role; B.canEdit = role === 'owner' || role === 'admin' || role === 'editor'; var mg = role === 'owner' || role === 'admin';
+    ed.querySelector('[data-edit]').style.display = B.canEdit ? 'contents' : 'none'; $('hnwc-clr').style.display = mg ? '' : 'none'; $('hnwc-shr').style.display = mg ? '' : 'none';
+    renderNotes(); status();
+  }
+  function status(){
+    var names = B.pres ? B.pres : [], t = (B.canEdit ? 'Vous pouvez modifier' : 'Lecture seule') + ' · ' + (ROLE[B.role] || '') + ' · ' + (B.online ? 'connecté' : 'connexion en cours…') + (names.length > 1 ? ' · ' + names.length + ' personnes ici : ' + names.slice(0, 5).join(', ') : '');
+    if(B.pending && B.pending.length) bar(t + ' · ⚠ ' + B.pending.length + ' modification(s) en attente d’envoi', true); else bar(t, !B.online && false);
+  }
+  /* état : strokes (ordre), notes */
+  function applyOp(op, own){
+    if(!op || !op.t) return;
+    if(op.t === 'stroke'){ if(B.sIdx[op.id]) return; B.strokes.push(op); B.sIdx[op.id] = op; }
+    else if(op.t === 'note'){ if(B.nIdx[op.id]) return; var n = { id:op.id, x:+op.x || 0, y:+op.y || 0, t:op.tx || '' }; B.notes.push(n); B.nIdx[n.id] = n; }
+    else if(op.t === 'noteupd'){ var m = B.nIdx[op.id]; if(!m) return; if(op.x != null) m.x = +op.x; if(op.y != null) m.y = +op.y; if(op.tx != null) m.t = String(op.tx).slice(0, 4000); }
+    else if(op.t === 'del'){ if(B.sIdx[op.id]){ B.strokes = B.strokes.filter(function(s){ return s.id !== op.id; }); delete B.sIdx[op.id]; } else if(B.nIdx[op.id]){ B.notes = B.notes.filter(function(s){ return s.id !== op.id; }); delete B.nIdx[op.id]; } }
+    else if(op.t === 'clear'){ B.strokes = []; B.notes = []; B.sIdx = {}; B.nIdx = {}; }
+  }
+  function render(){ draw(); renderNotes(); }
+  function draw(){
+    var cv = ed.querySelector('canvas'), c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); c.lineCap = 'round'; c.lineJoin = 'round';
+    var all = B.strokes.concat(B.cur ? [B.cur] : []);
+    all.forEach(function(s){ var p = s.p || []; if(!p.length) return; c.strokeStyle = /^#[0-9a-f]{3,8}$/i.test(s.c) ? s.c : '#16304A'; c.lineWidth = Math.min(40, +s.w || 4); c.beginPath(); p.forEach(function(q, i){ if(i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); }); if(p.length === 1) c.lineTo(p[0][0] + .1, p[0][1]); c.stroke(); });
+  }
+  function renderNotes(){
+    var host = $('hnwc-cv'); if(!host || !B) return; var have = {};
+    ed.querySelectorAll('.nt').forEach(function(el){ have[el.getAttribute('data-id')] = el; });
+    Object.keys(have).forEach(function(k){ if(!B.nIdx[k]) have[k].remove(); });
+    B.notes.forEach(function(n){
+      var el = have[n.id];
+      if(!el){ el = document.createElement('div'); el.className = 'nt'; el.setAttribute('data-id', n.id); el.innerHTML = '<div class="hh" title="Déplacer"><span data-del role="button" tabindex="0" aria-label="Supprimer la note">×</span></div><div class="tx" role="textbox" aria-label="Note"></div>'; host.appendChild(el); wireNote(el, n); }
+      el.style.left = n.x * 100 + '%'; el.style.top = n.y * 100 + '%'; var tx = el.querySelector('.tx'); tx.contentEditable = B.canEdit ? 'true' : 'false'; el.querySelector('.hh').style.cursor = B.canEdit ? 'move' : 'default'; el.querySelector('[data-del]').style.display = B.canEdit ? '' : 'none';
+      if(document.activeElement !== tx && tx.innerText !== n.t) tx.innerText = n.t;
+    });
+  }
+  function wireNote(el, n){
+    var tx = el.querySelector('.tx'), hh = el.querySelector('.hh'), tm = null, drag = null, host = $('hnwc-cv');
+    tx.addEventListener('input', function(){ if(!B.canEdit) return; n.t = tx.innerText; clearTimeout(tm); tm = setTimeout(function(){ send({ t:'noteupd', id:n.id, tx:n.t }); }, 500); });
+    tx.addEventListener('blur', function(){ if(B.canEdit && tm){ clearTimeout(tm); tm = null; send({ t:'noteupd', id:n.id, tx:tx.innerText }); } });
+    el.querySelector('[data-del]').addEventListener('click', function(){ if(B.canEdit) send({ t:'del', id:n.id }); });
+    hh.addEventListener('pointerdown', function(e){ if(!B.canEdit || e.target.hasAttribute('data-del')) return; var r = host.getBoundingClientRect(); drag = { dx: e.clientX - (n.x * r.width + r.left), dy: e.clientY - (n.y * r.height + r.top), r: r }; hh.setPointerCapture(e.pointerId); });
+    hh.addEventListener('pointermove', function(e){ if(!drag) return; n.x = Math.min(.95, Math.max(0, (e.clientX - drag.dx - drag.r.left) / drag.r.width)); n.y = Math.min(.95, Math.max(0, (e.clientY - drag.dy - drag.r.top) / drag.r.height)); el.style.left = n.x * 100 + '%'; el.style.top = n.y * 100 + '%'; });
+    hh.addEventListener('pointerup', function(){ if(drag){ drag = null; send({ t:'noteupd', id:n.id, x:n.x, y:n.y }); } });
+  }
+  function send(op){
+    if(!B || !B.canEdit) return; op.k = uid(); B.sent[op.k] = 1;
+    if(op.t === 'stroke' || op.t === 'note') B.mine.push(op.id);
+    applyOp(op, true); render(); B.pending.push(op); flush();
+  }
+  function flush(){
+    if(B.flushing || !B.pending.length) { status(); return; } B.flushing = true; var op = B.pending[0];
+    sb().from('wb_ops').insert({ board_id: B.id, user_id: B.uid, op: op }).then(function(r){
+      B.flushing = false;
+      if(r.error){ var c = String(r.error.code || ''); if(c === '42501' || c === '23503'){ B.pending = []; checkRole(true); return; } status(); setTimeout(flush, 4000); return; }
+      B.pending.shift(); status(); flush();
+    }, function(){ B.flushing = false; status(); setTimeout(flush, 4000); });
+  }
+  function undo(){ if(!B.canEdit) return; while(B.mine.length){ var id = B.mine.pop(); if(B.sIdx[id] || B.nIdx[id]){ send({ t:'del', id:id }); return; } } }
+  function png(){ return new Promise(function(res){ var c = document.createElement('canvas'); c.width = W; c.height = H; var x = c.getContext('2d'), keep = B.cur; B.cur = null; draw(); x.drawImage(ed.querySelector('canvas'), 0, 0);
+    B.notes.forEach(function(n){ var nx = n.x * W, ny = n.y * H, nw = Math.max(110, W * .16); x.fillStyle = '#fff3a8'; x.fillRect(nx, ny, nw, 120); x.fillStyle = '#222'; x.font = '15px sans-serif'; var yy = ny + 26; String(n.t || '').split('\n').forEach(function(line){ var cur = ''; line.split(' ').forEach(function(wd){ var t = cur ? cur + ' ' + wd : wd; if(x.measureText(t).width > nw - 16 && cur){ x.fillText(cur, nx + 8, yy); yy += 19; cur = wd; } else cur = t; }); x.fillText(cur, nx + 8, yy); yy += 19; }); });
+    B.cur = keep; c.toBlob(function(b){ res(b); }, 'image/png'); }); }
+  function checkRole(force){
+    if(!B) return; sb().rpc('wb_my_role', { p_board: B.id }).then(function(r){
+      if(!B || r.error) return; var role = r.data;
+      if(!role){ var n = B.name; close(true); window.alert('Votre accès au tableau « ' + n + ' » a été retiré.'); return; }
+      if(role !== B.role){ setRole(role); if(!B.canEdit) bar('Votre rôle est maintenant : ' + (ROLE[role] || role) + '. Lecture seule.', true); }
+      else if(force) status();
+    });
+  }
+  function open(b){
+    session().then(function(s){
+      if(!s){ needLogin(); return; } if(!ed) buildEd();
+      B = { id:b.id, name:b.name, uid:s.user.id, strokes:[], notes:[], sIdx:{}, nIdx:{}, mine:[], sent:{}, pending:[], tool:'pen', color:COLORS[0], wid:8, cur:null, online:false, pres:[], maxId:0, buf:[], ready:false };
+      $('hnwc-ti').textContent = b.name; ed.hidden = false; setRole(b.role || 'viewer'); render(); bar('Chargement du tableau…');
+      var c = sb(), key = 'wb' + b.id;
+      B.ch = c.channel(key + '-ops').on('postgres_changes', { event:'INSERT', schema:'public', table:'wb_ops', filter:'board_id=eq.' + b.id }, function(p){ var row = p.new; if(!B || !row) return; if(!B.ready){ B.buf.push(row); return; } incoming(row); })
+        .subscribe(function(st){ if(!B) return; if(st === 'SUBSCRIBED'){ B.online = true; load(); } else if(st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED'){ B.online = false; status(); } });
+      var email = (s.user.email || '').split('@')[0] || 'Membre';
+      B.pc = c.channel(key + '-pr', { config:{ presence:{ key: s.user.id } } }).on('presence', { event:'sync' }, function(){ if(!B) return; var st = B.pc.presenceState(), n = []; Object.keys(st).forEach(function(k){ var m = st[k][0]; n.push(m && m.name || 'Membre'); }); B.pres = n; status(); })
+        .subscribe(function(st){ if(st === 'SUBSCRIBED' && B && B.pc) B.pc.track({ name: email }); });
+      B.poll = setInterval(function(){ checkRole(false); }, 15000);
+    });
+  }
+  function incoming(row){ if(row.id <= B.maxId) return; B.maxId = row.id; var op = row.op; if(op && op.k && B.sent[op.k]) return; applyOp(op, false); render(); }
+  function load(){
+    if(B.ready) return;
+    sb().from('wb_ops').select('id,op').eq('board_id', B.id).order('id', { ascending:true }).limit(20000).then(function(r){
+      if(!B) return; if(r.error){ bar('Chargement impossible : ' + errTxt(r.error), true); return; }
+      (r.data || []).forEach(function(row){ if(row.id > B.maxId){ B.maxId = row.id; applyOp(row.op, false); } });
+      B.ready = true; var buf = B.buf; B.buf = []; buf.sort(function(a, b){ return a.id - b.id; }).forEach(incoming); render(); status();
+    }, function(){ bar('Connexion au serveur impossible.', true); });
+  }
+  function close(silent){
+    if(!B) return; if(!silent && B.pending.length && !window.confirm('Des modifications ne sont pas encore envoyées. Fermer quand même ?')) return;
+    clearInterval(B.poll); try{ if(B.ch) sb().removeChannel(B.ch); if(B.pc) sb().removeChannel(B.pc); }catch(e){}
+    ed.hidden = true; ed.querySelectorAll('.nt').forEach(function(n){ n.remove(); }); B = null;
+  }
+  window.__hnWbc = { list: list, create: function(){ session().then(function(s){ if(!s) needLogin(); else create(); }); }, open: open };
 })();
 </script>
 
