@@ -54801,14 +54801,14 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     var show = function(inner){
       d.innerHTML = '<div class="bx"><div class="hd"><h3>' + esc(it.name) + '</h3><button type="button" class="x" data-x aria-label="Fermer">×</button></div><div class="pv" id="hnsp-pv">' + inner + '</div>' +
         '<div class="ask"><textarea id="hnsp-qq" rows="1" placeholder="Poser une question sur ce fichier"></textarea><button type="button" data-ask aria-label="Envoyer la question">↑</button></div>' +
-        '<div class="ft"><button type="button" class="sp-btn" data-dl>Télécharger le fichier</button>' + (k === 'wb' ? '<button type="button" class="sp-btn alt" data-open>Ouvrir le tableau blanc</button>' : '') + '<button type="button" class="sp-btn alt" data-att>Joindre à une conversation</button><button type="button" class="sp-btn alt" data-ren>Renommer</button></div><p style="font-size:12.5px;color:var(--muted,#5b6b7e);margin:8px 0 0">La question et le fichier sont envoyés à l’Assistant HelpNaud et utilisent vos crédits IA comme un message normal.</p></div>';
+        '<div class="ft"><button type="button" class="sp-btn" data-dl>Télécharger le fichier</button>' + (k === 'wb' ? '<button type="button" class="sp-btn alt" data-open>Ouvrir le tableau blanc</button>' : (k === 'sheet' && ['xlsx','csv'].indexOf(ext(it.name)) >= 0 ? '<button type="button" class="sp-btn alt" data-open>Ouvrir dans l’éditeur</button>' : '')) + '<button type="button" class="sp-btn alt" data-att>Joindre à une conversation</button><button type="button" class="sp-btn alt" data-ren>Renommer</button></div><p style="font-size:12.5px;color:var(--muted,#5b6b7e);margin:8px 0 0">La question et le fichier sont envoyés à l’Assistant HelpNaud et utilisent vos crédits IA comme un message normal.</p></div>';
       d.hidden = false;
       d.onclick = function(e){
         var t = e.target; if(t === d || t.hasAttribute('data-x')){ d.hidden = true; if(pvUrl){ URL.revokeObjectURL(pvUrl); pvUrl = null; } return; }
         if(t.hasAttribute('data-dl')) download(it.blob, it.name);
         else if(t.hasAttribute('data-att')){ d.hidden = true; toAssistant([it], '', false); }
         else if(t.hasAttribute('data-ren')){ d.hidden = true; rename(it); }
-        else if(t.hasAttribute('data-open')){ d.hidden = true; if(window.__hnWb) window.__hnWb.open(it); }
+        else if(t.hasAttribute('data-open')){ d.hidden = true; if(k === 'sheet'){ if(window.__hnSs) window.__hnSs.open(it); } else if(window.__hnWb) window.__hnWb.open(it); }
         else if(t.hasAttribute('data-ask')){ var v = $('hnsp-qq').value.trim(); if(!v) return; d.hidden = true; toAssistant([it], v, true); }
       };
     };
@@ -54822,7 +54822,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   function goTool(kind){
     var click = function(sel){ var e = document.querySelector(sel); if(e) e.click(); return !!e; };
     var nav = function(v){ return click('.nav-btn[data-view="' + v + '"], .mobile-nav [data-view="' + v + '"]'); };
-    if(kind === 'sheet'){ nav('cowork'); setTimeout(function(){ click('#cowork-grid .cowork-card[data-tool="excel"]'); }, 250); }
+    if(kind === 'sheet'){ if(window.__hnSs) window.__hnSs.open(); else { nav('cowork'); setTimeout(function(){ click('#cowork-grid .cowork-card[data-tool="excel"]'); }, 250); } }
     else if(kind === 'ppt'){ nav('cowork'); setTimeout(function(){ click('#cowork-grid .cowork-card[data-tool="pptx"]'); }, 250); }
     else if(kind === 'doc'){ nav('hstat'); setTimeout(function(){ click('#hstat-tab-btn-tools'); setTimeout(function(){ click('#view-hstat .cowork-card[data-tool="draft"]'); }, 200); }, 250); }
     else if(kind === 'db'){ nav('database'); }
@@ -54984,6 +54984,313 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     renderNotes(); draw(); root.hidden = false;
   }
   window.__hnWb = { open: open };
+})();
+</script>
+
+<style id="hnss-css">
+#hnss{ position:fixed; inset:0; z-index:100470; background:var(--surface,#fff); color:var(--ink,#16304A); display:flex; flex-direction:column; }
+#hnss[hidden]{ display:none; }
+#hnss .tb{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:8px 10px; border-bottom:1px solid var(--line,#e3e8f0); }
+#hnss .tb button, #hnss .tb input[type=text], #hnss .tb select{ border:1px solid var(--line,#d8dfea); background:var(--surface,#fff); border-radius:999px; padding:7px 12px; font:inherit; cursor:pointer; min-height:40px; color:inherit; }
+#hnss .tb button.pri{ background:#16304A; color:#fff; border-color:#16304A; font-weight:600; }
+#hnss .tb button.on{ background:#16304A; color:#fff; }
+#hnss .tb input[type=text]{ cursor:text; min-width:120px; flex:1; max-width:240px; }
+#hnss .tb .sw{ width:28px; height:28px; min-height:28px; padding:0; border-radius:50%; }
+#hnss .fx{ display:flex; gap:8px; align-items:center; padding:6px 10px; border-bottom:1px solid var(--line,#e3e8f0); }
+#hnss .fx b{ min-width:54px; text-align:center; font-size:13px; }
+#hnss .fx input{ flex:1; border:1px solid var(--line,#d8dfea); border-radius:8px; padding:8px 10px; font:inherit; background:var(--surface,#fff); color:inherit; min-height:38px; }
+#hnss .gr{ flex:1; overflow:auto; outline:0; background:#fff; color:#16304A; }
+#hnss table{ border-collapse:collapse; font-size:13.5px; table-layout:fixed; }
+#hnss th{ position:sticky; top:0; z-index:2; background:#eef1f6; font-weight:600; border:1px solid #d8dfea; min-width:92px; width:92px; height:28px; cursor:pointer; user-select:none; }
+#hnss th.rh{ position:sticky; left:0; z-index:3; min-width:44px; width:44px; }
+#hnss td.rh{ position:sticky; left:0; z-index:1; background:#eef1f6; font-weight:600; text-align:center; border:1px solid #d8dfea; cursor:pointer; user-select:none; }
+#hnss td{ border:1px solid #e1e6ee; height:28px; padding:0 6px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:92px; cursor:cell; }
+#hnss td.num{ text-align:right; }
+#hnss td.in{ background:#e6ecf5; }
+#hnss td.cur{ outline:2px solid #C89B3C; outline-offset:-2px; background:#fff8e6; }
+#hnss td.err{ color:#c0261b; }
+#hnss td input{ width:100%; box-sizing:border-box; border:0; outline:0; font:inherit; background:transparent; padding:0; height:26px; }
+#hnss .ft{ padding:4px 12px; font-size:12px; color:#5b6b7e; border-top:1px solid var(--line,#e3e8f0); }
+</style>
+<script id="hnss-js">
+(function(){
+  'use strict';
+  /* Tableur HelpNaud v1 : grille, formules de base, formats, import/export CSV et .xlsx, bibliothèque « Espaces ». */
+  var R0 = 60, C0 = 12, MAXR = 1000, MAXC = 52;
+  var root = null, tb, grid, fx, nameBox, D = [], S = {}, nr = R0, nc = C0, cur = [0, 0], anc = [0, 0], hist = [], dirty = false, vals = null, drag = false, editing = false;
+  var COLS = ['#ffffff', '#16304A', '#C89B3C', '#e6ecf5', '#fff3a8', '#d7f0df'];
+  function esc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function cl(c){ var s = ''; c++; while(c > 0){ var m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; }
+  function ci(s){ var n = 0; for(var i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64); return n - 1; }
+  function raw(r, c){ return (D[r] && D[r][c]) || ''; }
+  function setRaw(r, c, v){ while(D.length <= r) D.push([]); D[r][c] = v; }
+  function sk(r, c){ return r + ',' + c; }
+
+  /* ---------- Moteur de formules (sans eval) ---------- */
+  function tokenize(s){
+    var t = [], i = 0, m;
+    while(i < s.length){
+      var ch = s[i];
+      if(/\s/.test(ch)){ i++; continue; }
+      if(ch === '"'){ var j = i + 1, str = ''; while(j < s.length && s[j] !== '"') str += s[j++]; t.push({ t:'s', v:str }); i = j + 1; continue; }
+      m = /^(\d+(?:[.,]\d+)?|[.]\d+)/.exec(s.slice(i)); if(m && !/^\$?[A-Za-z]/.test(s.slice(i))){ t.push({ t:'n', v:parseFloat(m[1].replace(',', '.')) }); i += m[1].length; continue; }
+      m = /^\$?([A-Za-z]{1,3})\$?(\d+)(?![A-Za-z(])/.exec(s.slice(i)); if(m){ t.push({ t:'r', c:ci(m[1].toUpperCase()), r:parseInt(m[2], 10) - 1 }); i += m[0].length; continue; }
+      m = /^([A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ_0-9.]*)\(/.exec(s.slice(i)); if(m){ t.push({ t:'f', v:m[1].toUpperCase() }); i += m[1].length; continue; }
+      m = /^(<=|>=|<>|[-+*\/^&=<>():;,])/.exec(s.slice(i)); if(m){ t.push({ t:'o', v:m[1] }); i += m[1].length; continue; }
+      throw new Error('#NOM?');
+    }
+    return t;
+  }
+  function num(v){ if(v === '' || v == null) return 0; if(typeof v === 'number') return v; if(typeof v === 'boolean') return v ? 1 : 0; var n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); if(isNaN(n)) throw new Error('#VALEUR!'); return n; }
+  function flat(a){ var o = []; a.forEach(function(x){ if(x && x.range) x.range.forEach(function(y){ o.push(y); }); else o.push(x); }); return o; }
+  function nums(a){ return flat(a).filter(function(x){ return typeof x === 'number' || (typeof x === 'string' && x !== '' && !isNaN(parseFloat(x.replace(',', '.'))) && isFinite(x.replace(',', '.'))); }).map(function(x){ return typeof x === 'number' ? x : parseFloat(x.replace(',', '.')); }); }
+  var FN = {
+    SOMME: function(a){ return nums(a).reduce(function(x, y){ return x + y; }, 0); },
+    MOYENNE: function(a){ var n = nums(a); if(!n.length) throw new Error('#DIV/0!'); return n.reduce(function(x, y){ return x + y; }, 0) / n.length; },
+    MIN: function(a){ var n = nums(a); return n.length ? Math.min.apply(null, n) : 0; },
+    MAX: function(a){ var n = nums(a); return n.length ? Math.max.apply(null, n) : 0; },
+    NB: function(a){ return nums(a).length; },
+    NBVAL: function(a){ return flat(a).filter(function(x){ return x !== '' && x != null; }).length; },
+    SI: function(a){ return a[0] ? (a.length > 1 ? a[1] : true) : (a.length > 2 ? a[2] : false); },
+    ET: function(a){ return flat(a).every(Boolean); },
+    OU: function(a){ return flat(a).some(Boolean); },
+    ABS: function(a){ return Math.abs(num(a[0])); },
+    ARRONDI: function(a){ var d = Math.pow(10, a.length > 1 ? num(a[1]) : 0); return Math.round(num(a[0]) * d) / d; }
+  };
+  FN.SUM = FN.SOMME; FN.AVERAGE = FN.MOYENNE; FN.COUNT = FN.NB; FN.IF = FN.SI; FN.AND = FN.ET; FN.OR = FN.OU; FN.ROUND = FN.ARRONDI; FN.COUNTA = FN.NBVAL;
+  function evalF(src, r0, c0){
+    var t = tokenize(src), p = 0;
+    function pk(){ return t[p]; }
+    function ok(v){ return t[p] && t[p].t === 'o' && t[p].v === v; }
+    function cmp(){
+      var a = cat();
+      while(t[p] && t[p].t === 'o' && ['=', '<>', '<', '>', '<=', '>='].indexOf(t[p].v) >= 0){
+        var o = t[p++].v, b = cat(), x = a, y = b;
+        if(typeof x !== 'string' && typeof y !== 'string'){ x = num(x); y = num(y); }
+        a = o === '=' ? x == y : o === '<>' ? x != y : o === '<' ? x < y : o === '>' ? x > y : o === '<=' ? x <= y : x >= y;
+      }
+      return a;
+    }
+    function cat(){ var a = add(); while(ok('&')){ p++; a = String(a) + String(add()); } return a; }
+    function add(){ var a = mul(); while(ok('+') || ok('-')){ var o = t[p++].v, b = mul(); a = o === '+' ? num(a) + num(b) : num(a) - num(b); } return a; }
+    function mul(){ var a = pw(); while(ok('*') || ok('/')){ var o = t[p++].v, b = pw(); if(o === '/'){ if(num(b) === 0) throw new Error('#DIV/0!'); a = num(a) / num(b); } else a = num(a) * num(b); } return a; }
+    function pw(){ var a = un(); while(ok('^')){ p++; a = Math.pow(num(a), num(un())); } return a; }
+    function un(){ if(ok('-')){ p++; return -num(un()); } if(ok('+')){ p++; return num(un()); } return pr(); }
+    function pr(){
+      var k = t[p++]; if(!k) throw new Error('#ERREUR!');
+      if(k.t === 'n' || k.t === 's') return k.v;
+      if(k.t === 'r'){
+        if(ok(':')){ p++; var k2 = t[p++]; if(!k2 || k2.t !== 'r') throw new Error('#REF!'); var rr = [], r1 = Math.min(k.r, k2.r), r2 = Math.max(k.r, k2.r), c1 = Math.min(k.c, k2.c), c2 = Math.max(k.c, k2.c);
+          if((r2 - r1 + 1) * (c2 - c1 + 1) > 20000) throw new Error('#REF!');
+          for(var r = r1; r <= r2; r++) for(var c = c1; c <= c2; c++) rr.push(cellVal(r, c)); return { range: rr }; }
+        return cellVal(k.r, k.c);
+      }
+      if(k.t === 'f'){
+        p++; var args = [];
+        if(!ok(')')){ for(;;){ args.push(cmp()); if(ok(';') || ok(',')){ p++; continue; } break; } }
+        if(!ok(')')) throw new Error('#ERREUR!'); p++;
+        var fn = FN[k.v]; if(!fn) throw new Error('#NOM?'); return fn(args);
+      }
+      if(k.t === 'o' && k.v === '('){ var v = cmp(); if(!ok(')')) throw new Error('#ERREUR!'); p++; return v; }
+      throw new Error('#ERREUR!');
+    }
+    var res = cmp(); if(p < t.length) throw new Error('#ERREUR!');
+    if(res && res.range) res = res.range[0];
+    return res;
+  }
+  var busy = {};
+  function cellVal(r, c){
+    var k = sk(r, c); if(vals[k] !== undefined) return vals[k];
+    var v = raw(r, c);
+    if(typeof v === 'string' && v[0] === '=' && v.length > 1){
+      if(busy[k]) throw new Error('#CIRC!');
+      busy[k] = 1;
+      try{ vals[k] = evalF(v.slice(1), r, c); }catch(e){ vals[k] = { err: (e && /^#/.test(e.message)) ? e.message : '#ERREUR!' }; }
+      delete busy[k];
+      if(vals[k] && vals[k].err && !busy[k]){ var er = vals[k].err; if(Object.keys(busy).length) throw new Error(er); }
+      return vals[k];
+    }
+    if(v === '') return '';
+    var n = Number(String(v).replace(/\s/g, '').replace(',', '.'));
+    return v !== '' && !isNaN(n) && /^[-+]?[\d\s]*[.,]?\d+%?$/.test(String(v).trim()) ? (String(v).trim().slice(-1) === '%' ? n : n) : v;
+  }
+  function calc(){ vals = {}; busy = {}; }
+  function show(r, c){
+    var v; try{ v = cellVal(r, c); }catch(e){ return { t: e.message, err: true }; }
+    if(v && v.err) return { t: v.err, err: true };
+    if(v === '' || v == null) return { t: '' };
+    var f = (S[sk(r, c)] || {}).fmt;
+    if(typeof v === 'boolean') return { t: v ? 'VRAI' : 'FAUX' };
+    if(typeof v === 'number' && isFinite(v)){
+      var nf = function(x, d){ return x.toLocaleString('fr-CA', { minimumFractionDigits: d, maximumFractionDigits: d }); };
+      if(f === 'n2') return { t: nf(v, 2), num: true }; if(f === 'pct') return { t: nf(v * 100, 1) + ' %', num: true };
+      if(f === 'cur') return { t: nf(v, 2) + ' $', num: true };
+      return { t: String(Math.round(v * 1e10) / 1e10).replace('.', ','), num: true };
+    }
+    return { t: String(v) };
+  }
+
+  /* ---------- Rendu ---------- */
+  function render(){
+    calc();
+    var h = '<table><thead><tr><th class="rh"></th>';
+    for(var c = 0; c < nc; c++) h += '<th data-ch="' + c + '">' + cl(c) + '</th>';
+    h += '</tr></thead><tbody>';
+    for(var r = 0; r < nr; r++){
+      h += '<tr><td class="rh" data-rh="' + r + '">' + (r + 1) + '</td>';
+      for(var c2 = 0; c2 < nc; c2++){
+        var o = show(r, c2), st = S[sk(r, c2)] || {}, css = '';
+        if(st.b) css += 'font-weight:700;'; if(st.bg) css += 'background:' + st.bg + ';' + (st.bg === '#16304A' ? 'color:#fff;' : '');
+        h += '<td data-r="' + r + '" data-c="' + c2 + '"' + (o.num ? ' class="num"' : '') + (css ? ' style="' + css + '"' : '') + '>' + esc(o.t) + '</td>';
+      }
+      h += '</tr>';
+    }
+    h += '</tbody></table>'; grid.innerHTML = h; mark();
+  }
+  function rng(){ return [Math.min(cur[0], anc[0]), Math.min(cur[1], anc[1]), Math.max(cur[0], anc[0]), Math.max(cur[1], anc[1])]; }
+  function td(r, c){ return grid.querySelector('td[data-r="' + r + '"][data-c="' + c + '"]'); }
+  function mark(){
+    grid.querySelectorAll('td.in, td.cur').forEach(function(x){ x.classList.remove('in', 'cur'); });
+    var g = rng();
+    for(var r = g[0]; r <= g[2]; r++) for(var c = g[1]; c <= g[3]; c++){ var e = td(r, c); if(e) e.classList.add('in'); }
+    var e2 = td(cur[0], cur[1]); if(e2){ e2.classList.add('cur'); e2.classList.remove('in'); }
+    nameBox.textContent = cl(cur[1]) + (cur[0] + 1); if(!editing) fx.value = raw(cur[0], cur[1]);
+    var o = show(cur[0], cur[1]); ftTxt(o);
+  }
+  function ftTxt(o){ var f = root.querySelector('.ft'); var g = rng(), n = [], s = 0; if(g[0] !== g[2] || g[1] !== g[3]){ for(var r = g[0]; r <= g[2]; r++) for(var c = g[1]; c <= g[3]; c++){ try{ var v = cellVal(r, c); if(typeof v === 'number') { n.push(v); s += v; } }catch(e){} } f.textContent = 'Sélection : ' + n.length + ' nombre(s) · Somme ' + String(Math.round(s * 1e6) / 1e6).replace('.', ',') + (n.length ? ' · Moyenne ' + String(Math.round(s / n.length * 1e6) / 1e6).replace('.', ',') : ''); } else f.textContent = o && o.err ? 'Erreur de formule : ' + o.t : 'Astuce : commencez par = pour une formule (ex. =SOMME(A1:A5)). Double-clic ou F2 pour modifier.'; }
+  function snap(){ hist.push(JSON.stringify({ D: D, S: S, nr: nr, nc: nc })); if(hist.length > 60) hist.shift(); dirty = true; }
+  function undo(){ if(!hist.length) return; var o = JSON.parse(hist.pop()); D = o.D; S = o.S; nr = o.nr; nc = o.nc; render(); }
+  function sel(r, c, ext){ r = Math.max(0, Math.min(nr - 1, r)); c = Math.max(0, Math.min(nc - 1, c)); cur = [r, c]; if(!ext) anc = [r, c]; mark(); var e = td(r, c); if(e && e.scrollIntoView) e.scrollIntoView({ block:'nearest', inline:'nearest' }); }
+  function commit(r, c, v){ v = String(v); if(raw(r, c) === v) return; snap(); setRaw(r, c, v); render(); }
+  function edit(r, c, first){
+    var e = td(r, c); if(!e || editing) return; editing = true; var old = raw(r, c);
+    e.innerHTML = '<input type="text" aria-label="Cellule ' + cl(c) + (r + 1) + '">'; var i = e.firstChild; i.value = first != null ? first : old; i.focus(); if(first == null) i.select();
+    i.addEventListener('input', function(){ fx.value = i.value; });
+    var done = false;
+    function end(save, mv){ if(done) return; done = true; editing = false; if(save) commit(r, c, i.value); else render(); grid.focus(); if(mv){ sel(r + mv[0], c + mv[1]); } else mark(); }
+    i.addEventListener('keydown', function(ev){ ev.stopPropagation();
+      if(ev.key === 'Enter'){ ev.preventDefault(); end(true, [ev.shiftKey ? -1 : 1, 0]); }
+      else if(ev.key === 'Tab'){ ev.preventDefault(); end(true, [0, ev.shiftKey ? -1 : 1]); }
+      else if(ev.key === 'Escape'){ ev.preventDefault(); end(false); } });
+    i.addEventListener('blur', function(){ setTimeout(function(){ if(!done) end(true); }, 0); });
+  }
+  function eachSel(f){ var g = rng(); for(var r = g[0]; r <= g[2]; r++) for(var c = g[1]; c <= g[3]; c++) f(r, c); }
+  function fmtSel(k, v){ snap(); var all = true; eachSel(function(r, c){ if(!(S[sk(r, c)] || {})[k]) all = false; }); eachSel(function(r, c){ var s = S[sk(r, c)] = S[sk(r, c)] || {}; if(k === 'b') s.b = all ? 0 : 1; else s[k] = v; }); render(); }
+  function addRows(n){ snap(); nr = Math.min(MAXR, nr + n); render(); }
+  function addCols(n){ snap(); nc = Math.min(MAXC, nc + n); render(); }
+  function insRow(r, d){ snap(); var at = r + d; D.splice(at, 0, []); var ns = {}; Object.keys(S).forEach(function(k){ var a = k.split(','), rr = +a[0]; ns[(rr >= at ? rr + 1 : rr) + ',' + a[1]] = S[k]; }); S = ns; nr = Math.min(MAXR, nr + 1); render(); sel(at, cur[1]); }
+  function delRows(){ var g = rng(); snap(); D.splice(g[0], g[2] - g[0] + 1); var n = g[2] - g[0] + 1, ns = {}; Object.keys(S).forEach(function(k){ var a = k.split(','), rr = +a[0]; if(rr < g[0]) ns[k] = S[k]; else if(rr > g[2]) ns[(rr - n) + ',' + a[1]] = S[k]; }); S = ns; render(); sel(g[0], cur[1]); }
+  function insCol(c, d){ snap(); var at = c + d; D.forEach(function(row){ if(row) row.splice(at, 0, ''); }); var ns = {}; Object.keys(S).forEach(function(k){ var a = k.split(','), cc = +a[1]; ns[a[0] + ',' + (cc >= at ? cc + 1 : cc)] = S[k]; }); S = ns; nc = Math.min(MAXC, nc + 1); render(); sel(cur[0], at); }
+  function delCols(){ var g = rng(), n = g[3] - g[1] + 1; snap(); D.forEach(function(row){ if(row) row.splice(g[1], n); }); var ns = {}; Object.keys(S).forEach(function(k){ var a = k.split(','), cc = +a[1]; if(cc < g[1]) ns[k] = S[k]; else if(cc > g[3]) ns[a[0] + ',' + (cc - n)] = S[k]; }); S = ns; render(); sel(cur[0], g[1]); }
+  function sortCol(asc){
+    var c = cur[1], last = -1; D.forEach(function(row, r){ if(row && row.some(function(x){ return x !== '' && x != null; })) last = r; });
+    if(last < 1) return; snap(); var start = (raw(0, c) !== '' && isNaN(Number(String(raw(0, c)).replace(',', '.')))) ? 1 : 0, rows = [];
+    for(var r = start; r <= last; r++) rows.push(D[r] ? D[r].slice() : []);
+    calc(); var key = function(row){ var v = row[c] || ''; var n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return (v !== '' && !isNaN(n)) ? n : String(v).toLowerCase(); };
+    rows.sort(function(a, b){ var x = key(a), y = key(b); if(typeof x === typeof y) return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1); return typeof x === 'number' ? -1 : 1; });
+    rows.forEach(function(row, i){ D[start + i] = row; }); render();
+  }
+
+  /* ---------- Données : CSV / xlsx / presse-papiers ---------- */
+  function parseTSV(t, sep){ var rows = [], row = [], cell = '', q = false, i; t = t.replace(/\r\n?/g, '\n');
+    for(i = 0; i < t.length; i++){ var ch = t[i]; if(q){ if(ch === '"' && t[i + 1] === '"'){ cell += '"'; i++; } else if(ch === '"') q = false; else cell += ch; } else if(ch === '"' && cell === '') q = true; else if(ch === sep){ row.push(cell); cell = ''; } else if(ch === '\n'){ row.push(cell); rows.push(row); row = []; cell = ''; } else cell += ch; }
+    if(cell !== '' || row.length) { row.push(cell); rows.push(row); } return rows; }
+  function toCSV(){ var out = [], last = -1, lc = -1; D.forEach(function(row, r){ if(row) row.forEach(function(v, c){ if(v !== '' && v != null){ if(r > last) last = r; if(c > lc) lc = c; } }); });
+    calc(); for(var r = 0; r <= last; r++){ var a = []; for(var c = 0; c <= lc; c++){ var o = show(r, c), t = o.t; if(S[sk(r, c)] && S[sk(r, c)].fmt) { var v; try{ v = cellVal(r, c); }catch(e){ v = ''; } if(typeof v === 'number') t = String(v).replace('.', ','); } a.push(/[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t); } out.push(a.join(';')); } return '﻿' + out.join('\r\n'); }
+  function toXlsxBlob(){
+    if(!window.XLSX) return null; var last = -1, lc = -1; D.forEach(function(row, r){ if(row) row.forEach(function(v, c){ if(v !== '' && v != null){ if(r > last) last = r; if(c > lc) lc = c; } }); });
+    var ws = {}; calc();
+    for(var r = 0; r <= last; r++) for(var c = 0; c <= lc; c++){ var v = raw(r, c); if(v === '' || v == null) continue; var a = XLSX.utils.encode_cell({ r: r, c: c });
+      if(typeof v === 'string' && v[0] === '=' && v.length > 1){ var cv; try{ cv = cellVal(r, c); }catch(e){ cv = '#ERR'; } if(cv && cv.err) cv = cv.err; var f = v.slice(1).replace(/;/g, ','); ws[a] = typeof cv === 'number' ? { t:'n', v:cv, f:f } : typeof cv === 'boolean' ? { t:'b', v:cv, f:f } : { t:'s', v:String(cv), f:f }; }
+      else { var n = Number(String(v).replace(/\s/g, '').replace(',', '.')); ws[a] = (!isNaN(n) && /^[-+]?[\d\s]*[.,]?\d+$/.test(String(v).trim())) ? { t:'n', v:n } : { t:'s', v:String(v) }; } }
+    ws['!ref'] = XLSX.utils.encode_range({ s:{ r:0, c:0 }, e:{ r:Math.max(0, last), c:Math.max(0, lc) } });
+    var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Feuille1');
+    var out = XLSX.write(wb, { bookType:'xlsx', type:'array' }); return new Blob([out], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+  function loadRows(rows){ D = []; S = {}; rows.slice(0, MAXR).forEach(function(row, r){ D[r] = row.slice(0, MAXC).map(function(v){ return v == null ? '' : String(v); }); });
+    nr = Math.max(R0, Math.min(MAXR, rows.length + 10)); nc = Math.max(C0, Math.min(MAXC, rows.reduce(function(m, r){ return Math.max(m, r.length); }, 0) + 2)); }
+  function importBlob(blob, name){
+    var ext = (name.split('.').pop() || '').toLowerCase();
+    if(ext === 'csv' || ext === 'txt' || ext === 'tsv'){ return blob.text().then(function(t){ t = t.replace(/^﻿/, ''); var sep = ext === 'tsv' ? '\t' : ((t.split('\n')[0] || '').split(';').length > (t.split('\n')[0] || '').split(',').length ? ';' : ','); loadRows(parseTSV(t, sep)); }); }
+    if(!window.XLSX) return Promise.reject(new Error('xlsx'));
+    return blob.arrayBuffer().then(function(buf){ var wb = XLSX.read(buf, { type:'array', cellFormula:true }), ws = wb.Sheets[wb.SheetNames[0]]; if(!ws){ loadRows([]); return; }
+      var ref = XLSX.utils.decode_range(ws['!ref'] || 'A1:A1'), rows = [];
+      for(var r = ref.s.r; r <= Math.min(ref.e.r, MAXR - 1); r++){ var row = []; for(var c = ref.s.c; c <= Math.min(ref.e.c, MAXC - 1); c++){ var cell = ws[XLSX.utils.encode_cell({ r:r, c:c })]; row.push(!cell ? '' : cell.f ? '=' + cell.f : (cell.w != null && cell.t === 'n' ? String(cell.v).replace('.', ',') : (cell.v == null ? '' : String(cell.v)))); } rows.push(row); }
+      loadRows(rows); });
+  }
+  function fname(){ var n = (nameBox2().value || 'Feuille de calcul').trim().replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80); return n || 'Feuille de calcul'; }
+  function nameBox2(){ return root.querySelector('#hnss-nm'); }
+  function paste(text){
+    var sep = text.indexOf('\t') >= 0 ? '\t' : (text.indexOf('\n') >= 0 || text.indexOf(';') < 0 ? '\t' : ';'); var rows = parseTSV(text.replace(/\n$/, ''), sep); if(!rows.length) return;
+    snap(); var g = rng(), r0 = g[0], c0 = g[1]; rows.forEach(function(row, i){ row.forEach(function(v, j){ if(r0 + i < MAXR && c0 + j < MAXC) setRaw(r0 + i, c0 + j, v); }); });
+    nr = Math.max(nr, Math.min(MAXR, r0 + rows.length)); nc = Math.max(nc, Math.min(MAXC, c0 + (rows[0] || []).length)); render(); anc = [r0, c0]; cur = [Math.min(nr - 1, r0 + rows.length - 1), Math.min(nc - 1, c0 + (rows[0] || []).length - 1)]; mark();
+  }
+  function copyText(){ var g = rng(), o = []; for(var r = g[0]; r <= g[2]; r++){ var a = []; for(var c = g[1]; c <= g[3]; c++) a.push(raw(r, c)); o.push(a.join('\t')); } return o.join('\n'); }
+
+  /* ---------- Interface ---------- */
+  function build(){
+    root = document.createElement('div'); root.id = 'hnss'; root.hidden = true; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Feuille de calcul');
+    var sw = COLS.map(function(c){ return '<button type="button" class="sw" data-bg="' + c + '" style="background:' + c + '" aria-label="Fond ' + c + '"></button>'; }).join('');
+    root.innerHTML = '<div class="tb"><input type="text" id="hnss-nm" maxlength="80" aria-label="Nom de la feuille" value="Feuille de calcul"><button type="button" data-a="undo">↩︎ Annuler</button><button type="button" data-a="b"><b>G</b></button>' + sw +
+      '<select data-fmt aria-label="Format"><option value="">Général</option><option value="n2">Nombre 0,00</option><option value="pct">Pourcentage</option><option value="cur">Monétaire $</option></select>' +
+      '<select data-ins aria-label="Lignes et colonnes"><option value="">Lignes / colonnes…</option><option value="ra">Insérer une ligne au-dessus</option><option value="rb">Insérer une ligne en dessous</option><option value="rd">Supprimer la/les ligne(s)</option><option value="ca">Insérer une colonne à gauche</option><option value="cb">Insérer une colonne à droite</option><option value="cd">Supprimer la/les colonne(s)</option><option value="mr">+ 20 lignes</option><option value="mc">+ 6 colonnes</option></select>' +
+      '<button type="button" data-a="asc">Tri A→Z</button><button type="button" data-a="desc">Tri Z→A</button><button type="button" data-a="imp">Importer…</button><button type="button" data-a="csv">CSV</button><button type="button" data-a="xlsx">.xlsx</button><span style="flex:1"></span><button type="button" class="pri" data-a="save">Enregistrer dans la bibliothèque</button><button type="button" data-a="close" aria-label="Fermer">✕</button></div>' +
+      '<div class="fx"><b id="hnss-ref">A1</b><input type="text" id="hnss-fx" aria-label="Contenu ou formule de la cellule" autocomplete="off"></div><div class="gr" tabindex="0" id="hnss-gr"></div><div class="ft"></div><input type="file" id="hnss-file" accept=".csv,.tsv,.txt,.xlsx,.xls,.ods" hidden>';
+    document.body.appendChild(root); grid = root.querySelector('#hnss-gr'); fx = root.querySelector('#hnss-fx'); nameBox = root.querySelector('#hnss-ref');
+    root.addEventListener('click', function(e){ var b = e.target.closest('button'); if(!b) return;
+      if(b.hasAttribute('data-bg')) fmtSel('bg', b.getAttribute('data-bg') === '#ffffff' ? '' : b.getAttribute('data-bg'));
+      else if(b.hasAttribute('data-a')){ var a = b.getAttribute('data-a');
+        if(a === 'undo') undo(); else if(a === 'b') fmtSel('b'); else if(a === 'asc') sortCol(true); else if(a === 'desc') sortCol(false);
+        else if(a === 'imp') root.querySelector('#hnss-file').click();
+        else if(a === 'csv'){ if(window.__hnLib) window.__hnLib.download(new Blob([toCSV()], { type:'text/csv;charset=utf-8' }), fname() + '.csv'); }
+        else if(a === 'xlsx'){ var xb = toXlsxBlob(); if(!xb) window.alert('Le module .xlsx n’est pas chargé (connexion ?). Utilisez le CSV.'); else if(window.__hnLib) window.__hnLib.download(xb, fname() + '.xlsx'); }
+        else if(a === 'save') saveLib(b); else if(a === 'close') close(); } });
+    root.querySelector('[data-fmt]').addEventListener('change', function(e){ fmtSel('fmt', e.target.value); });
+    root.querySelector('[data-ins]').addEventListener('change', function(e){ var v = e.target.value; e.target.value = ''; var g = rng();
+      if(v === 'ra') insRow(g[0], 0); else if(v === 'rb') insRow(g[2], 1); else if(v === 'rd') delRows(); else if(v === 'ca') insCol(g[1], 0); else if(v === 'cb') insCol(g[3], 1); else if(v === 'cd') delCols(); else if(v === 'mr') addRows(20); else if(v === 'mc') addCols(6); });
+    root.querySelector('#hnss-file').addEventListener('change', function(e){ var f = e.target.files[0]; e.target.value = ''; if(!f) return; if(dirty && !window.confirm('Remplacer le contenu actuel par ce fichier ?')) return;
+      importBlob(f, f.name).then(function(){ hist = []; dirty = false; nameBox2().value = f.name.replace(/\.[^.]+$/, '').slice(0, 80); render(); sel(0, 0); }, function(){ window.alert('Fichier illisible ou module .xlsx non chargé.'); }); });
+    fx.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); commit(cur[0], cur[1], fx.value); grid.focus(); sel(cur[0] + 1, cur[1]); } else if(e.key === 'Escape'){ fx.value = raw(cur[0], cur[1]); grid.focus(); } });
+    grid.addEventListener('mousedown', function(e){ var t = e.target.closest('td, th'); if(!t || editing && t.querySelector('input')) return;
+      if(t.hasAttribute('data-r')){ drag = true; var r = +t.getAttribute('data-r'), c = +t.getAttribute('data-c'); if(e.shiftKey) { cur = [r, c]; mark(); } else sel(r, c); }
+      else if(t.hasAttribute('data-rh')){ var rr = +t.getAttribute('data-rh'); anc = [rr, 0]; cur = [rr, nc - 1]; mark(); }
+      else if(t.hasAttribute('data-ch')){ var cc = +t.getAttribute('data-ch'); anc = [0, cc]; cur = [nr - 1, cc]; mark(); } });
+    grid.addEventListener('mouseover', function(e){ if(!drag) return; var t = e.target.closest('td[data-r]'); if(t){ cur = [+t.getAttribute('data-r'), +t.getAttribute('data-c')]; mark(); } });
+    document.addEventListener('mouseup', function(){ drag = false; });
+    grid.addEventListener('dblclick', function(e){ var t = e.target.closest('td[data-r]'); if(t) edit(+t.getAttribute('data-r'), +t.getAttribute('data-c')); });
+    grid.addEventListener('keydown', function(e){ if(editing) return; var k = e.key, m = e.ctrlKey || e.metaKey;
+      if(m && k.toLowerCase() === 'z'){ e.preventDefault(); undo(); return; } if(m && k.toLowerCase() === 'b'){ e.preventDefault(); fmtSel('b'); return; }
+      if(m) return;
+      var dx = { ArrowUp:[-1, 0], ArrowDown:[1, 0], ArrowLeft:[0, -1], ArrowRight:[0, 1] }[k];
+      if(dx){ e.preventDefault(); if(e.shiftKey){ cur = [Math.max(0, Math.min(nr - 1, cur[0] + dx[0])), Math.max(0, Math.min(nc - 1, cur[1] + dx[1]))]; mark(); } else sel(cur[0] + dx[0], cur[1] + dx[1]); }
+      else if(k === 'Enter'){ e.preventDefault(); edit(cur[0], cur[1]); } else if(k === 'F2'){ e.preventDefault(); edit(cur[0], cur[1]); }
+      else if(k === 'Tab'){ e.preventDefault(); sel(cur[0], cur[1] + (e.shiftKey ? -1 : 1)); }
+      else if(k === 'Delete' || k === 'Backspace'){ e.preventDefault(); snap(); eachSel(function(r, c){ if(D[r]) D[r][c] = ''; }); render(); }
+      else if(k === 'Escape'){ close(); }
+      else if(k === 'Dead' || k === 'Process' || k === 'Unidentified'){ edit(cur[0], cur[1], ''); }   /* touches mortes / IME : la saisie continue dans le champ */
+      else if(k.length === 1 && !e.altKey){ e.preventDefault(); edit(cur[0], cur[1], k); } });
+    grid.addEventListener('copy', function(e){ e.clipboardData.setData('text/plain', copyText()); e.preventDefault(); });
+    grid.addEventListener('cut', function(e){ e.clipboardData.setData('text/plain', copyText()); e.preventDefault(); snap(); eachSel(function(r, c){ if(D[r]) D[r][c] = ''; }); render(); });
+    grid.addEventListener('paste', function(e){ if(editing) return; var t = (e.clipboardData || window.clipboardData).getData('text'); if(t){ e.preventDefault(); paste(t); } });
+  }
+  function saveLib(btn){
+    if(!window.__hnLib){ return; }
+    window.__hnLib.ready().then(function(){
+      if(window.__hnLib.mode() !== 'ok'){ window.alert('L’enregistrement dans la bibliothèque n’est pas disponible dans ce mode (navigation privée ?). Utilisez .xlsx ou CSV pour télécharger.'); return; }
+      var b = toXlsxBlob() || new Blob([toCSV()], { type:'text/csv;charset=utf-8' }), nm = fname() + (b.type === 'text/csv;charset=utf-8' ? '.csv' : '.xlsx'); btn.disabled = true;
+      return window.__hnLib.save(b, nm, { kind:'sheetdoc', meta:{ D:D, S:S, nr:nr, nc:nc, name:fname() } }).then(function(){ dirty = false; btn.disabled = false; btn.textContent = 'Enregistré ✓'; setTimeout(function(){ btn.textContent = 'Enregistrer dans la bibliothèque'; }, 2000); });
+    }).catch(function(){ btn.disabled = false; window.alert('Enregistrement impossible. Utilisez .xlsx pour télécharger.'); });
+  }
+  function close(){ if(editing) return; if(dirty && !window.confirm('Fermer sans enregistrer les modifications ?')) return; root.hidden = true; }
+  function blank(){ D = []; S = {}; nr = R0; nc = C0; hist = []; dirty = false; }
+  function open(it){
+    if(!root) build(); blank(); nameBox2().value = 'Feuille de calcul';
+    var go = function(){ render(); cur = anc = [0, 0]; root.hidden = false; mark(); grid.focus(); };
+    if(it && it.meta && it.meta.D){ D = it.meta.D; S = it.meta.S || {}; nr = it.meta.nr || R0; nc = it.meta.nc || C0; nameBox2().value = it.meta.name || 'Feuille de calcul'; go(); }
+    else if(it && it.blob){ importBlob(it.blob, it.name || 'x.xlsx').then(function(){ nameBox2().value = String(it.name || 'Feuille de calcul').replace(/\.[^.]+$/, '').slice(0, 80); go(); }, function(){ window.alert('Impossible de lire ce fichier dans l’éditeur.'); }); }
+    else go();
+  }
+  window.__hnSs = { open: open, _eval: function(f){ vals = {}; busy = {}; try{ return evalF(f, 0, 0); }catch(e){ return e.message; } } };
 })();
 </script>
 
