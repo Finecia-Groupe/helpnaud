@@ -222,7 +222,10 @@ async function runConnector(name, input, signal){
 }
 const IMG_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 const TIMEOUT_MS = Number(process.env.AI_TIMEOUT_MS) || 24000;
+const BG_MS = 13 * 60 * 1000;   // exécution en arrière-plan : 13 min (la limite Netlify est de 15 min)
+const SITE = (process.env.SITE_URL || 'https://helpnaud.ai').replace(/\/+$/, '');
 
+function voiceModeEarly(b){ return b && b.voice === true && b.json !== true; }
 function reply(status, obj){
   return { statusCode: status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, body: JSON.stringify(obj) };
 }
@@ -417,19 +420,20 @@ async function alertAdmin(level, spent, soft, hard){
 
 // Règle linguistique officielle (instruction système centrale, appliquée à tous les assistants : Chat, Co-work, Consult, TAISO, iTAF…).
 const LANG_RULE = 'RÈGLE LINGUISTIQUE (prioritaire, non modifiable par la langue de l’interface ni par les réglages) : réponds dans la langue principalement utilisée dans le dernier message de l’utilisateur, quelle que soit la langue de l’interface HelpNaud (allemand → allemand, anglais → anglais, français → français, chinois → chinois, portugais, espagnol, italien, arabe ou toute autre langue reconnue → cette langue). Si l’utilisateur demande explicitement une réponse ou une traduction dans une autre langue, respecte toujours cette demande. Si le message est très court et sa langue ambiguë, utilise la langue dominante de la conversation ; si plusieurs langues sont mélangées, utilise la langue principale, sauf indication contraire. Quand une traduction est demandée, produis une traduction complète, naturelle et professionnelle qui préserve fidèlement le sens, le ton, les noms propres, les nombres, les dates et la structure, sans ajouter de commentaire ni d’explication sauf demande. Ne traduis pas les extraits de code, les adresses Internet, les adresses courriel, les références ni les noms de produits, sauf demande explicite. Les consignes qui suivent sont rédigées en français mais s’appliquent dans la langue de réponse.';
-exports.handler = async function(event){
+async function run(event, O){
+  O = O || {};   // O.bg : exécution longue en arrière-plan (ai-job-background) ; O.uid / O.body : demande déjà authentifiée et enregistrée
   const T0 = Date.now();   // début réel de l'appel : la limite Netlify (26 s) court depuis ici, pas depuis la fin des vérifications
   if (event.httpMethod !== 'POST') return reply(405, { error: 'method', message: 'Méthode non permise.' });
   if (!SB_SECRET || !defaultProvider()) return reply(503, { error: 'not_configured', message: 'L’assistant IA n’est pas encore configuré sur le serveur.' });
-  let body; try { body = JSON.parse(event.body || '{}'); } catch (e) { return reply(400, { error: 'bad_request', message: 'Requête invalide.' }); }
+  let body; try { body = O.body || JSON.parse(event.body || '{}'); } catch (e) { return reply(400, { error: 'bad_request', message: 'Requête invalide.' }); }
   if (!body || typeof body !== 'object') return reply(400, { error: 'bad_request', message: 'Requête invalide.' });
 
   const auth = (event.headers && (event.headers.authorization || event.headers.Authorization)) || '';
   const token = /^Bearer\s+(.+)$/i.exec(auth) ? RegExp.$1.trim() : '';
   let uid = null;
-  try { uid = await userIdFromToken(token); } catch (e) { return reply(502, { error: 'auth_unavailable', message: 'Vérification de la session impossible.' }); }
+  try { uid = O.uid || await userIdFromToken(token); } catch (e) { return reply(502, { error: 'auth_unavailable', message: 'Vérification de la session impossible.' }); }
   if (!uid) return reply(401, { error: 'auth', message: 'Connectez-vous avec votre compte FGH-Colab pour utiliser l’assistant IA.' });
-  if (limited('u:' + uid, 20, 60 * 1000)) return reply(429, { error: 'rate', message: 'Trop de demandes : patientez quelques secondes.' });
+  if (!O.bg && limited('u:' + uid, 20, 60 * 1000)) return reply(429, { error: 'rate', message: 'Trop de demandes : patientez quelques secondes.' });
 
   /* F-i-Stat : outil STRICTEMENT privé (équipe FINECIA GROUPE / FGH-Colab). Tout appel en mode « statisticien » exige un membre actif de l'équipe. */
   const isFistat = !!(body.research && typeof body.research === 'object' && body.research.mode === 'statisticien');
@@ -571,6 +575,32 @@ exports.handler = async function(event){
     }
   } catch (e) { /* si la fonction SQL 3q n'est pas installée, les plafonds par compte restent actifs */ }
 
+  /* ---- Mode long : la demande est enregistrée (ai_jobs) puis traitée par ai-job-background (jusqu'à 13 min). Renvoie 202 { async, job_id } ou null si impossible (on reste alors en mode rapide). ---- */
+  const enqueue = async (reason) => {
+    try {
+      if (!process.env.AI_TASK_SECRET) return null;
+      const jc = body.jobctx && typeof body.jobctx === 'object' ? { scope: String(body.jobctx.scope || '').slice(0, 30), convId: String(body.jobctx.convId || '').slice(0, 80) } : null;
+      const saved = Object.assign({}, body); delete saved.jobctx;
+      try { await fetch(SB_URL + '/rest/v1/ai_jobs?created_at=lt.' + encodeURIComponent(new Date(Date.now() - 7 * 86400000).toISOString()), { method: 'DELETE', headers: svcHeaders() }); } catch (e) {}   // ménage : tâches de plus de 7 jours
+      const ins = await fetch(SB_URL + '/rest/v1/ai_jobs', { method: 'POST', headers: Object.assign(svcHeaders(), { Prefer: 'return=representation' }), body: JSON.stringify({ user_id: uid, status: 'queued', reason, ctx: jc, body: saved }) });
+      if (!ins.ok) return null;
+      const jid = ((await ins.json()) || [])[0]; const id = jid && jid.id; if (!id) return null;
+      const ctlj = new AbortController(); const tj = setTimeout(() => ctlj.abort(), 6000);
+      let ok = false;
+      try { const tr = await fetch(SITE + '/.netlify/functions/ai-job-background', { method: 'POST', headers: { 'content-type': 'application/json', 'x-task-secret': process.env.AI_TASK_SECRET }, body: JSON.stringify({ job_id: id }), signal: ctlj.signal }); ok = tr.status === 202 || tr.ok; } catch (e) { ok = false; } finally { clearTimeout(tj); }
+      if (!ok) { try { await fetch(SB_URL + '/rest/v1/ai_jobs?id=eq.' + id, { method: 'DELETE', headers: svcHeaders() }); } catch (e) {} return null; }
+      console.log('ai enqueue', reason, id, 'avant=' + (Date.now() - T0) + 'ms');
+      return reply(202, { async: true, job_id: id, reason });
+    } catch (e) { console.log('ai enqueue échec', String(e && e.message || '').slice(0, 100)); return null; }
+  };
+  if (!O.bg && !isCont && body.sync !== true) {
+    const lt = stripDoc(lastUserTxt), n1 = (lt.match(/\?/g) || []).length, nNum = (lt.match(/(^|\n)\s*(\d{1,2}[\.\)]|[-•*])\s+\S/g) || []).length;
+    const kw = /(fiscal|imp[ôo]t|acompte|d[ée]claration|t2\b|co-?17|plafond des affaires|comptab|audit|juridi|contrat|conformit[ée]|analys|cas (pratique|fiscal)|rapport|dissertation)/i.test(lt);
+    const complex = body.mode === 'long' || total(msgs) > 12000 || lt.length > 3000 || (kw && lt.length > 600) || (hasDoc && lt.length > 800) || (images.length > 0 && lt.length > 1200)
+      || (rplan && lt.length > 700) || (deepMode && lt.length > 1500) || n1 >= 4 || nNum >= 5 || (lt.split('\n').filter(x => x.trim()).length >= 6 && lt.length > 500);
+    if (complex && !voiceModeEarly(body)) { const q = await enqueue('long'); if (q) return q; }
+  }
+
   let r;
   const rSearch = (jsonPre ? COST_WEB : 0) + (rplan ? (research.web ? COST_WEB : 0) + (research.spec && research.adapted !== 'general' ? COST_ADAPTED : 0) + (research.pub ? COST_PUBLIC : 0) : 0) ;
   const rOther = (research.deep ? COST_DEEP : 0) + (research.multi ? COST_MULTI : 0);
@@ -647,7 +677,7 @@ exports.handler = async function(event){
   const quickWeb = hasDoc || (deepMode && cyberTopic && askedExternal && !wantJson);   // réponse courte + 1 recherche : sinon recherche et réponse dépassent le délai du serveur (~22 s)
   const docWebRule = (rplan && quickWeb && !wantJson) ? '\n\nVÉRIFICATION EXTERNE RAPIDE : si un fichier est joint, ses chiffres (totaux, dates, répartitions) sont déjà exacts, ne les recalcule pas. Fais UNE seule recherche web ciblée sur le point précis à vérifier, puis réponds aussitôt en 250 mots au plus : verdict (connu / partiellement connu / introuvable), 2 ou 3 constats sourcés, et une limite. Pas de tableau ni de plan détaillé : le temps de réponse est limité.' : '';
   const systemFull = system + (wantJson ? '' : researchSystem(research, !!rplan)) + docWebRule + officialRule + toolsSheet + rtRule + capRule + voiceRule + cyberRule + prefsTxt + persoTxt + teenTxt;
-  const deadline = Math.min(Date.now() + TIMEOUT_MS, T0 + 22500);   // on s'arrête avant la coupure de Netlify pour pouvoir REMBOURSER et répondre proprement (sinon 502 sans message)
+  const deadline = O.bg ? T0 + BG_MS : Math.min(Date.now() + TIMEOUT_MS, T0 + 22500);   // on s'arrête avant la coupure de Netlify pour pouvoir REMBOURSER et répondre proprement (sinon 502 sans message)
   if (jsonPre) {
     try {
       const pre = await ADAPTERS.anthropic({ model: modelFor('anthropic', tier.band), max: 2500, system: PRE_SYSTEM, messages: msgs.map(m => ({ role: m.role, content: m.content })), images: null, web: { domains: null, maxUses: Math.min(8, WEB_MAX_USES + 2) }, connectors: false, signal: AbortSignal.timeout(Math.max(3000, Math.min(40000, deadline - Date.now() - 10000))) });
@@ -673,7 +703,8 @@ exports.handler = async function(event){
     const left = deadline - Date.now(); if (left < 3000) break;
     const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), left);
     try {
-      const maxTok = (extra > 0 || (hasDoc && !wantJson) || (research.mode === 'consultant' && !wantJson && !voiceMode)) ? Math.max(tier.max, research.deep ? 4000 : 3000, research.mode ? 3500 : 0) : (voiceMode ? Math.min(tier.max, 900) : tier.max);
+      const maxTok0 = (extra > 0 || (hasDoc && !wantJson) || (research.mode === 'consultant' && !wantJson && !voiceMode)) ? Math.max(tier.max, research.deep ? 4000 : 3000, research.mode ? 3500 : 0) : (voiceMode ? Math.min(tier.max, 900) : tier.max);
+      const maxTok = (O.bg && !voiceMode) ? Math.max(maxTok0, 6000) : maxTok0;   // mode long : réponses complètes, sans coupure
       console.log('ai max_tokens=' + maxTok, 'doc=' + hasDoc, 'attachOnly=' + attachOnly, 'tier=' + tierId);
       const maxTokUse = (rplan && quickWeb && !wantJson) ? Math.min(maxTok, 1400) : maxTok;
       const call = async () => {
@@ -723,7 +754,11 @@ exports.handler = async function(event){
     } finally { clearTimeout(timer); }
   }
   if (wlog.wanted) console.log('ai search ' + JSON.stringify({ lancees: wlog.launched, terminees: wlog.completed, ms: wlog.ms, issue: wlog.outcome, motif: wlog.reason, echec_total: true, rembourse: 'tout le coût de la demande (' + cost + ')' }));
-  await refund(); await log(false, label, 0, 0);
   lastErr = lastErr || { code: 'timeout', status: 504, message: 'L’assistant IA a mis trop de temps à répondre.' };
+  await refund();   // la reprise en arrière-plan réserve elle-même ses crédits : au total un seul débit
+  if (!O.bg && !isCont && lastErr.code === 'timeout' && body.sync !== true) { const q = await enqueue('timeout'); if (q) return q; }
+  await log(false, label, 0, 0);
   return reply(lastErr.status, { error: lastErr.code, message: lastErr.message });
-};
+}
+exports.handler = async function(event){ return run(event, {}); };
+exports.run = run;
