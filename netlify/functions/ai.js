@@ -368,6 +368,7 @@ const ADAPTERS = {
       blocks = blocks.concat(Array.isArray(j.content) ? j.content : []); add();
     }
     const text = blocks.filter(b => b && b.type === 'text').map(b => b.text).join('').trim();
+    const btypes = {}; blocks.forEach(b => { const t = (b && b.type) || '?'; btypes[t] = (btypes[t] || 0) + 1; });
     const cited = [], found = [];
     const push = (arr, u, t) => { if (u && /^https?:\/\//i.test(u) && !arr.some(x => x.url === u)) arr.push({ url: u, title: String(t || u).slice(0, 140) }); };
     for (const b of blocks) {
@@ -375,7 +376,7 @@ const ADAPTERS = {
       if (b && b.type === 'web_search_tool_result' && Array.isArray(b.content)) b.content.forEach(c => push(found, c && c.url, c && c.title));
     }
     connSources.forEach(c => push(cited, c.url, c.title));
-    return { text, tin, tout, cut: j.stop_reason === 'max_tokens', why: String(j.stop_reason || ''), sources: cited.slice(0, 8), found: found.slice(0, 6), searches, connCalls };
+    return { text, tin, tout, cut: j.stop_reason === 'max_tokens', why: String(j.stop_reason || ''), sources: cited.slice(0, 8), found: found.slice(0, 6), searches, connCalls, btypes };
   },
   async openai(o){ return openaiLike(o, 'https://api.openai.com/v1/chat/completions', KEYS.openai, true); },
   async mistral(o){ return openaiLike(o, 'https://api.mistral.ai/v1/chat/completions', KEYS.mistral, false); },
@@ -704,7 +705,7 @@ async function run(event, O){
     const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), left);
     try {
       const maxTok0 = (extra > 0 || (hasDoc && !wantJson) || (research.mode === 'consultant' && !wantJson && !voiceMode)) ? Math.max(tier.max, research.deep ? 4000 : 3000, research.mode ? 3500 : 0) : (voiceMode ? Math.min(tier.max, 900) : tier.max);
-      const maxTok = (O.bg && !voiceMode) ? Math.max(maxTok0, 6000) : maxTok0;   // mode long : réponses complètes, sans coupure
+      const maxTok = (O.bg && !voiceMode) ? Math.max(maxTok0, 16000) : maxTok0;   // mode long : réponses complètes, sans coupure
       console.log('ai max_tokens=' + maxTok, 'doc=' + hasDoc, 'attachOnly=' + attachOnly, 'tier=' + tierId);
       const maxTokUse = (rplan && quickWeb && !wantJson) ? Math.min(maxTok, 1400) : maxTok;
       const call = async () => {
@@ -722,10 +723,10 @@ async function run(event, O){
       };   // analyse de pièces jointes : réponse plus longue (moins de coupures)
       let out = await call();
       if (!out.text && Date.now() < deadline - 4000) {   // réponse vide : une seule nouvelle tentative
-        console.log('ai empty (retry)', label, 'stop=' + out.why, 'in=' + out.tin, 'out=' + out.tout);
+        console.log('ai empty (retry)', label, 'stop=' + out.why, 'in=' + out.tin, 'out=' + out.tout, 'blocs=' + JSON.stringify(out.btypes || {}));
         out = await call();
       }
-      if (!out.text) { console.log('ai empty', label, 'stop=' + out.why, 'in=' + out.tin, 'out=' + out.tout, 'imgs=' + images.length); lastErr = { code: 'empty', status: 502, message: 'L’analyse n’a pas abouti.' }; continue; }
+      if (!out.text) { console.log('ai empty', label, 'stop=' + out.why, 'in=' + out.tin, 'out=' + out.tout, 'imgs=' + images.length, 'blocs=' + JSON.stringify(out.btypes || {})); lastErr = { code: 'empty', status: 502, message: 'L’analyse n’a pas abouti.' }; continue; }
       let data;
       if (wantJson) { data = parseJson(out.text); if (data === undefined) { lastErr = { code: 'bad_json', status: 502, message: 'Réponse illisible, réessayez.' }; continue; } }
       const micro = costMicro(model, out.tin, out.tout) + (out.searches || 0) * SEARCH_MICRO;
@@ -756,7 +757,7 @@ async function run(event, O){
   if (wlog.wanted) console.log('ai search ' + JSON.stringify({ lancees: wlog.launched, terminees: wlog.completed, ms: wlog.ms, issue: wlog.outcome, motif: wlog.reason, echec_total: true, rembourse: 'tout le coût de la demande (' + cost + ')' }));
   lastErr = lastErr || { code: 'timeout', status: 504, message: 'L’assistant IA a mis trop de temps à répondre.' };
   await refund();   // la reprise en arrière-plan réserve elle-même ses crédits : au total un seul débit
-  if (!O.bg && !isCont && lastErr.code === 'timeout' && body.sync !== true) { const q = await enqueue('timeout'); if (q) return q; }
+  if (!O.bg && !isCont && (lastErr.code === 'timeout' || lastErr.code === 'empty') && body.sync !== true) { const q = await enqueue(lastErr.code); if (q) return q; }
   await log(false, label, 0, 0);
   return reply(lastErr.status, { error: lastErr.code, message: lastErr.message });
 }
