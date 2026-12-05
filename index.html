@@ -54801,13 +54801,14 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     var show = function(inner){
       d.innerHTML = '<div class="bx"><div class="hd"><h3>' + esc(it.name) + '</h3><button type="button" class="x" data-x aria-label="Fermer">×</button></div><div class="pv" id="hnsp-pv">' + inner + '</div>' +
         '<div class="ask"><textarea id="hnsp-qq" rows="1" placeholder="Poser une question sur ce fichier"></textarea><button type="button" data-ask aria-label="Envoyer la question">↑</button></div>' +
-        '<div class="ft"><button type="button" class="sp-btn" data-dl>Télécharger le fichier</button>' + (k === 'wb' ? '<button type="button" class="sp-btn alt" data-open>Ouvrir le tableau blanc</button>' : (k === 'sheet' && ['xlsx','csv'].indexOf(ext(it.name)) >= 0 ? '<button type="button" class="sp-btn alt" data-open>Ouvrir dans l’éditeur</button>' : '')) + '<button type="button" class="sp-btn alt" data-att>Joindre à une conversation</button><button type="button" class="sp-btn alt" data-ren>Renommer</button></div><p style="font-size:12.5px;color:var(--muted,#5b6b7e);margin:8px 0 0">La question et le fichier sont envoyés à l’Assistant HelpNaud et utilisent vos crédits IA comme un message normal.</p></div>';
+        '<div class="ft"><button type="button" class="sp-btn" data-dl>Télécharger le fichier</button>' + (k === 'wb' ? '<button type="button" class="sp-btn alt" data-open>Ouvrir le tableau blanc</button>' : (k === 'sheet' && ['xlsx','csv'].indexOf(ext(it.name)) >= 0 ? '<button type="button" class="sp-btn alt" data-open>Ouvrir dans l’éditeur</button><button type="button" class="sp-btn alt" data-data>Analyser dans Data</button>' : '')) + '<button type="button" class="sp-btn alt" data-att>Joindre à une conversation</button><button type="button" class="sp-btn alt" data-ren>Renommer</button></div><p style="font-size:12.5px;color:var(--muted,#5b6b7e);margin:8px 0 0">La question et le fichier sont envoyés à l’Assistant HelpNaud et utilisent vos crédits IA comme un message normal.</p></div>';
       d.hidden = false;
       d.onclick = function(e){
         var t = e.target; if(t === d || t.hasAttribute('data-x')){ d.hidden = true; if(pvUrl){ URL.revokeObjectURL(pvUrl); pvUrl = null; } return; }
         if(t.hasAttribute('data-dl')) download(it.blob, it.name);
         else if(t.hasAttribute('data-att')){ d.hidden = true; toAssistant([it], '', false); }
         else if(t.hasAttribute('data-ren')){ d.hidden = true; rename(it); }
+        else if(t.hasAttribute('data-data')){ d.hidden = true; if(window.__hnDa) window.__hnDa.open({ blob: it.blob, name: it.name }); }
         else if(t.hasAttribute('data-open')){ d.hidden = true; if(k === 'sheet'){ if(window.__hnSs) window.__hnSs.open(it); } else if(window.__hnWb) window.__hnWb.open(it); }
         else if(t.hasAttribute('data-ask')){ var v = $('hnsp-qq').value.trim(); if(!v) return; d.hidden = true; toAssistant([it], v, true); }
       };
@@ -54825,11 +54826,12 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     if(kind === 'sheet'){ if(window.__hnSs) window.__hnSs.open(); else { nav('cowork'); setTimeout(function(){ click('#cowork-grid .cowork-card[data-tool="excel"]'); }, 250); } }
     else if(kind === 'ppt'){ nav('cowork'); setTimeout(function(){ click('#cowork-grid .cowork-card[data-tool="pptx"]'); }, 250); }
     else if(kind === 'doc'){ nav('hstat'); setTimeout(function(){ click('#hstat-tab-btn-tools'); setTimeout(function(){ click('#view-hstat .cowork-card[data-tool="draft"]'); }, 200); }, 250); }
+    else if(kind === 'data'){ if(window.__hnDa) window.__hnDa.open(); }
     else if(kind === 'db'){ nav('database'); }
     else if(kind === 'wb'){ if(window.__hnWb) window.__hnWb.open(); }
   }
   function createMenu(btn){
-    var h = '<button type="button" data-m="sheet">📊 <span>Feuille de calcul</span></button><button type="button" data-m="db">🗄️ <span>Base de données</span></button><button type="button" data-m="wb">🧑‍🏫 <span>Tableau blanc</span></button><button type="button" data-m="doc">📝 <span>Document</span></button><button type="button" data-m="ppt">📽️ <span>Présentation</span></button><hr>' +
+    var h = '<button type="button" data-m="sheet">📊 <span>Feuille de calcul</span></button><button type="button" data-m="data">📈 <span>Data (analyse)</span></button><button type="button" data-m="db">🗄️ <span>Base de données</span></button><button type="button" data-m="wb">🧑‍🏫 <span>Tableau blanc</span></button><button type="button" data-m="doc">📝 <span>Document</span></button><button type="button" data-m="ppt">📽️ <span>Présentation</span></button><hr>' +
       '<button type="button" data-m="space"' + (mode !== 'ok' ? ' disabled' : '') + '>📁 <span>Espace</span></button><button type="button" data-m="import"' + (mode !== 'ok' ? ' disabled' : '') + '>⬆️ <span>Importer des fichiers</span></button>';
     showMenu(btn, h, function(k){ if(k === 'space') newSpace(); else if(k === 'import') $('hnsp-file').click(); else goTool(k); });
   }
@@ -55218,6 +55220,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       for(var r = ref.s.r; r <= Math.min(ref.e.r, MAXR - 1); r++){ var row = []; for(var c = ref.s.c; c <= Math.min(ref.e.c, MAXC - 1); c++){ var cell = ws[XLSX.utils.encode_cell({ r:r, c:c })]; row.push(!cell ? '' : cell.f ? '=' + cell.f : (cell.w != null && cell.t === 'n' ? String(cell.v).replace('.', ',') : (cell.v == null ? '' : String(cell.v)))); } rows.push(row); }
       loadRows(rows); });
   }
+  function toRows(){ var last = -1, lc = -1; D.forEach(function(row, r){ if(row) row.forEach(function(v, c){ if(v !== '' && v != null){ if(r > last) last = r; if(c > lc) lc = c; } }); }); calc(); var o = []; for(var r = 0; r <= last; r++){ var a = []; for(var c = 0; c <= lc; c++){ var v; try{ v = cellVal(r, c); }catch(e){ v = ''; } a.push(v && v.err ? '' : (typeof v === 'boolean' ? (v ? 'VRAI' : 'FAUX') : v)); } o.push(a); } return o; }
   function fname(){ var n = (nameBox2().value || 'Feuille de calcul').trim().replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80); return n || 'Feuille de calcul'; }
   function nameBox2(){ return root.querySelector('#hnss-nm'); }
   function paste(text){
@@ -55234,7 +55237,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     root.innerHTML = '<div class="tb"><input type="text" id="hnss-nm" maxlength="80" aria-label="Nom de la feuille" value="Feuille de calcul"><button type="button" data-a="undo">↩︎ Annuler</button><button type="button" data-a="b"><b>G</b></button>' + sw +
       '<select data-fmt aria-label="Format"><option value="">Général</option><option value="n2">Nombre 0,00</option><option value="pct">Pourcentage</option><option value="cur">Monétaire $</option></select>' +
       '<select data-ins aria-label="Lignes et colonnes"><option value="">Lignes / colonnes…</option><option value="ra">Insérer une ligne au-dessus</option><option value="rb">Insérer une ligne en dessous</option><option value="rd">Supprimer la/les ligne(s)</option><option value="ca">Insérer une colonne à gauche</option><option value="cb">Insérer une colonne à droite</option><option value="cd">Supprimer la/les colonne(s)</option><option value="mr">+ 20 lignes</option><option value="mc">+ 6 colonnes</option></select>' +
-      '<button type="button" data-a="asc">Tri A→Z</button><button type="button" data-a="desc">Tri Z→A</button><button type="button" data-a="imp">Importer…</button><button type="button" data-a="csv">CSV</button><button type="button" data-a="xlsx">.xlsx</button><span style="flex:1"></span><button type="button" class="pri" data-a="save">Enregistrer dans la bibliothèque</button><button type="button" data-a="close" aria-label="Fermer">✕</button></div>' +
+      '<button type="button" data-a="asc">Tri A→Z</button><button type="button" data-a="desc">Tri Z→A</button><button type="button" data-a="imp">Importer…</button><button type="button" data-a="data">📈 Analyser dans Data</button><button type="button" data-a="csv">CSV</button><button type="button" data-a="xlsx">.xlsx</button><span style="flex:1"></span><button type="button" class="pri" data-a="save">Enregistrer dans la bibliothèque</button><button type="button" data-a="close" aria-label="Fermer">✕</button></div>' +
       '<div class="fx"><b id="hnss-ref">A1</b><input type="text" id="hnss-fx" aria-label="Contenu ou formule de la cellule" autocomplete="off"></div><div class="gr" tabindex="0" id="hnss-gr"></div><div class="ft"></div><input type="file" id="hnss-file" accept=".csv,.tsv,.txt,.xlsx,.xls,.ods" hidden>';
     document.body.appendChild(root); grid = root.querySelector('#hnss-gr'); fx = root.querySelector('#hnss-fx'); nameBox = root.querySelector('#hnss-ref');
     root.addEventListener('click', function(e){ var b = e.target.closest('button'); if(!b) return;
@@ -55244,6 +55247,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
         else if(a === 'imp') root.querySelector('#hnss-file').click();
         else if(a === 'csv'){ if(window.__hnLib) window.__hnLib.download(new Blob([toCSV()], { type:'text/csv;charset=utf-8' }), fname() + '.csv'); }
         else if(a === 'xlsx'){ var xb = toXlsxBlob(); if(!xb) window.alert('Le module .xlsx n’est pas chargé (connexion ?). Utilisez le CSV.'); else if(window.__hnLib) window.__hnLib.download(xb, fname() + '.xlsx'); }
+        else if(a === 'data'){ var vr = toRows(); if(window.__hnDa) window.__hnDa.open({ rows: vr, name: fname() }); }
         else if(a === 'save') saveLib(b); else if(a === 'close') close(); } });
     root.querySelector('[data-fmt]').addEventListener('change', function(e){ fmtSel('fmt', e.target.value); });
     root.querySelector('[data-ins]').addEventListener('change', function(e){ var v = e.target.value; e.target.value = ''; var g = rng();
@@ -55291,6 +55295,173 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     else go();
   }
   window.__hnSs = { open: open, _eval: function(f){ vals = {}; busy = {}; try{ return evalF(f, 0, 0); }catch(e){ return e.message; } } };
+})();
+</script>
+
+<style id="hnda-css">
+#hnda{ position:fixed; inset:0; z-index:100475; background:var(--surface,#fff); color:var(--ink,#16304A); display:flex; flex-direction:column; }
+#hnda[hidden]{ display:none; }
+#hnda .tb{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:8px 10px; border-bottom:1px solid var(--line,#e3e8f0); }
+#hnda button, #hnda select, #hnda input[type=text]{ border:1px solid var(--line,#d8dfea); background:var(--surface,#fff); border-radius:999px; padding:7px 13px; font:inherit; cursor:pointer; min-height:40px; color:inherit; }
+#hnda button.on{ background:#16304A; color:#fff; border-color:#16304A; }
+#hnda button.pri{ background:#16304A; color:#fff; border-color:#16304A; font-weight:600; }
+#hnda input[type=text]{ cursor:text; }
+#hnda .bd{ flex:1; overflow:auto; padding:12px; }
+#hnda .ctl{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; font-size:13px; }
+#hnda .ctl label{ display:flex; gap:6px; align-items:center; }
+#hnda .tw{ overflow:auto; max-height:100%; border:1px solid var(--line,#d8dfea); border-radius:10px; }
+#hnda table{ border-collapse:collapse; font-size:13px; width:max-content; min-width:100%; }
+#hnda th, #hnda td{ border-bottom:1px solid #e6ebf2; padding:6px 10px; text-align:left; white-space:nowrap; max-width:260px; overflow:hidden; text-overflow:ellipsis; }
+#hnda th{ position:sticky; top:0; background:#eef1f6; z-index:1; cursor:pointer; user-select:none; }
+#hnda tr.fl th{ top:33px; background:#f6f8fb; padding:3px 6px; cursor:default; }
+#hnda tr.fl input{ width:100%; min-width:70px; box-sizing:border-box; min-height:30px; padding:3px 8px; font-size:12px; }
+#hnda td.n{ text-align:right; }
+#hnda .kp{ display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px; }
+#hnda .kp div{ border:1px solid var(--line,#d8dfea); border-radius:12px; padding:10px 12px; font-size:13px; }
+#hnda .kp b{ display:block; font-size:15px; margin-bottom:4px; }
+#hnda .ch{ border:1px solid var(--line,#d8dfea); border-radius:12px; padding:10px; background:#fff; color:#16304A; max-width:980px; }
+#hnda .ch svg{ width:100%; height:auto; display:block; }
+#hnda .no{ padding:40px 10px; text-align:center; color:#5b6b7e; }
+#hnda .ft{ padding:4px 12px; font-size:12px; color:#5b6b7e; border-top:1px solid var(--line,#e3e8f0); }
+</style>
+<script id="hnda-js">
+(function(){
+  'use strict';
+  /* Data v1 : explorer un jeu de données (filtres, tri), résumé par colonne, graphiques, tableau croisé. */
+  var root = null, body, H = [], R = [], T = [], tab = 'table', filt = {}, sortC = -1, sortAsc = true, nameV = 'Données', MAXR = 50000;
+  var PAL = ['#16304A', '#C89B3C', '#2a6fdb', '#1f8a4c', '#d33b2f', '#7a3fb5', '#e08a1e', '#4a9bb0'];
+  var gx = { type:'bar', x:0, y:-1, agg:'somme' }, pv = { row:0, col:-1, val:-1, agg:'somme' };
+  function esc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function toN(v){ if(v == null || v === '') return NaN; if(typeof v === 'number') return v; var s = String(v).replace(/[\s$€]/g, '').replace(',', '.'); if(s.slice(-1) === '%') s = s.slice(0, -1); return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? parseFloat(s) : NaN; }
+  function fmt(n){ if(typeof n !== 'number' || !isFinite(n)) return String(n); return (Math.round(n * 100) / 100).toLocaleString('fr-CA', { maximumFractionDigits: 2 }); }
+  function infer(){ T = H.map(function(_, c){ var ne = 0, nn = 0; R.forEach(function(r){ var v = r[c]; if(v !== '' && v != null){ ne++; if(!isNaN(toN(v))) nn++; } }); return ne && nn / ne >= .8 ? 'n' : 't'; }); }
+  function parseCSV(t, sep){ var rows = [], row = [], cell = '', q = false, i; t = t.replace(/\r\n?/g, '\n');
+    for(i = 0; i < t.length; i++){ var ch = t[i]; if(q){ if(ch === '"' && t[i + 1] === '"'){ cell += '"'; i++; } else if(ch === '"') q = false; else cell += ch; } else if(ch === '"' && cell === '') q = true; else if(ch === sep){ row.push(cell); cell = ''; } else if(ch === '\n'){ row.push(cell); rows.push(row); row = []; cell = ''; } else cell += ch; }
+    if(cell !== '' || row.length){ row.push(cell); rows.push(row); } return rows; }
+  function setData(rows, name){
+    rows = rows.filter(function(r){ return r.some(function(v){ return v !== '' && v != null; }); }); if(!rows.length){ H = []; R = []; T = []; return; }
+    var w = rows.reduce(function(m, r){ return Math.max(m, r.length); }, 0);
+    H = []; for(var c = 0; c < w; c++){ var h = String(rows[0][c] == null ? '' : rows[0][c]).trim(); H.push(h || ('Colonne ' + (c + 1))); }
+    R = rows.slice(1, MAXR + 1).map(function(r){ var o = []; for(var c2 = 0; c2 < w; c2++) o.push(r[c2] == null ? '' : r[c2]); return o; });
+    infer(); filt = {}; sortC = -1; gx = { type:'bar', x:0, y:-1, agg:'somme' }; pv = { row:0, col:-1, val:-1, agg:'somme' };
+    var nc = T.indexOf('n'); if(nc >= 0){ gx.y = nc; pv.val = nc; if(pv.row === nc) pv.row = 0; } nameV = name || 'Données';
+    for(var k = 0; k < H.length; k++) if(T[k] === 't'){ gx.x = k; pv.row = k; break; }
+  }
+  function readBlob(blob, name){
+    var ext = (name.split('.').pop() || '').toLowerCase();
+    if(['csv', 'tsv', 'txt'].indexOf(ext) >= 0) return blob.text().then(function(t){ t = t.replace(/^﻿/, ''); var l = t.split('\n')[0] || ''; var sep = ext === 'tsv' ? '\t' : (l.split(';').length > l.split(',').length ? ';' : ','); return parseCSV(t, sep); });
+    if(!window.XLSX) return Promise.reject(new Error('xlsx'));
+    return blob.arrayBuffer().then(function(buf){ var wb = XLSX.read(buf, { type:'array' }), ws = wb.Sheets[wb.SheetNames[0]]; if(!ws) return []; return XLSX.utils.sheet_to_json(ws, { header:1, raw:true, defval:'' }); });
+  }
+  function filtered(){
+    var fs = []; Object.keys(filt).forEach(function(k){ var v = (filt[k] || '').trim(); if(v) fs.push([+k, v]); });
+    var out = R.filter(function(r){ return fs.every(function(f){ var v = r[f[0]], q = f[1], m = /^(<=|>=|<>|=|<|>)\s*(.+)$/.exec(q);
+      if(m){ var a = toN(v), b = toN(m[2]), isn = !isNaN(a) && !isNaN(b), s = String(v).toLowerCase(), t2 = m[2].toLowerCase();
+        return m[1] === '=' ? (isn ? a === b : s === t2) : m[1] === '<>' ? (isn ? a !== b : s !== t2) : !isn ? false : m[1] === '<' ? a < b : m[1] === '>' ? a > b : m[1] === '<=' ? a <= b : a >= b; }
+      return String(v).toLowerCase().indexOf(q.toLowerCase()) >= 0; }); });
+    if(sortC >= 0){ var c = sortC, n = T[c] === 'n'; out = out.slice().sort(function(a, b){ var x = n ? toN(a[c]) : String(a[c]).toLowerCase(), y = n ? toN(b[c]) : String(b[c]).toLowerCase(); if(n){ if(isNaN(x)) return 1; if(isNaN(y)) return -1; } return (x < y ? -1 : x > y ? 1 : 0) * (sortAsc ? 1 : -1); }); }
+    return out;
+  }
+  function agg(vs, a){ if(a === 'nombre') return vs.length; var n = vs.map(toN).filter(function(x){ return !isNaN(x); }); if(!n.length) return 0;
+    if(a === 'moyenne') return n.reduce(function(s, x){ return s + x; }, 0) / n.length; if(a === 'min') return Math.min.apply(null, n); if(a === 'max') return Math.max.apply(null, n); return n.reduce(function(s, x){ return s + x; }, 0); }
+  function opts(sel, onlyN, none){ return (none ? '<option value="-1"' + (sel < 0 ? ' selected' : '') + '>' + none + '</option>' : '') + H.map(function(h, i){ return (onlyN && T[i] !== 'n') ? '' : '<option value="' + i + '"' + (sel === i ? ' selected' : '') + '>' + esc(h) + '</option>'; }).join(''); }
+  var AGG = '<option value="somme">Somme</option><option value="moyenne">Moyenne</option><option value="nombre">Nombre</option><option value="min">Min</option><option value="max">Max</option>';
+  function aggSel(v){ return AGG.replace('value="' + v + '"', 'value="' + v + '" selected'); }
+
+  /* ---------- Onglets ---------- */
+  function vTable(){
+    var rows = filtered(), shown = rows.slice(0, 500);
+    var h = '<div class="ctl"><span>' + rows.length.toLocaleString('fr-CA') + ' ligne(s) sur ' + R.length.toLocaleString('fr-CA') + (rows.length > 500 ? ' · 500 premières affichées' : '') + '</span><span style="color:#5b6b7e">Filtres : texte, ou &gt;100, &lt;=5, =Montréal</span><button type="button" data-a="clr">Effacer les filtres</button></div><div class="tw"><table><thead><tr>' +
+      H.map(function(x, i){ return '<th data-s="' + i + '">' + esc(x) + (sortC === i ? (sortAsc ? ' ▲' : ' ▼') : '') + '</th>'; }).join('') + '</tr><tr class="fl">' +
+      H.map(function(_, i){ return '<th><input type="text" data-f="' + i + '" value="' + esc(filt[i] || '') + '" aria-label="Filtre ' + esc(H[i]) + '"></th>'; }).join('') + '</tr></thead><tbody>' +
+      shown.map(function(r){ return '<tr>' + r.map(function(v, i){ return '<td' + (T[i] === 'n' ? ' class="n"' : '') + '>' + esc(T[i] === 'n' && !isNaN(toN(v)) && typeof v === 'number' ? fmt(v) : v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+    return h;
+  }
+  function vSum(){
+    return '<div class="kp">' + H.map(function(h, c){ var vals = R.map(function(r){ return r[c]; }), ne = vals.filter(function(v){ return v !== '' && v != null; }), s = '<b>' + esc(h) + '</b>';
+      s += (T[c] === 'n' ? 'Numérique' : 'Texte') + ' · ' + ne.length + ' valeur(s), ' + (vals.length - ne.length) + ' vide(s)<br>';
+      if(T[c] === 'n'){ var n = ne.map(toN).filter(function(x){ return !isNaN(x); }), sm = n.reduce(function(a, b){ return a + b; }, 0), sr = n.slice().sort(function(a, b){ return a - b; }), md = sr.length ? (sr.length % 2 ? sr[(sr.length - 1) / 2] : (sr[sr.length / 2 - 1] + sr[sr.length / 2]) / 2) : 0;
+        s += 'Somme ' + fmt(sm) + '<br>Moyenne ' + fmt(n.length ? sm / n.length : 0) + ' · Médiane ' + fmt(md) + '<br>Min ' + fmt(sr[0]) + ' · Max ' + fmt(sr[sr.length - 1]); }
+      else { var cnt = {}; ne.forEach(function(v){ cnt[v] = (cnt[v] || 0) + 1; }); var ks = Object.keys(cnt).sort(function(a, b){ return cnt[b] - cnt[a]; }); s += ks.length + ' valeur(s) distincte(s)<br>' + ks.slice(0, 3).map(function(k){ return esc(String(k).slice(0, 24)) + ' (' + cnt[k] + ')'; }).join('<br>'); }
+      return '<div>' + s + '</div>'; }).join('') + '</div>';
+  }
+  function groups(xc, yc, a){ var m = {}, ord = []; filtered().forEach(function(r){ var k = String(r[xc]); if(!(k in m)){ m[k] = []; ord.push(k); } m[k].push(yc >= 0 ? r[yc] : 1); });
+    return ord.map(function(k){ return [k, agg(m[k], yc >= 0 ? a : 'nombre')]; }); }
+  function svgChart(d, type){
+    var W = 900, Hh = 420, L = 70, B = 90, Tt = 20, Rr = 20, pw = W - L - Rr, ph = Hh - Tt - B, mx = Math.max.apply(null, d.map(function(x){ return x[1]; }).concat([0])), mn = Math.min.apply(null, d.map(function(x){ return x[1]; }).concat([0]));
+    var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + Hh + '" role="img" aria-label="Graphique" font-family="sans-serif" font-size="12"><rect width="' + W + '" height="' + Hh + '" fill="#fff"/>';
+    if(type === 'pie'){ var tot = d.reduce(function(a, x){ return a + Math.max(0, x[1]); }, 0) || 1, a0 = -Math.PI / 2, cx = 280, cy = 210, r = 170;
+      d.forEach(function(x, i){ var v = Math.max(0, x[1]); if(!v) return; var a1 = a0 + v / tot * 2 * Math.PI, big = a1 - a0 > Math.PI ? 1 : 0, col = PAL[i % PAL.length];
+        if(d.filter(function(y){ return y[1] > 0; }).length === 1) s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + col + '"/>'; else s += '<path d="M' + cx + ' ' + cy + ' L' + (cx + r * Math.cos(a0)) + ' ' + (cy + r * Math.sin(a0)) + ' A' + r + ' ' + r + ' 0 ' + big + ' 1 ' + (cx + r * Math.cos(a1)) + ' ' + (cy + r * Math.sin(a1)) + ' Z" fill="' + col + '" stroke="#fff"/>'; a0 = a1; });
+      d.slice(0, 14).forEach(function(x, i){ s += '<rect x="500" y="' + (30 + i * 26) + '" width="14" height="14" fill="' + PAL[i % PAL.length] + '"/><text x="522" y="' + (42 + i * 26) + '" fill="#16304A">' + esc(x[0].slice(0, 28)) + ' — ' + esc(fmt(x[1])) + ' (' + Math.round(Math.max(0, x[1]) / tot * 100) + ' %)</text>'; });
+      return s + '</svg>'; }
+    if(mx === mn) mx = mn + 1; var rngv = mx - mn, y = function(v){ return Tt + ph - (v - mn) / rngv * ph; };
+    for(var i = 0; i <= 5; i++){ var v = mn + rngv * i / 5; s += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#e3e8f0"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end" fill="#5b6b7e">' + esc(fmt(v)) + '</text>'; }
+    var n = d.length, step = pw / Math.max(1, n), lab = Math.ceil(n / 22);
+    if(type === 'line'){ var pts = d.map(function(x, i){ return [L + step * (i + .5), y(x[1])]; }); s += '<polyline fill="none" stroke="#16304A" stroke-width="2.5" points="' + pts.map(function(p){ return p.join(','); }).join(' ') + '"/>'; pts.forEach(function(p){ s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="3.5" fill="#C89B3C"/>'; }); }
+    else d.forEach(function(x, i){ var bw = Math.min(60, step * .7), x0 = L + step * (i + .5) - bw / 2, y0 = y(Math.max(0, x[1])), y1 = y(Math.min(0, x[1])); s += '<rect x="' + x0 + '" y="' + y0 + '" width="' + bw + '" height="' + Math.max(1, y1 - y0) + '" fill="' + (i % 2 ? '#C89B3C' : '#16304A') + '"><title>' + esc(x[0] + ' : ' + fmt(x[1])) + '</title></rect>'; });
+    d.forEach(function(x, i){ if(i % lab) return; var px = L + step * (i + .5); s += '<text transform="translate(' + px + ',' + (Tt + ph + 14) + ') rotate(40)" fill="#16304A">' + esc(x[0].slice(0, 18)) + '</text>'; });
+    return s + '</svg>';
+  }
+  function vChart(){
+    var d = groups(gx.x, gx.y, gx.agg); if(d.length > 60) d = d.slice(0, 60);
+    return '<div class="ctl"><label>Type <select data-g="type"><option value="bar"' + (gx.type === 'bar' ? ' selected' : '') + '>Barres</option><option value="line"' + (gx.type === 'line' ? ' selected' : '') + '>Courbe</option><option value="pie"' + (gx.type === 'pie' ? ' selected' : '') + '>Secteurs</option></select></label>' +
+      '<label>Catégories <select data-g="x">' + opts(gx.x) + '</select></label><label>Valeurs <select data-g="y">' + opts(gx.y, true, '(nombre de lignes)') + '</select></label><label>Calcul <select data-g="agg">' + aggSel(gx.agg) + '</select></label><button type="button" data-a="png">Télécharger PNG</button><button type="button" data-a="savepng">Enregistrer dans la bibliothèque</button></div>' +
+      (d.length ? '<div class="ch" id="hnda-ch">' + svgChart(d, gx.type) + '</div>' + (groups(gx.x, gx.y, gx.agg).length > 60 ? '<p class="ft">Seules les 60 premières catégories sont tracées. Filtrez pour affiner.</p>' : '') : '<div class="no">Aucune donnée à tracer.</div>') + '<p class="ft" style="border:0">Le graphique tient compte des filtres de l’onglet Tableau.</p>';
+  }
+  function pivotData(){
+    var rows = filtered(), rk = [], ck = [], m = {};
+    rows.forEach(function(r){ var a = String(r[pv.row]), b = pv.col >= 0 ? String(r[pv.col]) : ''; if(rk.indexOf(a) < 0) rk.push(a); if(ck.indexOf(b) < 0) ck.push(b); var k = a + '\u0001' + b; (m[k] = m[k] || []).push(pv.val >= 0 ? r[pv.val] : 1); });
+    rk.sort(function(a, b){ return a.localeCompare(b, 'fr', { numeric:true }); }); ck.sort(function(a, b){ return a.localeCompare(b, 'fr', { numeric:true }); });
+    var a = pv.val >= 0 ? pv.agg : 'nombre', body = rk.map(function(x){ var vals = ck.map(function(y){ var v = m[x + '\u0001' + y]; return v ? agg(v, a) : ''; }); var all = []; ck.forEach(function(y){ var v = m[x + '\u0001' + y]; if(v) all = all.concat(v); }); return { k:x, v:vals, t:agg(all, a) }; });
+    return { rk:rk, ck:ck, body:body, a:a };
+  }
+  function vPivot(){
+    var P = pivotData(), cols = pv.col >= 0 ? P.ck : [''], h = '<div class="ctl"><label>Lignes <select data-p="row">' + opts(pv.row) + '</select></label><label>Colonnes <select data-p="col">' + opts(pv.col, false, '(aucune)') + '</select></label><label>Valeurs <select data-p="val">' + opts(pv.val, true, '(nombre de lignes)') + '</select></label><label>Calcul <select data-p="agg">' + aggSel(pv.agg) + '</select></label><button type="button" data-a="pcsv">Télécharger CSV</button><button type="button" data-a="psave">Enregistrer dans la bibliothèque</button></div>';
+    if(P.rk.length > 500 || P.ck.length > 60) return h + '<div class="no">Trop de groupes (' + P.rk.length + ' lignes × ' + P.ck.length + ' colonnes). Choisissez un champ moins détaillé ou filtrez.</div>';
+    h += '<div class="tw"><table><thead><tr><th>' + esc(H[pv.row]) + '</th>' + (pv.col >= 0 ? cols.map(function(c){ return '<th>' + esc(c || '(vide)') + '</th>'; }).join('') + '<th>Total</th>' : '<th>' + esc(P.a === 'nombre' ? 'Nombre' : (P.a + ' de ' + H[pv.val])) + '</th>') + '</tr></thead><tbody>' +
+      P.body.map(function(r){ return '<tr><td>' + esc(r.k || '(vide)') + '</td>' + (pv.col >= 0 ? r.v.map(function(v){ return '<td class="n">' + (v === '' ? '' : esc(fmt(v))) + '</td>'; }).join('') + '<td class="n"><b>' + esc(fmt(r.t)) + '</b></td>' : '<td class="n">' + esc(fmt(r.t)) + '</td>'); }).join('') + '</tr>' + '</tbody></table></div>';
+    return h;
+  }
+  function pivotCSV(){ var P = pivotData(), q = function(t){ t = String(t); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }, o = [];
+    o.push([H[pv.row]].concat(pv.col >= 0 ? P.ck.concat(['Total']) : [P.a]).map(q).join(';')); P.body.forEach(function(r){ o.push([r.k].concat(pv.col >= 0 ? r.v.concat([r.t]) : [r.t]).map(function(v){ return q(typeof v === 'number' ? String(Math.round(v * 1e6) / 1e6).replace('.', ',') : v); }).join(';')); }); return '﻿' + o.join('\r\n'); }
+  function pngOf(){ return new Promise(function(res, rej){ var el = root.querySelector('#hnda-ch svg'); if(!el) return rej(); var xml = new XMLSerializer().serializeToString(el), img = new Image();
+    img.onload = function(){ var c = document.createElement('canvas'); c.width = 1800; c.height = 840; var x = c.getContext('2d'); x.drawImage(img, 0, 0, 1800, 840); c.toBlob(function(b){ b ? res(b) : rej(); }, 'image/png'); }; img.onerror = rej; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml); }); }
+  function fname(){ return (root.querySelector('#hnda-nm').value || 'Données').trim().replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 70) || 'Données'; }
+  function toLib(blob, nm){ if(!window.__hnLib) return; window.__hnLib.ready().then(function(){ if(window.__hnLib.mode() !== 'ok'){ window.alert('L’enregistrement dans la bibliothèque n’est pas disponible dans ce mode (navigation privée ?). Utilisez Télécharger.'); return; } return window.__hnLib.save(blob, nm).then(function(){ toast('Enregistré dans la bibliothèque ✓'); }); }).catch(function(){ window.alert('Enregistrement impossible. Utilisez Télécharger.'); }); }
+  function toast(t){ var f = root.querySelector('.ft'); f.textContent = t; setTimeout(function(){ if(f.textContent === t) f.textContent = ''; }, 4000); }
+  function view(){
+    root.querySelectorAll('[data-t]').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-t') === tab); });
+    if(!H.length){ body.innerHTML = '<div class="no"><b>Aucune donnée</b><p>Importez un fichier CSV ou Excel, ou ouvrez un fichier depuis la bibliothèque.</p><button type="button" class="pri" data-a="imp">Importer un fichier</button></div>'; return; }
+    var keep = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-f'), pos = keep != null ? document.activeElement.selectionStart : 0;
+    body.innerHTML = tab === 'table' ? vTable() : tab === 'sum' ? vSum() : tab === 'chart' ? vChart() : vPivot();
+    if(keep != null){ var i = body.querySelector('[data-f="' + keep + '"]'); if(i){ i.focus(); try{ i.setSelectionRange(pos, pos); }catch(e){} } }
+  }
+  function build(){
+    root = document.createElement('div'); root.id = 'hnda'; root.hidden = true; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Data');
+    root.innerHTML = '<div class="tb"><input type="text" id="hnda-nm" maxlength="80" aria-label="Nom du jeu de données" value="Données"><button type="button" data-t="table">Tableau</button><button type="button" data-t="sum">Résumé</button><button type="button" data-t="chart">Graphique</button><button type="button" data-t="pivot">Tableau croisé</button><span style="flex:1"></span><button type="button" data-a="imp">Importer…</button><button type="button" data-a="close" aria-label="Fermer">✕</button></div><div class="bd" id="hnda-bd"></div><div class="ft"></div><input type="file" id="hnda-file" accept=".csv,.tsv,.txt,.xlsx,.xls,.ods" hidden>';
+    document.body.appendChild(root); body = root.querySelector('#hnda-bd');
+    root.addEventListener('click', function(e){ var b = e.target.closest('button'); var th = e.target.closest('th[data-s]');
+      if(th){ var c = +th.getAttribute('data-s'); if(sortC === c) sortAsc = !sortAsc; else { sortC = c; sortAsc = true; } view(); return; }
+      if(!b) return; if(b.hasAttribute('data-t')){ tab = b.getAttribute('data-t'); view(); return; }
+      var a = b.getAttribute('data-a'); if(a === 'close') root.hidden = true; else if(a === 'imp') root.querySelector('#hnda-file').click(); else if(a === 'clr'){ filt = {}; view(); }
+      else if(a === 'png') pngOf().then(function(bl){ window.__hnLib && window.__hnLib.download(bl, fname() + ' - graphique.png'); }, function(){ window.alert('Export impossible.'); });
+      else if(a === 'savepng') pngOf().then(function(bl){ toLib(bl, fname() + ' - graphique.png'); }, function(){ window.alert('Export impossible.'); });
+      else if(a === 'pcsv') window.__hnLib && window.__hnLib.download(new Blob([pivotCSV()], { type:'text/csv;charset=utf-8' }), fname() + ' - croisé.csv');
+      else if(a === 'psave') toLib(new Blob([pivotCSV()], { type:'text/csv;charset=utf-8' }), fname() + ' - croisé.csv'); });
+    root.addEventListener('input', function(e){ var f = e.target.getAttribute && e.target.getAttribute('data-f'); if(f != null){ filt[f] = e.target.value; clearTimeout(build._t); build._t = setTimeout(view, 250); } });
+    root.addEventListener('change', function(e){ var g = e.target.getAttribute && e.target.getAttribute('data-g'), p = e.target.getAttribute && e.target.getAttribute('data-p');
+      if(g){ gx[g] = (g === 'type' || g === 'agg') ? e.target.value : +e.target.value; view(); } else if(p){ pv[p] = p === 'agg' ? e.target.value : +e.target.value; view(); } });
+    root.querySelector('#hnda-file').addEventListener('change', function(e){ var f = e.target.files[0]; e.target.value = ''; if(!f) return; readBlob(f, f.name).then(function(rows){ setData(rows, f.name.replace(/\.[^.]+$/, '').slice(0, 80)); root.querySelector('#hnda-nm').value = nameV; tab = 'table'; view(); }, function(){ window.alert('Fichier illisible ou module .xlsx non chargé.'); }); });
+    document.addEventListener('keydown', function(e){ if(root && !root.hidden && e.key === 'Escape' && !/INPUT|SELECT/.test((e.target || {}).tagName || '')) root.hidden = true; });
+  }
+  function open(src){
+    if(!root) build(); tab = 'table'; root.hidden = false; root.querySelector('#hnda-nm').value = 'Données';
+    if(src && src.rows){ setData(src.rows, src.name); root.querySelector('#hnda-nm').value = nameV; view(); }
+    else if(src && src.blob){ readBlob(src.blob, src.name || 'x.xlsx').then(function(rows){ setData(rows, String(src.name || 'Données').replace(/\.[^.]+$/, '').slice(0, 80)); root.querySelector('#hnda-nm').value = nameV; view(); }, function(){ H = []; R = []; view(); window.alert('Impossible de lire ce fichier (module .xlsx non chargé ?).'); }); }
+    else { H = []; R = []; view(); }
+  }
+  window.__hnDa = { open: open };
 })();
 </script>
 
