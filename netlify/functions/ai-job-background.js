@@ -1,0 +1,37 @@
+/* HelpNaud.ai — exécution d'une demande IA longue (Netlify BACKGROUND function : le suffixe « -background » est obligatoire ; jusqu'à 15 min).
+ * Lancée par la fonction « ai » (demande complexe, ou demande rapide arrivée à son délai) avec l'en-tête x-task-secret = AI_TASK_SECRET.
+ * Elle charge la demande enregistrée dans ai_jobs, la traite avec EXACTEMENT la même logique que « ai » (réservation, remboursement, journal :
+ * un seul débit), puis enregistre la réponse dans ai_jobs. Aucune clé dans ce fichier. Variables : celles de « ai » + AI_TASK_SECRET. */
+'use strict';
+const ai = require('./ai.js');
+const SB_URL = (process.env.SUPABASE_URL || 'https://elzdsyfxpeqnrhlxbgbk.supabase.co').replace(/\/+$/, '');
+const SB_SECRET = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function hdr(extra) { const h = { 'Content-Type': 'application/json', apikey: SB_SECRET }; if (!SB_SECRET.startsWith('sb_secret_')) h.Authorization = 'Bearer ' + SB_SECRET; return Object.assign(h, extra || {}); }
+async function patch(id, filter, data) {
+  const r = await fetch(SB_URL + '/rest/v1/ai_jobs?id=eq.' + id + (filter || ''), { method: 'PATCH', headers: hdr({ Prefer: 'return=representation' }), body: JSON.stringify(data) });
+  if (!r.ok) throw new Error('patch ' + r.status);
+  return r.json();
+}
+exports.handler = async function (event) {
+  const secret = process.env.AI_TASK_SECRET || '', h = (event && event.headers) || {};
+  if (!secret || (h['x-task-secret'] || '') !== secret) return { statusCode: 403, body: '' };
+  let id = ''; try { id = String(JSON.parse(event.body || '{}').job_id || ''); } catch (e) {}
+  if (!UUID.test(id) || !SB_SECRET) return { statusCode: 400, body: '' };
+  let job = null;
+  try {
+    /* « queued » → « running » en une seule opération : si Netlify relance la fonction, la demande n'est jamais traitée (ni débitée) deux fois. */
+    const rows = await patch(id, '&status=eq.queued', { status: 'running', started_at: new Date().toISOString() });
+    job = rows && rows[0]; if (!job) return { statusCode: 200, body: '' };
+    const res = await ai.run({ httpMethod: 'POST', headers: {}, body: '' }, { bg: true, uid: job.user_id, body: job.body });
+    let out = null; try { out = JSON.parse(res.body || '{}'); } catch (e) { out = {}; }
+    const ok = res.statusCode === 200 && out && typeof out.text === 'string';
+    await patch(id, '', ok ? { status: 'done', result: out, body: null, finished_at: new Date().toISOString() }
+      : { status: 'error', error: { error: out.error || ('http_' + res.statusCode), message: out.message || 'L’analyse n’a pas abouti.', credits: out.credits || null }, body: null, finished_at: new Date().toISOString() });
+    console.log('ai-job', id, ok ? 'ok' : 'erreur ' + (out && out.error), 'ms=' + (Date.now() - new Date(job.started_at).getTime()));
+  } catch (e) {
+    console.error('ai-job', id, e && e.message);
+    try { await patch(id, '&status=in.(queued,running)', { status: 'error', error: { error: 'server', message: 'L’analyse n’a pas abouti (erreur du serveur).' }, body: null, finished_at: new Date().toISOString() }); } catch (e2) {}
+  }
+  return { statusCode: 200, body: '' };
+};
