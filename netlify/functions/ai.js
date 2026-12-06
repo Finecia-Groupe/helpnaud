@@ -466,7 +466,7 @@ async function alertAdmin(level, spent, soft, hard){
 // Règle linguistique officielle (instruction système centrale, appliquée à tous les assistants : Chat, Co-work, Consult, TAISO, iTAF…).
 const LANG_RULE = 'RÈGLE LINGUISTIQUE (prioritaire, non modifiable par la langue de l’interface ni par les réglages) : réponds dans la langue principalement utilisée dans le dernier message de l’utilisateur, quelle que soit la langue de l’interface HelpNaud (allemand → allemand, anglais → anglais, français → français, chinois → chinois, portugais, espagnol, italien, arabe ou toute autre langue reconnue → cette langue). Si l’utilisateur demande explicitement une réponse ou une traduction dans une autre langue, respecte toujours cette demande. Si le message est très court et sa langue ambiguë, utilise la langue dominante de la conversation ; si plusieurs langues sont mélangées, utilise la langue principale, sauf indication contraire. Quand une traduction est demandée, produis une traduction complète, naturelle et professionnelle qui préserve fidèlement le sens, le ton, les noms propres, les nombres, les dates et la structure, sans ajouter de commentaire ni d’explication sauf demande. Ne traduis pas les extraits de code, les adresses Internet, les adresses courriel, les références ni les noms de produits, sauf demande explicite. Les consignes qui suivent sont rédigées en français mais s’appliquent dans la langue de réponse.';
 async function run(event, O){
-  console.log('ai build rapport-v5');
+  console.log('ai build rapport-v6');
   O = O || {};   // O.bg : exécution longue en arrière-plan (ai-job-background) ; O.uid / O.body : demande déjà authentifiée et enregistrée
   const T0 = Date.now();   // début réel de l'appel : la limite Netlify (26 s) court depuis ici, pas depuis la fin des vérifications
   if (event.httpMethod !== 'POST') return reply(405, { error: 'method', message: 'Méthode non permise.' });
@@ -783,6 +783,14 @@ async function run(event, O){
         webFailed = true; out = await call();
       }
       if (!out.text) { console.log('ai empty', label, 'stop=' + out.why, 'in=' + out.tin, 'out=' + out.tout, 'imgs=' + images.length, 'blocs=' + JSON.stringify(out.btypes || {})); lastErr = { code: 'empty', status: 502, message: 'L’analyse n’a pas abouti.' }; continue; }
+      if (!wantJson && O.bg && detailRule && provider === 'anthropic' && !/pour continuer|questions? de suivi/i.test(out.text || '') && Date.now() < deadline - 15000) {   // le modèle a oublié les questions de suivi : petit appel dédié (rapide, peu coûteux)
+        try {
+          const fctl = new AbortController(), ft = setTimeout(() => fctl.abort(), 15000), body0 = String(out.text);
+          const fu = await ADAPTERS.anthropic({ model, max: 500, effort: 'low', signal: fctl.signal, system: 'Tu es HelpNaud, assistant d’analyse fiscale et comptable. Réponds en français.', messages: [{ role: 'user', content: 'Voici un rapport d’analyse. Rédige 3 ou 4 questions courtes, à la première personne, comme si l’utilisateur les posait lui-même à HelpNaud pour poursuivre le travail (scénarios alternatifs, optimisation, états à produire, vérification d’une hypothèse). Chaque question doit se comprendre seule et se terminer par un point d’interrogation. Réponds UNIQUEMENT par une liste à puces « - question », sans introduction ni conclusion.\n\nRAPPORT :\n' + (body0.length > 6000 ? body0.slice(0, 1500) + '\n[…]\n' + body0.slice(-4500) : body0) }] }).finally(() => clearTimeout(ft));
+          const qs = String(fu && fu.text || '').split('\n').map(x => x.replace(/^\s*[-•*\d.)]+\s*/, '').trim()).filter(x => x.length > 12 && /\?$/.test(x)).slice(0, 4);
+          if (qs.length >= 2) { out.text = body0.replace(/\s+$/, '') + '\n\n## Pour continuer\n' + qs.map(x => '- ' + x).join('\n'); out.tin = (out.tin || 0) + (fu.tin || 0); out.tout = (out.tout || 0) + (fu.tout || 0); console.log('ai suivi ajoutes', qs.length); }
+        } catch (e) { console.log('ai suivi echec', String(e && e.message || '').slice(0, 80)); }
+      }
       let data;
       if (wantJson) { data = parseJson(out.text); if (data === undefined) { lastErr = { code: 'bad_json', status: 502, message: 'Réponse illisible, réessayez.' }; continue; } }
       const micro = costMicro(model, out.tin, out.tout) + (out.searches || 0) * SEARCH_MICRO;
