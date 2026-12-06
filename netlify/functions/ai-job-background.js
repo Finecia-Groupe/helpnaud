@@ -23,11 +23,15 @@ exports.handler = async function (event) {
     /* « queued » → « running » en une seule opération : si Netlify relance la fonction, la demande n'est jamais traitée (ni débitée) deux fois. */
     const rows = await patch(id, '&status=eq.queued', { status: 'running', started_at: new Date().toISOString() });
     job = rows && rows[0]; if (!job) return { statusCode: 200, body: '' };
-    const res = await ai.run({ httpMethod: 'POST', headers: {}, body: '' }, { bg: true, uid: job.user_id, body: job.body });
+    /* Texte partiel : écrit au plus toutes les 1,2 s pour que l'écran affiche la réponse au fur et à mesure (comme ChatGPT). */
+    let lastW = 0, pending = null, writing = false;
+    const flushP = async () => { if (writing || pending == null) return; writing = true; const txt = pending; pending = null; try { await patch(id, '&status=eq.running', { partial: txt.slice(-60000) }); } catch (e) {} writing = false; if (pending != null && Date.now() - lastW > 1200) { lastW = Date.now(); flushP(); } };
+    const onPartial = (txt) => { pending = txt; if (Date.now() - lastW > 1200) { lastW = Date.now(); flushP(); } };
+    const res = await ai.run({ httpMethod: 'POST', headers: {}, body: '' }, { bg: true, uid: job.user_id, body: job.body, onPartial });
     let out = null; try { out = JSON.parse(res.body || '{}'); } catch (e) { out = {}; }
     const ok = res.statusCode === 200 && out && typeof out.text === 'string';
-    await patch(id, '', ok ? { status: 'done', result: out, body: null, finished_at: new Date().toISOString() }
-      : { status: 'error', error: { error: out.error || ('http_' + res.statusCode), message: out.message || 'L’analyse n’a pas abouti.', credits: out.credits || null }, body: null, finished_at: new Date().toISOString() });
+    await patch(id, '', ok ? { status: 'done', result: out, body: null, partial: null, finished_at: new Date().toISOString() }
+      : { status: 'error', error: { error: out.error || ('http_' + res.statusCode), message: out.message || 'L’analyse n’a pas abouti.', credits: out.credits || null }, body: null, partial: null, finished_at: new Date().toISOString() });
     console.log('ai-job', id, ok ? 'ok' : 'erreur ' + (out && out.error), 'ms=' + (Date.now() - new Date(job.started_at).getTime()));
   } catch (e) {
     console.error('ai-job', id, e && e.message);
