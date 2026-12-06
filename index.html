@@ -14192,14 +14192,14 @@
     if(!hnJobTimer) hnJobTimer = setInterval(function(){ var run = Object.keys(hnJobUIs).some(function(k){ return hnJobUIs[k].state === 'run'; }); if(run) hnJobRender(); }, 1000);
   }
   function hnJobUI(id, st){ if(st) hnJobUIs[id] = st; else delete hnJobUIs[id]; hnJobRender(); }
-  function hnJobPoll(id, t0, onDone, onErr){
-    var fails = 0, fin = false;
+  function hnJobPoll(id, t0, onDone, onErr, onProg){
+    var fails = 0, fin = false, lastP = '';
     function end(f, a){ if(fin) return; fin = true; try{ f(a); }catch(e){} }
     (function loop(){
       if(fin) return;
       aiServerSession().then(function(x){
         if(!x) throw new Error('auth');
-        return x.sb.from('ai_jobs').select('status,result,error,created_at').eq('id', id).maybeSingle();
+        return x.sb.from('ai_jobs').select('status,result,error,created_at,partial').eq('id', id).maybeSingle();
       }).then(function(r){
         if(r.error) throw r.error;
         var j = r.data;
@@ -14207,7 +14207,8 @@
         if(j.status === 'done' && j.result) return end(onDone, j.result);
         if(j.status === 'error') return end(onErr, { code:(j.error && j.error.error) || 'job', message:(j.error && j.error.message) || 'L’analyse n’a pas abouti.', credits:j.error && j.error.credits });
         if(Date.now() - new Date(j.created_at).getTime() > 17 * 60000) return end(onErr, { code:'timeout', message:'L’analyse a pris trop de temps.' });
-        fails = 0; setTimeout(loop, (Date.now() - t0) > 60000 ? 5000 : 2500);
+        if(onProg && typeof j.partial === 'string' && j.partial && j.partial !== lastP){ lastP = j.partial; try{ onProg(j.partial); }catch(e){} }
+        fails = 0; setTimeout(loop, (Date.now() - t0) > 180000 ? 3000 : 1500);
       }).catch(function(){ fails++; setTimeout(loop, Math.min(15000, 3000 * fails)); });
     })();
   }
@@ -14255,7 +14256,7 @@
         if(er.code === 'quota' || er.code === 'budget'){ try{ showAiCreditsLimitNotice(); }catch(e){} }
         hnJobAck(jobId);
         reject(err);
-      });
+      }, function(partial){ try{ var pg = opts.onPending || opts.onText; if(typeof pg === 'function') pg({ text:partial + ' ▍' }); }catch(e){} });
     });
   }
   /* Échec du mode long : message clair dans la bulle + bouton « Réessayer » (relance la même demande, un seul débit). */
