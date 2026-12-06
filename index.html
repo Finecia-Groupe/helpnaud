@@ -11779,6 +11779,15 @@
       LIN.forEach(function(l, k){ var a = pos[l && l.de], b = pos[l && l.vers]; if(!a || !b) return; var lab = l.label ? mdEsc(String(l.label)) : '';
         if(a.lv === b.lv){ hasSame = true; var key = 'r' + a.lv, n = used[key] = (used[key] || 0) + 1, yb = a.y + NH, dy = 14 + 11 * n;
           links += '<path d="M' + a.x + ' ' + yb + ' V' + (yb + dy) + ' H' + b.x + ' V' + yb + ST + '<path d="M' + (b.x - 4) + ' ' + (yb + 6) + ' L' + b.x + ' ' + yb + ' L' + (b.x + 4) + ' ' + (yb + 6) + '" fill="none" stroke="#7b8794" stroke-width="1.5"/>' + (lab ? '<text x="' + ((a.x + b.x) / 2) + '" y="' + (yb + dy + 13) + '" text-anchor="middle">' + lab + '</text>' : ''); return; }
+        if(Math.abs(a.lv - b.lv) > 1){   // lien qui saute un niveau : il passe par un couloir libre entre les boîtes des niveaux intermédiaires
+          var lo = Math.min(a.lv, b.lv), hi = Math.max(a.lv, b.lv), top = a.lv < b.lv ? a : b, bot = a.lv < b.lv ? b : a, cands = [20, W - 20], q;
+          for(q = lo + 1; q < hi; q++){ (lv[q] || []).forEach(function(n, j, arr){ var g = W / arr.length; cands.push(g * j, g * (j + 1)); }); }
+          var okx = function(x){ for(var q2 = lo + 1; q2 < hi; q2++){ var arr = lv[q2] || [], g = W / arr.length; for(var j2 = 0; j2 < arr.length; j2++){ var cx2 = g * (j2 + 0.5); if(x > cx2 - NW / 2 - 6 && x < cx2 + NW / 2 + 6) return false; } } return true; };
+          var ch = cands.filter(okx).sort(function(u, v){ return Math.abs(u - top.x) - Math.abs(v - top.x); })[0]; if(ch == null) ch = 10;
+          var kk = used['s'] = (used['s'] || 0) + 1, g1 = top.y + NH + 14 + 4 * (kk % 3), g2 = bot.y - 14 - 4 * (kk % 3), ay = a.lv < b.lv ? 6 : -6;
+          links += '<path d="M' + top.x + ' ' + (top.y + NH) + ' V' + g1 + ' H' + ch + ' V' + g2 + ' H' + bot.x + ' V' + bot.y + ST + '<path d="M' + (bot.x - 4) + ' ' + (bot.y - 6) + ' L' + bot.x + ' ' + bot.y + ' L' + (bot.x + 4) + ' ' + (bot.y - 6) + '" fill="none" stroke="#7b8794" stroke-width="1.5"/>' + (lab ? '<text x="' + (ch > W - 200 ? ch - 5 : ch + 5) + '" y="' + ((g1 + g2) / 2 + 4) + '"' + (ch > W - 200 ? ' text-anchor="end"' : '') + '>' + lab + '</text>' : '');
+          return;
+        }
         var up = a.lv < b.lv, y1 = up ? a.y + NH : a.y, y2 = up ? b.y : b.y + NH, key = 'g' + Math.min(a.lv, b.lv), n = used[key] = (used[key] || 0) + 1, ym = Math.min(y1, y2) + Math.abs(y2 - y1) * (0.35 + 0.08 * ((n - 1) % 4)), ar = up ? -6 : 6;
         links += '<path d="M' + a.x + ' ' + y1 + ' V' + ym + ' H' + b.x + ' V' + y2 + ST + '<path d="M' + (b.x - 4) + ' ' + (y2 + ar) + ' L' + b.x + ' ' + y2 + ' L' + (b.x + 4) + ' ' + (y2 + ar) + '" fill="none" stroke="#7b8794" stroke-width="1.5"/>' + (lab ? (a.x === b.x ? '<text x="' + (a.x + 7) + '" y="' + (ym + 4) + '">' + lab + '</text>' : '<text x="' + ((a.x + b.x) / 2) + '" y="' + (ym - 5) + '" text-anchor="middle">' + lab + '</text>') : ''); });
       var H = lv.length * GY + (hasSame ? 40 : 0);
@@ -14462,7 +14471,7 @@
     hnJobsLoad().forEach(function(rec){
       if(!rec || !rec.id || hnJobLive[rec.id]) return;
       if(Date.now() - (rec.t || 0) > 20 * 60000){ hnJobDel(rec.id); return; }
-      hnJobLive[rec.id] = true; hnJobUI(rec.id, { state:'run', t0:rec.t || Date.now() });
+      hnJobLive[rec.id] = true; hnJobUI(rec.id, { state:'run', t0:rec.t || Date.now(), tot:hnJobTot(rec.input) });
       hnJobPoll(rec.id, rec.t || Date.now(), function(res){
         delete hnJobLive[rec.id]; hnJobUI(rec.id, null); hnJobDel(rec.id); try{ aiServerSync(res.credits); }catch(e){}
         if(hnJobDeliver(rec.ctx, res.text)){ try{ window.hnNote('Votre analyse est prête : la réponse a été ajoutée à la conversation.'); }catch(e){} }
@@ -14475,7 +14484,7 @@
           hnJobUI(rec.id + 'r', { state:'run', t0:Date.now() });
           aiServerCallOnce(rec.input, { modelTier:rec.tier || 'mediane', researchView:rec.rv || undefined, jobCtx:rec.ctx }, !!rec.json).then(function(res){ hnJobUI(rec.id + 'r', null); if(hnJobDeliver(rec.ctx, res.text)) window.hnNote('Réponse ajoutée à la conversation.'); else hnJobShow(res.text); }, function(e2){ hnJobUI(rec.id + 'r', null); hnJobUI(rec.id + 'e', { state:'err', msg:'L’analyse n’a pas abouti : ' + ((e2 && e2.message) || 'erreur') }); });
         } : null });
-      });
+      }, function(partial){ try{ var uu = hnJobUIs[rec.id]; if(uu){ uu.chars = partial.length; uu.q = hnJobQ(partial); uu.fin = /Synthèse générale/i.test(partial); } }catch(e){} });
     });
   }
   setTimeout(function(){ try{ sampleReady.then(function(){ hnJobResume(); }); }catch(e){} }, 1500);
