@@ -14260,16 +14260,44 @@
   function hnJobAdd(rec){ if(window.__hnIncognito) return; hnJobsSave(hnJobsLoad().filter(function(x){ return x.id !== rec.id; }).concat([rec])); }
   function hnJobDel(id){ hnJobsSave(hnJobsLoad().filter(function(x){ return x.id !== id; })); }
   function hnJobAck(id){ aiServerSession().then(function(x){ if(x) x.sb.rpc('ai_job_ack', { p_id: id }).then(function(){}, function(){}); }); }
+  /* Barre de progression fine (une seule ligne) juste au-dessus du champ de saisie : estimation = le plus grand de (temps écoulé, texte déjà reçu), plafonnée à 97 % tant que la réponse n'est pas prête. */
+  function hnJobEst(u){ var sec = (Date.now() - u.t0) / 1000, pt = 100 * (1 - Math.exp(-sec / 40)), pc = u.chars ? u.chars / 14000 * 100 : 0, p = Math.min(97, Math.max(pt, pc, u.p || 0)); u.p = p; return Math.round(p); }
+  var hnJobStrip = null;
+  function hnJobStripSync(runIds){
+    var form = null, fs = document.querySelectorAll('form.chat-form');
+    for(var i = 0; i < fs.length; i++){ if(fs[i].offsetParent !== null && fs[i].getClientRects().length){ form = fs[i]; break; } }
+    if(!runIds.length || !form){ if(hnJobStrip){ hnJobStrip.remove(); hnJobStrip = null; } return false; }
+    if(!hnJobStrip){ hnJobStrip = document.createElement('div'); hnJobStrip.id = 'hn-prog-strip'; hnJobStrip.setAttribute('role', 'status'); hnJobStrip.setAttribute('aria-live', 'off'); hnJobStrip.style.cssText = 'margin:4px 0 6px'; }
+    if(hnJobStrip.nextSibling !== form || hnJobStrip.parentNode !== form.parentNode) form.parentNode.insertBefore(hnJobStrip, form);
+    [].slice.call(hnJobStrip.children).forEach(function(c){ if(runIds.indexOf(c.getAttribute('data-id')) < 0) c.remove(); });
+    runIds.forEach(function(id){
+      var u = hnJobUIs[id], row = hnJobStrip.querySelector('[data-id="' + id + '"]');
+      if(!row){
+        row = document.createElement('div'); row.setAttribute('data-id', id); row.title = 'La réponse sera ajoutée à la conversation, même si vous actualisez la page.';
+        row.style.cssText = 'display:flex;align-items:center;gap:10px;height:24px;padding:0 12px;border:1px solid rgba(120,130,150,.4);border-radius:12px;background:rgba(120,130,150,.08);font-size:12.5px;line-height:1;white-space:nowrap;overflow:hidden';
+        row.innerHTML = '<span class="pt" style="flex:none"></span><span style="flex:1;min-width:30px;height:6px;border-radius:3px;background:rgba(120,130,150,.28);overflow:hidden"><i class="pf" style="display:block;height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,#3b6ea5,#2f8a5b);transition:width .9s ease"></i></span><b class="pp" style="flex:none;min-width:34px;text-align:right"></b>';
+        hnJobStrip.appendChild(row);
+      }
+      var sec = Math.floor((Date.now() - u.t0) / 1000), p = hnJobEst(u);
+      row.querySelector('.pt').textContent = '⏳ Analyse en cours · ' + Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
+      row.querySelector('.pf').style.width = p + '%'; row.querySelector('.pp').textContent = p + ' %';
+    });
+    return true;
+  }
   function hnJobRender(){
     var ids = Object.keys(hnJobUIs);
-    if(!ids.length){ if(hnJobBar){ hnJobBar.remove(); hnJobBar = null; } clearInterval(hnJobTimer); hnJobTimer = null; return; }
+    if(!ids.length){ hnJobStripSync([]); if(hnJobBar){ hnJobBar.remove(); hnJobBar = null; } clearInterval(hnJobTimer); hnJobTimer = null; return; }
+    var stripOn = hnJobStripSync(ids.filter(function(k){ return hnJobUIs[k].state === 'run'; }));
+    var toastIds = ids.filter(function(k){ return !(stripOn && hnJobUIs[k].state === 'run'); });
+    function ensureTimer(){ if(!hnJobTimer) hnJobTimer = setInterval(function(){ var run = Object.keys(hnJobUIs).some(function(k){ return hnJobUIs[k].state === 'run'; }); if(run) hnJobRender(); }, 1000); }
+    if(!toastIds.length){ if(hnJobBar){ hnJobBar.remove(); hnJobBar = null; } ensureTimer(); return; }
     if(!hnJobBar){
       hnJobBar = document.createElement('div'); hnJobBar.id = 'hn-job-bar'; hnJobBar.setAttribute('role', 'status'); hnJobBar.setAttribute('aria-live', 'polite');
       hnJobBar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:99998;max-width:94vw;display:flex;flex-direction:column;gap:6px;align-items:center';
       document.body.appendChild(hnJobBar);
     }
     hnJobBar.innerHTML = '';
-    ids.forEach(function(id){
+    toastIds.forEach(function(id){
       var u = hnJobUIs[id], row = document.createElement('div'); row.style.cssText = 'background:#16304A;color:#fff;border-radius:14px;padding:9px 14px;font-size:13.5px;line-height:1.4;box-shadow:0 6px 22px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center;flex-wrap:wrap';
       var t = document.createElement('span');
       if(u.state === 'run'){ var s = Math.floor((Date.now() - u.t0) / 1000); t.textContent = '⏳ Analyse en cours… ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2) + ' — la réponse sera ajoutée à la conversation, même si vous actualisez la page.'; row.appendChild(t); }
@@ -14346,7 +14374,7 @@
         if(er.code === 'quota' || er.code === 'budget'){ try{ showAiCreditsLimitNotice(); }catch(e){} }
         hnJobAck(jobId);
         reject(err);
-      }, function(partial){ try{ var pg = opts.onPending || opts.onText; if(typeof pg === 'function') pg({ text:partial + ' ▍' }); }catch(e){} });
+      }, function(partial){ try{ var uu = hnJobUIs[jobId]; if(uu) uu.chars = partial.length; }catch(e){} try{ var pg = opts.onPending || opts.onText; if(typeof pg === 'function') pg({ text:partial + ' ▍' }); }catch(e){} });
     });
   }
   /* Échec du mode long : message clair dans la bulle + bouton « Réessayer » (relance la même demande, un seul débit). */
