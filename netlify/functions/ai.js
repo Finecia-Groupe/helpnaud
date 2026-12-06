@@ -308,7 +308,7 @@ async function postJson(url, headers, payload, signal){
   return j;
 }
 /* Lecture en flux (SSE) : si le délai est atteint pendant la rédaction, le texte déjà écrit est renvoyé (marqué « tronqué ») au lieu d'une erreur. */
-async function streamAnthropic(p, H, signal){
+async function streamAnthropic(p, H, signal, onText){
   let text = '', tin = 0, tout = 0, why = '', aborted = false, tStart = Date.now(), tFirst = 0;
   try {
     const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal, headers: Object.assign({ 'Content-Type': 'application/json' }, H), body: JSON.stringify(Object.assign({}, p, { stream: true })) });
@@ -322,7 +322,7 @@ async function streamAnthropic(p, H, signal){
         if (line.slice(0, 5) !== 'data:') continue;
         let ev; try { ev = JSON.parse(line.slice(5)); } catch (e) { continue; }
         if (ev.type === 'message_start' && ev.message && ev.message.usage) tin = ev.message.usage.input_tokens || 0;
-        else if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') { if (!tFirst) tFirst = Date.now(); text += ev.delta.text || ''; }
+        else if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') { if (!tFirst) tFirst = Date.now(); text += ev.delta.text || ''; if (onText) { try { onText(text); } catch (e) {} } }
         else if (ev.type === 'message_delta') { if (ev.usage && ev.usage.output_tokens) tout = ev.usage.output_tokens; if (ev.delta && ev.delta.stop_reason) why = ev.delta.stop_reason; }
         else if (ev.type === 'error') { const err = new Error('upstream stream'); err.status = 502; throw err; }
       }
@@ -333,6 +333,41 @@ async function streamAnthropic(p, H, signal){
   if (aborted) { why = 'timeout'; if (!tout) tout = Math.ceil(text.length / 3.5); }
   console.log('ai stream', p.model, 'ttfb=' + (tFirst ? tFirst - tStart : -1) + 'ms', 'total=' + (Date.now() - tStart) + 'ms', 'chars=' + text.length, 'tin=' + tin, 'tout=' + tout, 'stop=' + (why || '?'));
   return { text: text.trim(), tin, tout, cut: aborted || why === 'max_tokens', why, sources: [], found: [], searches: 0, connCalls: 0 };
+}
+/* Flux (SSE) avec outils : reconstitue { content, stop_reason, usage } comme l'appel classique, et signale le texte au fur et à mesure (onText reçoit le texte écrit jusqu'ici). */
+async function streamMessage(p, H, signal, base, onText){
+  const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal, headers: Object.assign({ 'Content-Type': 'application/json' }, H), body: JSON.stringify(Object.assign({}, p, { stream: true })) });
+  if (!res.ok || !res.body) { const err = new Error('upstream ' + res.status); err.status = res.status; throw err; }
+  const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+  const blocks = [], inJson = {}; const usage = { input_tokens: 0, output_tokens: 0 }; let stop = '';
+  const running = () => (base || '') + blocks.filter(b => b && b.type === 'text').map(b => b.text).join('');
+  let last = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i; while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (line.slice(0, 5) !== 'data:') continue;
+      let ev; try { ev = JSON.parse(line.slice(5)); } catch (e) { continue; }
+      if (ev.type === 'message_start' && ev.message && ev.message.usage) { usage.input_tokens = ev.message.usage.input_tokens || 0; }
+      else if (ev.type === 'content_block_start') { const b = Object.assign({}, ev.content_block); if (b.type === 'text') { b.text = b.text || ''; b.citations = b.citations || []; } blocks[ev.index] = b; if (b.type === 'server_tool_use' || b.type === 'tool_use') inJson[ev.index] = ''; }
+      else if (ev.type === 'content_block_delta' && blocks[ev.index]) {
+        const b = blocks[ev.index], d = ev.delta || {};
+        if (d.type === 'text_delta') { b.text += d.text || ''; if (onText && Date.now() - last > 400) { last = Date.now(); try { onText(running()); } catch (e) {} } }
+        else if (d.type === 'input_json_delta') inJson[ev.index] = (inJson[ev.index] || '') + (d.partial_json || '');
+        else if (d.type === 'citations_delta' && d.citation) { b.citations = b.citations || []; b.citations.push(d.citation); }
+        else if (d.type === 'thinking_delta') b.thinking = (b.thinking || '') + (d.thinking || '');
+        else if (d.type === 'signature_delta') b.signature = (b.signature || '') + (d.signature || '');
+      }
+      else if (ev.type === 'content_block_stop' && blocks[ev.index] && inJson[ev.index] !== undefined) { try { blocks[ev.index].input = inJson[ev.index] ? JSON.parse(inJson[ev.index]) : {}; } catch (e) { blocks[ev.index].input = {}; } delete inJson[ev.index]; }
+      else if (ev.type === 'message_delta') { if (ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason; if (ev.usage) { if (ev.usage.output_tokens) usage.output_tokens = ev.usage.output_tokens; if (ev.usage.input_tokens) usage.input_tokens = ev.usage.input_tokens; if (ev.usage.server_tool_use) usage.server_tool_use = ev.usage.server_tool_use; } }
+      else if (ev.type === 'error') { const err = new Error('upstream stream'); err.status = 502; throw err; }
+    }
+  }
+  if (onText) { try { onText(running()); } catch (e) {} }
+  const content = blocks.filter(Boolean);
+  if (!usage.server_tool_use) { const n = content.filter(b => b.type === 'server_tool_use' && b.name === 'web_search').length; if (n) usage.server_tool_use = { web_search_requests: n }; }
+  return { content, stop_reason: stop || 'end_turn', usage };
 }
 const ADAPTERS = {
   async anthropic(o){
@@ -345,9 +380,17 @@ const ADAPTERS = {
     if (o.connectors) CONNECTOR_TOOLS.forEach(t => p.tools.push(t));
     if (!p.tools.length) delete p.tools;
     const H = { 'x-api-key': KEYS.anthropic, 'anthropic-version': '2023-06-01' };
-    if (!p.tools) return await streamAnthropic(p, H, o.signal);   // réponse sans outils : lecture en flux, un texte partiel est conservé si le délai est dépassé
-    let j = await postJson('https://api.anthropic.com/v1/messages', H, p, o.signal);
-    let blocks = (Array.isArray(j.content) ? j.content : []).slice();
+    if (!p.tools) return await streamAnthropic(p, H, o.signal, o.onText);   // réponse sans outils : lecture en flux, un texte partiel est conservé si le délai est dépassé
+    let blocks = [];
+    const send = async () => {
+      if (o.onText) {   // arrière-plan : on lit en flux pour montrer le texte au fur et à mesure ; si la lecture du flux échoue, on retombe sur l'appel classique
+        try { return await streamMessage(p, H, o.signal, blocks.filter(b => b && b.type === 'text').map(b => b.text).join(''), o.onText); }
+        catch (e) { if (e && e.name === 'AbortError') throw e; console.log('ai flux indisponible, appel classique', String(e && e.message || '').slice(0, 80)); }
+      }
+      return await postJson('https://api.anthropic.com/v1/messages', H, p, o.signal);
+    };
+    let j = await send();
+    blocks = (Array.isArray(j.content) ? j.content : []).slice();
     let tin = 0, tout = 0, searches = 0, connCalls = 0;
     const connSources = [];
     const add = () => { const u = j.usage || {}; tin += u.input_tokens || 0; tout += u.output_tokens || 0; searches += (u.server_tool_use && u.server_tool_use.web_search_requests) || 0; };
@@ -364,7 +407,7 @@ const ADAPTERS = {
         follow.push({ role: 'user', content: results });
       }
       p.messages = follow;
-      j = await postJson('https://api.anthropic.com/v1/messages', H, p, o.signal);
+      j = await send();
       blocks = blocks.concat(Array.isArray(j.content) ? j.content : []); add();
     }
     const text = blocks.filter(b => b && b.type === 'text').map(b => b.text).join('').trim();
@@ -707,7 +750,7 @@ async function run(event, O){
       const maxTok0 = (extra > 0 || (hasDoc && !wantJson) || (research.mode === 'consultant' && !wantJson && !voiceMode)) ? Math.max(tier.max, research.deep ? 4000 : 3000, research.mode ? 3500 : 0) : (voiceMode ? Math.min(tier.max, 900) : tier.max);
       const maxTok = (O.bg && !voiceMode) ? Math.max(maxTok0, 16000) : maxTok0;   // mode long : réponses complètes, sans coupure
       console.log('ai max_tokens=' + maxTok, 'doc=' + hasDoc, 'attachOnly=' + attachOnly, 'tier=' + tierId);
-      const maxTokUse = (rplan && quickWeb && !wantJson) ? Math.min(maxTok, 1400) : maxTok;
+      let maxTokUse = (rplan && quickWeb && !wantJson) ? Math.min(maxTok, 1400) : maxTok;
       const call = async () => {
         const web = rplan && provider === 'anthropic' && !webFailed ? { domains: rplan.domains, maxUses: quickWeb ? 1 : research.mode === 'statisticien' ? (tierId === 'expertplus' ? 5 : 3) : Math.min(8, WEB_MAX_USES + (research.deep ? 2 : 0) + (research.mode ? 2 : 0)) } : null;
         let wctl = null, wtimer = null;
@@ -716,13 +759,14 @@ async function run(event, O){
           ctl.signal.addEventListener('abort', () => wctl.abort()); wtimer = setTimeout(() => wctl.abort(), webMs);
           wlog.wanted = true; wlog.launched = 1; wlog.t0 = Date.now(); wlog.budgetMs = Math.round(webMs); wlog.maxUses = web.maxUses; console.log('ai web start', label, 'budget=' + wlog.budgetMs + 'ms', 'maxUses=' + web.maxUses);
         }
-        try { const wo = await ADAPTERS[provider]({ model, max: maxTokUse, system: systemFull, messages: msgs, images, web, connectors: !!web || connAuto, signal: wctl ? wctl.signal : ctl.signal }); if (web) { wlog.ms = Date.now() - wlog.t0; wlog.outcome = 'done'; wlog.completed = 1; wlog.searches = wo.searches || 0; wlog.sources = ((wo.sources || []).length) || ((wo.found || []).length); wlog.reason = 'stop=' + (wo.why || ''); } return wo; }
+        try { const wo = await ADAPTERS[provider]({ model, max: maxTokUse, system: systemFull, messages: msgs, images, web, connectors: !!web || connAuto, signal: wctl ? wctl.signal : ctl.signal, onText: O.onPartial || null }); if (web) { wlog.ms = Date.now() - wlog.t0; wlog.outcome = 'done'; wlog.completed = 1; wlog.searches = wo.searches || 0; wlog.sources = ((wo.sources || []).length) || ((wo.found || []).length); wlog.reason = 'stop=' + (wo.why || ''); } return wo; }
         catch (we) { if (web) { wlog.ms = Date.now() - wlog.t0; const ab = we && we.name === 'AbortError'; wlog.outcome = ab ? (ctl.signal.aborted ? 'abort_deadline' : 'abort_budget') : 'error'; wlog.reason = ab ? (ctl.signal.aborted ? 'délai global du serveur atteint' : 'budget de temps de la recherche (' + wlog.budgetMs + ' ms) dépassé') : String(we && we.message || '').slice(0, 120); }
           if (!web || (we && we.name === 'AbortError' && ctl.signal.aborted)) throw we; if (web && !ctl.signal.aborted && we && we.name === 'AbortError') console.log('ai web timeout -> sans recherche', label); webFailed = true; return await ADAPTERS[provider]({ model, max: maxTokUse, system: system + (wantJson ? '' : researchSystem(research, false)) + (web && !wantJson ? '\n\nRECHERCHE WEB : elle a bien été lancée (l’option est activée) mais n’a pas abouti dans le délai imparti. Dis-le en une phrase (« la recherche web n’a pas abouti à temps »), sans prétendre que l’option est désactivée ou indisponible et sans demander de l’activer ; invite à réessayer avec une question plus précise. Ne présente rien comme vérifié en ligne.' : '') + (quickWeb && !wantJson ? '\n\nRÉPONSE COURTE : réponds en 250 mots au plus, sans tableau ni plan détaillé, et termine par une phrase complète : les chiffres du fichier sont déjà exacts. Le temps de réponse est très court.' : ''), messages: msgs, images, web: null, signal: ctl.signal }); }
         finally { if (wtimer) clearTimeout(wtimer); }
       };   // analyse de pièces jointes : réponse plus longue (moins de coupures)
       let out = await call();
       if (!out.text && Date.now() < deadline - 4000) {   // réponse vide : une seule nouvelle tentative
+        if (O.bg && out.why === 'max_tokens') maxTokUse = Math.min(32000, Math.round(maxTokUse * 1.75));   // même plafond = même échec : on élargit pour la seconde tentative
         console.log('ai empty (retry)', label, 'stop=' + out.why, 'in=' + out.tin, 'out=' + out.tout, 'blocs=' + JSON.stringify(out.btypes || {}));
         out = await call();
       }
