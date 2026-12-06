@@ -11650,7 +11650,7 @@
   function hnvCss(){
     if(document.getElementById('hn-viz-css')) return;
     var st = document.createElement('style'); st.id = 'hn-viz-css';
-    st.textContent = '.hnviz{margin:12px 0;padding:12px 14px;border:1px solid rgba(120,130,150,.35);border-radius:12px;background:rgba(120,130,150,.07);font-size:.92em}.hnviz-t{font-weight:700;margin:0 0 8px}.hnviz-row{margin:8px 0}.hnviz-l{display:flex;justify-content:space-between;gap:10px}.hnviz-bar{height:12px;border-radius:7px;background:rgba(120,130,150,.22);overflow:hidden;margin-top:3px}.hnviz-bar i{display:block;height:100%;border-radius:7px}.hnviz-leg{display:flex;flex-direction:column;gap:4px}.hnviz-leg b{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}.hnviz-pie{display:flex;flex-wrap:wrap;align-items:center;gap:16px}.hnviz svg text{fill:currentColor;font-size:12px}.hnviz-org{overflow-x:auto}.hnviz-act{display:flex;gap:8px;margin-top:8px}.hnviz-act{flex-wrap:wrap}.hnviz-act button:hover{background:rgba(120,130,150,.18)}.hnviz-act button{border:1px solid rgba(120,130,150,.5);background:transparent;color:inherit;border-radius:8px;padding:4px 10px;font-size:.85em;cursor:pointer}.hnviz table{width:100%}.hnviz tr.hnviz-tot td{font-weight:700}';
+    st.textContent = '.hnviz{margin:12px 0;padding:12px 14px;border:1px solid rgba(120,130,150,.35);border-radius:12px;background:rgba(120,130,150,.07);font-size:.92em}.hnviz-t{font-weight:700;margin:0 0 8px}.hnviz-row{margin:8px 0}.hnviz-l{display:flex;justify-content:space-between;gap:10px}.hnviz-bar{height:12px;border-radius:7px;background:rgba(120,130,150,.22);overflow:hidden;margin-top:3px}.hnviz-bar i{display:block;height:100%;border-radius:7px}.hnviz-leg{display:flex;flex-direction:column;gap:4px}.hnviz-leg b{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}.hnviz-pie{display:flex;flex-wrap:wrap;align-items:center;gap:16px}.hnviz svg text{fill:currentColor;font-size:12px}.hnviz-org{overflow-x:auto}.hnviz-act{display:flex;gap:8px;margin-top:8px}.hnviz-act{flex-wrap:wrap}.hnviz-act button:hover{background:rgba(120,130,150,.18)}.hnviz-act button{border:1px solid rgba(120,130,150,.5);background:transparent;color:inherit;border-radius:8px;padding:4px 10px;font-size:.85em;cursor:pointer}.hnviz table{width:100%}.hnviz tr.hnviz-tot td{font-weight:700}.hnviz-date{display:flex;gap:14px;align-items:center;margin:8px 0}.hnviz-cal{flex:none;width:76px;text-align:center;border:1px solid rgba(120,130,150,.5);border-radius:12px;padding:6px 4px;background:rgba(255,255,255,.55);line-height:1.1}.hnviz-cal small{display:block;font-size:.72em;opacity:.75;letter-spacing:.04em}.hnviz-cal b{display:block;font-size:1.9em}.hnviz-dt b{display:block}.hnviz-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.hnviz-kpi{border:1px solid rgba(120,130,150,.35);border-left:5px solid #3b6ea5;border-radius:10px;padding:10px 12px;background:rgba(255,255,255,.5)}.hnviz-kpi small{display:block;opacity:.8}.hnviz-kpi b{display:block;font-size:1.9em;line-height:1.2;margin-top:2px}.hnviz-kpi b span{font-size:.55em;font-weight:600;opacity:.8}.hnviz-kpi em{display:block;font-style:normal;font-size:.85em;opacity:.75;margin-top:2px}.hnviz-fl{text-align:center;font-family:Georgia,"Times New Roman",serif;font-size:1.2em;margin:8px 0;padding:6px 4px;line-height:1.5}.hnviz-box{display:inline-block;border:1.5px solid currentColor;padding:1px 8px}';
     document.head.appendChild(st);
     document.addEventListener('click', function(e){
       var b = e.target && e.target.closest ? e.target.closest('.hnviz-act button') : null; if(!b) return;
@@ -11710,12 +11710,66 @@
     if(kind === 'hn-pie' && Array.isArray(d.items)){
       var its = d.items.slice(0, 8).map(function(it){ return { l: String(it && it.label || ''), v: Math.max(0, Number(it && it.valeur) || 0) }; }).filter(function(x){ return x.v > 0; }), tot = its.reduce(function(s, x){ return s + x.v; }, 0);
       if(!its.length) return null;
-      var a0 = -Math.PI / 2, paths = its.map(function(x, i){ var fr = x.v / tot, a1 = a0 + fr * 2 * Math.PI, col = HNV_PAL[i % HNV_PAL.length], r = 62, cx = 70, cy = 70, s;
-        if(fr > 0.9999) s = '<circle cx="70" cy="70" r="62" fill="' + col + '"/>';
+      var ring = !!(d.anneau || d.centre), a0 = -Math.PI / 2, paths = its.map(function(x, i){ var fr = x.v / tot, a1 = a0 + fr * 2 * Math.PI, col = HNV_PAL[i % HNV_PAL.length], r = 62, cx = 70, cy = 70, s;
+        if(ring && fr > 0.9999) s = '<circle cx="70" cy="70" r="49" fill="none" stroke="' + col + '" stroke-width="26"/>';
+        else if(ring){ var ri = 36, ox0 = cx + r * Math.cos(a0), oy0 = cy + r * Math.sin(a0), ox1 = cx + r * Math.cos(a1), oy1 = cy + r * Math.sin(a1), ix1 = cx + ri * Math.cos(a1), iy1 = cy + ri * Math.sin(a1), ix0 = cx + ri * Math.cos(a0), iy0 = cy + ri * Math.sin(a0), lg = fr > 0.5 ? 1 : 0;
+          s = '<path d="M' + ox0.toFixed(2) + ' ' + oy0.toFixed(2) + ' A62 62 0 ' + lg + ' 1 ' + ox1.toFixed(2) + ' ' + oy1.toFixed(2) + ' L' + ix1.toFixed(2) + ' ' + iy1.toFixed(2) + ' A36 36 0 ' + lg + ' 0 ' + ix0.toFixed(2) + ' ' + iy0.toFixed(2) + ' Z" fill="' + col + '"><title>' + mdEsc(x.l + ' : ' + x.v) + '</title></path>'; }
+        else if(fr > 0.9999) s = '<circle cx="70" cy="70" r="62" fill="' + col + '"/>';
         else s = '<path d="M70 70 L' + (cx + r * Math.cos(a0)).toFixed(2) + ' ' + (cy + r * Math.sin(a0)).toFixed(2) + ' A62 62 0 ' + (fr > 0.5 ? 1 : 0) + ' 1 ' + (cx + r * Math.cos(a1)).toFixed(2) + ' ' + (cy + r * Math.sin(a1)).toFixed(2) + ' Z" fill="' + col + '"><title>' + mdEsc(x.l + ' : ' + x.v) + '</title></path>';
         a0 = a1; return s; }).join('');
       var leg = its.map(function(x, i){ return '<span><b style="background:' + HNV_PAL[i % HNV_PAL.length] + '"></b>' + mdEsc(x.l) + ' : ' + hnvNum(x.v, d.unite) + ' (' + (x.v / tot * 100).toFixed(1).replace('.', ',') + ' %)</span>'; }).join('');
-      return hnvBox(t + '<div class="hnviz-pie"><svg width="140" height="140" viewBox="0 0 140 140" role="img">' + paths + '</svg><div class="hnviz-leg">' + leg + '</div></div>', 'Libellé\tValeur\tPart (%)\n' + its.map(function(x){ return [x.l, x.v, (x.v / tot * 100).toFixed(1).replace('.', ',')].join('\t'); }).join('\n'), { svg: true });
+      return hnvBox(t + '<div class="hnviz-pie"><svg width="140" height="140" viewBox="0 0 140 140" role="img">' + paths + (ring ? '<text x="70" y="' + (d.unite ? 68 : 74) + '" text-anchor="middle" style="font-weight:700;font-size:14px">' + mdEsc(String(d.centre || tot.toLocaleString('fr-CA', { maximumFractionDigits: 2 }))) + '</text>' + (d.unite && !d.centre ? '<text x="70" y="84" text-anchor="middle" style="font-size:12px">' + mdEsc(String(d.unite)) + '</text>' : '') : '') + '</svg><div class="hnviz-leg">' + leg + '</div></div>', 'Libellé\tValeur\tPart (%)\n' + its.map(function(x){ return [x.l, x.v, (x.v / tot * 100).toFixed(1).replace('.', ',')].join('\t'); }).join('\n'), { svg: true });
+    }
+    if(kind === 'hn-gauge' || kind === 'hn-radial' || kind === 'hn-sunburst'){
+      var TR = 'rgba(120,130,150,.28)', P2 = Math.PI * 2, fx = function(n){ return n.toFixed(2); }, nf = function(n){ return Number(n).toLocaleString('fr-CA', { maximumFractionDigits: 2 }); };
+      var arcP = function(cx, cy, r0, r1, a0, a1){ if(a1 - a0 > P2 - 0.0005) a1 = a0 + P2 - 0.0005; var lg = (a1 - a0) > Math.PI ? 1 : 0; return 'M' + fx(cx + r1 * Math.cos(a0)) + ' ' + fx(cy + r1 * Math.sin(a0)) + ' A' + r1 + ' ' + r1 + ' 0 ' + lg + ' 1 ' + fx(cx + r1 * Math.cos(a1)) + ' ' + fx(cy + r1 * Math.sin(a1)) + ' L' + fx(cx + r0 * Math.cos(a1)) + ' ' + fx(cy + r0 * Math.sin(a1)) + ' A' + r0 + ' ' + r0 + ' 0 ' + lg + ' 0 ' + fx(cx + r0 * Math.cos(a0)) + ' ' + fx(cy + r0 * Math.sin(a0)) + ' Z'; };
+      var un = String(d.unite || '');
+      if(kind === 'hn-gauge'){
+        var gv = Number(d.valeur), gm = Number(d.max) || 100; if(!isFinite(gv)) return null;
+        var gf = Math.max(0, Math.min(1, gv / gm)), gc = HNV_COL[d.couleur] || (gf >= 1 ? HNV_COL.rouge : HNV_COL.bleu), gs = '<svg width="220" height="130" viewBox="0 0 200 118" role="img"><path d="' + arcP(100, 100, 58, 80, -Math.PI, 0) + '" fill="' + TR + '"/>' + (gf > 0 ? '<path d="' + arcP(100, 100, 58, 80, -Math.PI, -Math.PI + gf * Math.PI) + '" fill="' + gc + '"/>' : '') + '<text x="100" y="86" text-anchor="middle" style="font-weight:700;font-size:22px">' + mdEsc(nf(gv) + (un ? ' ' + un : '')) + '</text><text x="100" y="104" text-anchor="middle" style="font-size:11px">' + mdEsc(Math.round(gf * 100) + ' % de ' + nf(gm) + (un ? ' ' + un : '')) + '</text></svg>';
+        return hnvBox(t + '<div class="hnviz-pie">' + gs + (d.label ? '<div class="hnviz-leg"><div>' + mdEsc(String(d.label)) + '</div></div>' : '') + '</div>', 'Indicateur\tValeur\tMax\tPart (%)\n' + [d.label || d.titre || '', gv, gm, Math.round(gf * 1000) / 10].join('\t'), { svg: true });
+      }
+      if(kind === 'hn-radial' && Array.isArray(d.items)){
+        var ri = d.items.slice(0, 5).map(function(it){ var v = Number(it && it.valeur), m = Number(it && it.max) || 100; return { l: String(it && it.label || ''), v: v, m: m, f: Math.max(0, Math.min(1, v / m)), c: HNV_COL[it && it.couleur] }; }).filter(function(x){ return isFinite(x.v); });
+        if(!ri.length) return null;
+        var rs = ri.map(function(x, i){ var r = 62 - i * 13, col = x.c || HNV_PAL[i % HNV_PAL.length], tr = '<circle cx="70" cy="70" r="' + r + '" fill="none" stroke="' + TR + '" stroke-width="9"/>', a = x.f >= 0.9999 ? '<circle cx="70" cy="70" r="' + r + '" fill="none" stroke="' + col + '" stroke-width="9"/>' : (x.f > 0 ? '<path d="M70 ' + (70 - r) + ' A' + r + ' ' + r + ' 0 ' + (x.f > 0.5 ? 1 : 0) + ' 1 ' + fx(70 + r * Math.sin(x.f * P2)) + ' ' + fx(70 - r * Math.cos(x.f * P2)) + '" fill="none" stroke="' + col + '" stroke-width="9" stroke-linecap="round"/>' : ''); return tr + a; }).join('');
+        var rl = ri.map(function(x, i){ return '<div><b style="background:' + (x.c || HNV_PAL[i % HNV_PAL.length]) + '"></b>' + mdEsc(x.l + ' : ' + nf(x.v) + (un ? ' ' + un : '') + ' / ' + nf(x.m) + ' (' + Math.round(x.f * 100) + ' %)') + '</div>'; }).join('');
+        return hnvBox(t + '<div class="hnviz-pie"><svg width="150" height="150" viewBox="0 0 140 140" role="img">' + rs + '</svg><div class="hnviz-leg">' + rl + '</div></div>', 'Libellé\tValeur\tMax\tPart (%)\n' + ri.map(function(x){ return [x.l, x.v, x.m, Math.round(x.f * 1000) / 10].join('\t'); }).join('\n'), { svg: true });
+      }
+      if(kind === 'hn-sunburst' && Array.isArray(d.groupes)){
+        var gr = d.groupes.slice(0, 6).map(function(g){ var ch = (Array.isArray(g && g.enfants) ? g.enfants : []).slice(0, 6).map(function(c){ return { l: String(c && c.label || ''), v: Math.max(0, Number(c && c.valeur) || 0) }; }).filter(function(c){ return c.v > 0; }), sm = ch.reduce(function(a, c){ return a + c.v; }, 0), v = ch.length ? sm : Math.max(0, Number(g && g.valeur) || 0); return { l: String(g && g.label || ''), v: v, ch: ch }; }).filter(function(g){ return g.v > 0; }), gt = gr.reduce(function(a, g){ return a + g.v; }, 0);
+        if(!gr.length) return null;
+        var sa = -Math.PI / 2, sp = '', sl = '', tsv = 'Groupe\tSous-élément\tValeur\n';
+        gr.forEach(function(g, i){ var col = HNV_PAL[i % HNV_PAL.length], e = sa + g.v / gt * P2;
+          sp += '<path d="' + arcP(80, 80, 24, 46, sa, e) + '" fill="' + col + '"><title>' + mdEsc(g.l + ' : ' + nf(g.v)) + '</title></path>';
+          var ca = sa; g.ch.forEach(function(c, j){ var ce = ca + c.v / gt * P2; sp += '<path d="' + arcP(80, 80, 48, 72, ca, ce) + '" fill="' + col + '" fill-opacity="' + (j % 2 ? .6 : .82) + '" stroke="#fff" stroke-width=".6"><title>' + mdEsc(g.l + ' › ' + c.l + ' : ' + nf(c.v)) + '</title></path>'; ca = ce; tsv += g.l + '\t' + c.l + '\t' + c.v + '\n'; });
+          if(!g.ch.length) tsv += g.l + '\t\t' + g.v + '\n';
+          sl += '<div><b style="background:' + col + '"></b>' + mdEsc(g.l) + ' : ' + mdEsc(nf(g.v) + (un ? ' ' + un : '')) + ' (' + (g.v / gt * 100).toFixed(1).replace('.', ',') + ' %)' + (g.ch.length ? '<div style="margin-left:18px;opacity:.85">' + g.ch.map(function(c){ return mdEsc(c.l + ' : ' + nf(c.v)); }).join(' · ') + '</div>' : '') + '</div>'; sa = e; });
+        return hnvBox(t + '<div class="hnviz-pie"><svg width="190" height="190" viewBox="0 0 160 160" role="img">' + sp + '<text x="80" y="84" text-anchor="middle" style="font-weight:700;font-size:10px">' + mdEsc(String(d.centre || nf(gt))) + '</text></svg><div class="hnviz-leg">' + sl + '</div></div>', tsv, { svg: true });
+      }
+      return null;
+    }
+    if(kind === 'hn-date'){
+      var MOIS = ['JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN', 'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE'], list = Array.isArray(d.items) ? d.items : [d], cards = [];
+      list.slice(0, 8).forEach(function(it){
+        it = it || {}; var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(it.date || '')); if(!m) return;
+        var mo = MOIS[(+m[2]) - 1]; if(!mo) return;
+        cards.push('<div class="hnviz-date"><div class="hnviz-cal"><small>' + mo + '</small><b>' + (+m[3]) + '</b><small>' + m[1] + '</small></div><div class="hnviz-dt"><b>' + mdEsc(String(it.titre || it.label || '')) + '</b>' + (it.detail ? '<div>' + mdEsc(String(it.detail)) + '</div>' : '') + '</div></div>');
+      });
+      if(!cards.length) return null;
+      return hnvBox((d.titre && Array.isArray(d.items) ? t : '') + cards.join(''), 'Échéance\tDate\tDétail\n' + list.slice(0, 8).map(function(it){ it = it || {}; return [it.titre || it.label || '', it.date || '', it.detail || ''].join('\t'); }).join('\n'));
+    }
+    if(kind === 'hn-kpi'){
+      var kl = (Array.isArray(d.items) ? d.items : [d]).slice(0, 6).filter(function(x){ return x && x.valeur != null; });
+      if(!kl.length) return null;
+      var kc = kl.map(function(x){ var v = Number(x.valeur), isn = isFinite(v), txt = isn ? v.toLocaleString('fr-CA', { minimumFractionDigits: (v % 1 ? 2 : 0), maximumFractionDigits: 2 }) : String(x.valeur), u = String(x.unite || d.unite || ''), col = HNV_COL[x.couleur] || HNV_COL.bleu;
+        return '<div class="hnviz-kpi" style="border-left-color:' + col + '"><small>' + mdEsc(String(x.label || x.titre || d.titre || '')) + '</small><b>' + mdEsc(txt) + (u ? ' <span>' + mdEsc(u) + '</span>' : '') + '</b>' + (x.detail ? '<em>' + mdEsc(String(x.detail)) + '</em>' : '') + '</div>'; }).join('');
+      return hnvBox((Array.isArray(d.items) ? t : '') + '<div class="hnviz-kpis">' + kc + '</div>', 'Indicateur\tValeur\tUnité\n' + kl.map(function(x){ return [x.label || x.titre || d.titre || '', x.valeur, x.unite || d.unite || ''].join('\t'); }).join('\n'));
+    }
+    if(kind === 'hn-formula'){
+      var fl = (Array.isArray(d.lignes) ? d.lignes : (d.formule ? [d.formule] : [])).slice(0, 8).map(function(x){ return String(x); }); if(!fl.length) return null;
+      var fh = fl.map(function(x, i){ var last = i === fl.length - 1; return '<div class="hnviz-fl">' + mdEsc(x) + (last && d.resultat ? ' = <span class="hnviz-box">' + mdEsc(String(d.resultat)) + '</span>' : '') + '</div>'; }).join('');
+      return hnvBox(t + fh, 'Formule\n' + fl.join('\n') + (d.resultat ? '\nRésultat\t' + d.resultat : ''));
     }
     if(kind === 'hn-org' && Array.isArray(d.niveaux) && d.niveaux.length){
       var W = 720, NW = 150, NH = 42, GY = 96, pos = {}, nodes = '', links = '', lv = d.niveaux.slice(0, 5);
