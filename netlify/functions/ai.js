@@ -771,6 +771,10 @@ async function run(event, O){
         console.log('ai empty (retry)', label, 'stop=' + out.why, 'in=' + out.tin, 'out=' + out.tout, 'blocs=' + JSON.stringify(out.btypes || {}));
         out = await call();
       }
+      if (!out.text && O.bg && !wantJson && rplan && !webFailed && Date.now() < deadline - 20000) {   // dernier recours en mode long : sans recherche web, tout le budget sert à rédiger
+        console.log('ai empty (dernier recours sans web)', label, 'stop=' + out.why, 'blocs=' + JSON.stringify(out.btypes || {}));
+        webFailed = true; out = await call();
+      }
       if (!out.text) { console.log('ai empty', label, 'stop=' + out.why, 'in=' + out.tin, 'out=' + out.tout, 'imgs=' + images.length, 'blocs=' + JSON.stringify(out.btypes || {})); lastErr = { code: 'empty', status: 502, message: 'L’analyse n’a pas abouti.' }; continue; }
       let data;
       if (wantJson) { data = parseJson(out.text); if (data === undefined) { lastErr = { code: 'bad_json', status: 502, message: 'Réponse illisible, réessayez.' }; continue; } }
