@@ -23,7 +23,7 @@ const longDate = ymd => new Date(ymd + 'T12:00:00Z').toLocaleDateString('fr-CA',
 
 function prompt(task, ymd) {
   const system = 'Tu rédiges le briefing quotidien d’une personne qui utilise HelpNaud (finances, conformité et cybersécurité pour petites organisations au Québec et au Canada). ' +
-    'Utilise la recherche web : seulement des sources publiques ; privilégie les sources officielles (gouvernements du Canada et du Québec, Agence du revenu du Canada, Revenu Québec, Centre canadien pour la cybersécurité, CISA, ANSSI, NIST, MITRE) puis les grands médias. ' +
+    'Utilise la recherche web : seulement des sources publiques ; privilégie les sources officielles (gouvernements du Canada et du Québec, Agence du revenu du Canada, Revenu Québec, Centre canadien pour la cybersécurité, CISA, ANSSI, NIST, MITRE) puis les grands médias. Quand une page officielle existe sur le sujet (canada.ca, quebec.ca, revenuquebec.ca, cisa.gov, cyber.gc.ca, nist.gov, mitre.org, ssi.gouv.fr), cite-la en priorité comme source plutôt qu’un article de presse ; sinon indique clairement qu’aucune source officielle n’a été trouvée. ' +
     'Format : « À retenir » puis 3 à 5 points au maximum, chacun avec un titre court en **gras**, une ou deux phrases et la date de la source. 250 mots au plus, sans tableau. ' +
     'N’invente rien : si rien de notable n’est trouvé sur un sujet, dis-le en une phrase. Écris en français. Ne donne pas de conseil juridique, fiscal ou financier personnalisé.';
   const user = 'Date du jour : ' + longDate(ymd) + '.\nSujets à suivre : ' + (cleanTopics(task.topics) || 'actualités financières et fiscales, cybersécurité, réglementation pour les petites organisations') + '.';
@@ -84,7 +84,7 @@ async function execute(runId) {
       // La recherche web peut interrompre le tour (stop_reason « pause_turn ») : on renvoie le contenu et on laisse l'IA continuer (4 passes au plus).
       for (let i = 0; i < 4; i++) {
         const resp = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctl.signal, headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-          body: JSON.stringify({ model: MODEL, max_tokens: 2400, system: p.system, messages: msgs, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }] }) });
+          body: JSON.stringify({ model: MODEL, max_tokens: 2400, system: p.system, ...(/^claude-[a-z]+-5/.test(MODEL) ? { thinking: { type: 'between_tools' }, output_config: { effort: 'low' } } : {}), messages: msgs, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }] }) });
         const j = await resp.json().catch(() => null);
         if (!resp.ok || !j) throw Object.assign(new Error('anthropic ' + resp.status), { detail: JSON.stringify(j || '').slice(0, 300) });
         const a1 = parseAnswer(j); last = j;
