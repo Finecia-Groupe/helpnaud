@@ -11775,6 +11775,16 @@
       var W = 720, NW = 150, NH = 46, GY = 100, pos = {}, nodes = '', links = '', lv = d.niveaux.slice(0, 5), LIN = (d.liens || []).slice(0, 30), hasSame = false;
       var wrapL = function(x){ var w = String(x).split(/\s+/), ls = [''], i; for(i = 0; i < w.length; i++){ var cur = ls[ls.length - 1]; if((cur + ' ' + w[i]).trim().length <= 22) ls[ls.length - 1] = (cur + ' ' + w[i]).trim(); else if(ls.length < 2) ls.push(w[i]); else { ls[1] = (ls[1] + ' ' + w[i]).trim(); } } return ls.map(function(l){ return l.length > 24 ? l.slice(0, 23) + '…' : l; }); };
       lv.forEach(function(row, i){ row = (row || []).slice(0, 6); var gap = W / row.length; row.forEach(function(n, j){ n = n || {}; var cx = gap * (j + 0.5), y = 14 + i * GY, ls = wrapL(n.label || n.id || ''); pos[n.id] = { x: cx, y: y, lv: i }; nodes += '<rect x="' + (cx - NW / 2) + '" y="' + y + '" width="' + NW + '" height="' + NH + '" rx="9" fill="' + (n.principal ? 'rgba(59,110,165,.25)' : 'rgba(120,130,150,.15)') + '" stroke="' + (n.principal ? '#3b6ea5' : '#7b8794') + '" stroke-width="' + (n.principal ? 2 : 1.3) + '"/><text text-anchor="middle" style="font-weight:' + (n.principal ? 700 : 500) + '">' + ls.map(function(l, k){ return '<tspan x="' + cx + '" y="' + (y + NH / 2 + 4 + (k - (ls.length - 1) / 2) * 14) + '">' + mdEsc(l) + '</tspan>'; }).join('') + '</text>'; }); });
+      /* Étiquette d’un lien qui saute un niveau : placée du côté du couloir où il y a le plus de place, coupée en lignes pour ne jamais recouvrir une boîte. */
+      var orgSkipLab = function(lab, ch, ym, lo, hi){
+        var leftLim = 4, rightLim = W - 4, q3;
+        for(q3 = lo + 1; q3 < hi; q3++){ var arr3 = lv[q3] || [], g3 = W / arr3.length; arr3.forEach(function(n3, j3){ var cx3 = g3 * (j3 + 0.5), l3 = cx3 - NW / 2, r3 = cx3 + NW / 2; if(r3 <= ch) leftLim = Math.max(leftLim, r3 + 6); else if(l3 >= ch) rightLim = Math.min(rightLim, l3 - 6); }); }
+        var availL = ch - 6 - leftLim, availR = rightLim - ch - 6, left = availL >= availR, avail = Math.max(40, left ? availL : availR), mc = Math.max(6, Math.floor(avail / 6.2));
+        var words = lab.split(/\s+/), ls = [''], i3;
+        for(i3 = 0; i3 < words.length; i3++){ var cur = ls[ls.length - 1], tryS = (cur + ' ' + words[i3]).trim(); if(tryS.length <= mc || !cur) ls[ls.length - 1] = tryS; else ls.push(words[i3]); }
+        var xx = left ? ch - 6 : ch + 6, y0 = ym + 4 - (ls.length - 1) * 6;
+        return '<text x="' + xx + '" y="' + y0 + '"' + (left ? ' text-anchor="end"' : '') + '>' + ls.map(function(t3, k3){ return '<tspan x="' + xx + '"' + (k3 ? ' dy="12"' : '') + '>' + t3 + '</tspan>'; }).join('') + '</text>';
+      };
       var used = {}, ST = '" fill="none" stroke="#7b8794" stroke-width="1.5"/>';
       LIN.forEach(function(l, k){ var a = pos[l && l.de], b = pos[l && l.vers]; if(!a || !b) return; var lab = l.label ? mdEsc(String(l.label)) : '';
         if(a.lv === b.lv){ hasSame = true; var key = 'r' + a.lv, n = used[key] = (used[key] || 0) + 1, yb = a.y + NH, dy = 14 + 11 * n;
@@ -11785,7 +11795,7 @@
           var okx = function(x){ for(var q2 = lo + 1; q2 < hi; q2++){ var arr = lv[q2] || [], g = W / arr.length; for(var j2 = 0; j2 < arr.length; j2++){ var cx2 = g * (j2 + 0.5); if(x > cx2 - NW / 2 - 6 && x < cx2 + NW / 2 + 6) return false; } } return true; };
           var ch = cands.filter(okx).sort(function(u, v){ return Math.abs(u - top.x) - Math.abs(v - top.x); })[0]; if(ch == null) ch = 10;
           var kk = used['s'] = (used['s'] || 0) + 1, g1 = top.y + NH + 14 + 4 * (kk % 3), g2 = bot.y - 14 - 4 * (kk % 3), ay = a.lv < b.lv ? 6 : -6;
-          links += '<path d="M' + top.x + ' ' + (top.y + NH) + ' V' + g1 + ' H' + ch + ' V' + g2 + ' H' + bot.x + ' V' + bot.y + ST + '<path d="M' + (bot.x - 4) + ' ' + (bot.y - 6) + ' L' + bot.x + ' ' + bot.y + ' L' + (bot.x + 4) + ' ' + (bot.y - 6) + '" fill="none" stroke="#7b8794" stroke-width="1.5"/>' + (lab ? '<text x="' + (ch > W - 200 ? ch - 5 : ch + 5) + '" y="' + ((g1 + g2) / 2 + 4) + '"' + (ch > W - 200 ? ' text-anchor="end"' : '') + '>' + lab + '</text>' : '');
+          links += '<path d="M' + top.x + ' ' + (top.y + NH) + ' V' + g1 + ' H' + ch + ' V' + g2 + ' H' + bot.x + ' V' + bot.y + ST + '<path d="M' + (bot.x - 4) + ' ' + (bot.y - 6) + ' L' + bot.x + ' ' + bot.y + ' L' + (bot.x + 4) + ' ' + (bot.y - 6) + '" fill="none" stroke="#7b8794" stroke-width="1.5"/>' + (lab ? orgSkipLab(lab, ch, (g1 + g2) / 2, lo, hi) : '');
           return;
         }
         var up = a.lv < b.lv, y1 = up ? a.y + NH : a.y, y2 = up ? b.y : b.y + NH, key = 'g' + Math.min(a.lv, b.lv), n = used[key] = (used[key] || 0) + 1, ym = Math.min(y1, y2) + Math.abs(y2 - y1) * (0.35 + 0.08 * ((n - 1) % 4)), ar = up ? -6 : 6;
@@ -14285,8 +14295,23 @@
     if(!c) return;
     if(c.plan) setAiCreditsTierId(c.plan);
     if(typeof c.used === 'number'){ aiCreditsUsed = c.used; saveAiCreditsUsage(c.used); }
+    if(c.windows && typeof c.windows === 'object'){ window.__hnWin = { t:Date.now(), ok:true, u5:c.windows.u5, l5:c.windows.l5, r5:c.windows.r5, uw:c.windows.uw, lw:c.windows.lw, rw:c.windows.rw }; }
     renderAiCreditsIndicator();
   }
+  /* Limites sur 5 heures et hebdomadaire (fenêtres glissantes) : lecture pour Réglages › Utilisation. */
+  window.__hnWinStatus = function(monthly, cb){
+    if(!(monthly > 0)) return;
+    if(window.__hnWinBusy || (window.__hnWin && Date.now() - window.__hnWin.t < 45000)) return;
+    window.__hnWinBusy = true;
+    aiServerSession().then(function(x){
+      if(!x) { window.__hnWinBusy = false; return; }
+      return Promise.resolve(x.sb.rpc('ai_window_status', { p_monthly: monthly })).then(function(r){
+        window.__hnWinBusy = false; var d = r && r.data;
+        window.__hnWin = (d && d.ok) ? { t:Date.now(), ok:true, u5:d.u5, l5:d.l5, r5:d.r5, uw:d.uw, lw:d.lw, rw:d.rw } : { t:Date.now(), ok:false };
+        try{ cb && cb(); }catch(e){}
+      });
+    }).catch(function(){ window.__hnWinBusy = false; window.__hnWin = { t:Date.now(), ok:false }; });
+  };
   /* Diagnostic visible : indique la vraie raison quand l'appel serveur à l'IA échoue (au lieu d'une réponse hors-ligne muette). */
   function hnAiErrNotice(err){
     var code = (err && err.code) || 'inconnue';
@@ -48833,6 +48858,7 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
       : code === 'upstream' ? "Le service d'IA est momentanément indisponible."
       : code === 'empty' ? "L'assistant n'a renvoyé aucune réponse."
       : (code === 'quota' || code === 'budget') ? "Les crédits IA sont épuisés."
+      : code === 'window' ? "La limite d'utilisation sur 5 heures ou hebdomadaire est atteinte (votre quota mensuel n'est pas épuisé)."
       : "La réponse n'a pas pu être complétée.";
     return "Erreur : " + why + " Réessayez dans un instant." + (code ? " (code : " + code + ")" : '');
   };
@@ -48842,6 +48868,7 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
       : code === 'image_rejected' ? "Une image est refusée (format ou taille)."
       : code === 'images_unavailable' ? "L'IA actuelle ne prend pas en charge les images."
       : (code === 'quota' || code === 'budget') ? "Les crédits IA sont épuisés."
+      : code === 'window' ? "La limite d'utilisation sur 5 heures ou hebdomadaire est atteinte."
       : code === 'timeout' ? "L'assistant a mis trop de temps à répondre."
       : "L'analyse n'a pas abouti" + (code ? " (code : " + code + ")" : '') + ".";
     return "⚠ " + why + " Vos fichiers sont conservés : cliquez sur ✎ sous votre message pour les remettre dans le brouillon, puis réessayez.";
@@ -50783,6 +50810,20 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
     var b = new Blob([JSON.stringify(out, null, 2)], { type:'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'helpnaud-donnees-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500); toast('Export téléchargé.');
   }
   function sw(id, on){ return '<label class="hnp-sw"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><i></i></label>'; }
+  /* Limites sur 5 heures et hebdomadaire : barre de consommation + moment où de l’espace se libère. */
+  function winHtml(monthly){
+    var W = window.__hnWin, fmt = function(ms, week){ try{ var d = new Date(ms), hm = d.toLocaleTimeString('fr-CA', { hour:'2-digit', minute:'2-digit' }); return week ? d.toLocaleDateString('fr-CA', { weekday:'long', day:'numeric', month:'long' }) + ' à ' + hm : hm; }catch(e){ return ''; } };
+    var box = function(title, used, lim, reset, week){
+      if(lim == null) return '<div class="hnp-box2"><b>' + title + '</b><small>Non limitée pour votre forfait.</small></div>';
+      var pc = Math.max(0, Math.min(100, Math.round((used || 0) / lim * 100)));
+      var sub = (used || 0) > 0 && reset ? (pc + ' % utilisé · de l’espace se libère ' + (week ? 'le ' : 'vers ') + fmt(reset, week)) : (pc + ' % utilisé · aucune utilisation récente');
+      return '<div class="hnp-box2"><b>' + title + '</b><div class="hnp-bar"><i style="width:' + pc + '%' + (pc >= 90 ? ';background:#c0392b' : '') + '"></i></div><small>' + sub + '</small></div>';
+    };
+    var out = '<p class="hint">En plus de votre quota mensuel, l’utilisation est répartie dans le temps : 5 heures glissantes et 7 jours glissants. Si une limite est atteinte, elle se libère progressivement, sans toucher à votre quota du mois.</p>';
+    if(monthly > 0 && typeof window.__hnWinStatus === 'function') window.__hnWinStatus(monthly, function(){ try{ if(cur === 'usage' && usageTab === 'apercu') render(); }catch(e){} });
+    if(W && W.ok) return out + box('Limite sur 5 heures', W.u5, W.l5, W.r5, false) + box('Limite hebdomadaire', W.uw, W.lw, W.rw, true);
+    return out + '<div class="hnp-row"><div class="hnp-l">Limite sur 5 heures · Limite hebdomadaire<small>' + (W ? 'Aucune donnée pour le moment.' : 'Chargement…') + '</small></div></div>';
+  }
   function secHtml(k){
     var p = J(PK, {}), w = who(), li = signedIn(), h = '';
     if(k === 'profil'){
@@ -50836,7 +50877,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
         h += '<h4>Votre forfait</h4><div class="hnp-row"><div class="hnp-l"><b>' + esc(li ? (planTxt().split(' — ')[0] || 'Forfait actuel') : 'Non connecté') + '</b><small>' + esc(li ? 'Gérez ou changez votre forfait à tout moment.' : 'Connectez-vous pour voir votre forfait.') + '</small></div><button type="button" class="btn" data-hnp="plans">Voir les forfaits</button></div>';
         h += '<h4>Limites de l’abonnement</h4><p class="hint">Utilisation partagée entre Assistant (chat), Code, Co-work, Consult, H-Web et les autres outils IA de HelpNaud. Pour augmenter votre quota d’utilisation, <a href="#" data-hnp="plans">passez à un forfait supérieur</a>.</p>';
         h += '<div class="hnp-box2"><b>Crédits IA du mois</b><div class="hnp-bar"><i style="width:' + wd + '"></i></div><small>' + esc(lbt || 'Aucune donnée pour le moment.') + '</small></div>';
-        h += '<div class="hnp-row"><div class="hnp-l">Limite sur 5 heures · Limite hebdomadaire<small>Bientôt disponible. Pour l’instant, votre quota est mensuel.</small></div></div>';
+        h += winHtml(left != null && mm ? +mm[2] : 0);
         h += '<h4>Crédits</h4><p class="hint">Achetez des crédits ou configurez la recharge automatique pour continuer à utiliser Assistant (Chat), Co-work, Code, H-Web et Consult lorsque vous atteignez vos limites d’utilisation.</p>';
         h += '<div class="hnp-row"><div class="hnp-l"><b>' + (left == null ? '—' : left + ' crédit' + (left > 1 ? 's' : '') + ' restant' + (left > 1 ? 's' : '')) + '</b><small>Solde du mois</small></div><button type="button" class="btn" data-hnp="more">Ajouter des crédits</button></div>';
         var tr = window.__hnTrrac;
