@@ -8280,7 +8280,7 @@
   var ABONNEMENTS_PLANS = [
     { nom:'Gratuit', prix:'0 USD', tagline:'Pour découvrir HelpNaud.ai',
       avantages:["Accès à Assistant, Co-work et Consult (tous les 42 domaines)","Rapports PDF de base","1 dossier/entreprise","1 utilisateur","Support communautaire (FAQ et documentation)"],
-      limites:"30 crédits IA par mois (environ 15 messages au palier Médiane) ; exports avec filigrane « Propulsé par HelpNaud.ai »." },
+      limites:"60 crédits IA gratuits le premier mois, puis 30 crédits IA gratuits chaque mois (environ 15 messages au palier Médiane) ; exports avec filigrane « Propulsé par HelpNaud.ai »." },
     { base:true, nom:'Base', prix:'De 5 à 20 USD, montant de votre choix, hors taxes', tagline:'Pour les petits budgets',
       avantages:["Vous choisissez votre montant, de 5 $ à 20 $ US","Crédits IA proportionnels au montant versé","Accès à Assistant, Co-work et Consult"],
       limites:"Montant compris entre 5 $ et 20 $ US (inclus). Au-delà, choisissez le forfait Essentiel ou un forfait supérieur." },
@@ -8443,9 +8443,15 @@
     try{ localStorage.setItem('helpnaud_credits_usage', JSON.stringify({ month: currentCreditsMonthKey(), count: count })); }catch(e){}
   }
   var aiCreditsUsed = loadAiCreditsUsage();
+  /* Plafond affiché : pour le forfait Gratuit, le serveur peut annoncer un plafond plus élevé (60 crédits le premier mois, bonus de bienvenue). */
+  function aiTierLimit(tier){
+    var base = tier.credits;
+    if(tier.id === 'gratuit' && base != null){ try{ var v = Number(localStorage.getItem('helpnaud_srv_limit')); if(v > base) return v; }catch(e){} }
+    return base;
+  }
   function renderAiCreditsIndicator(){
     var tier = getAiCreditsTier();
-    var limit = tier.credits;
+    var limit = aiTierLimit(tier);
     var text;
     var pct;
     if(limit == null){
@@ -8610,10 +8616,10 @@
     saveAiCreditsUsage(aiCreditsUsed);
     renderAiCreditsIndicator();
     var tier = getAiCreditsTier();
-    if(tier.credits != null && before <= tier.credits && aiCreditsUsed > tier.credits){
+    if(aiTierLimit(tier) != null && before <= aiTierLimit(tier) && aiCreditsUsed > aiTierLimit(tier)){
       showAiCreditsLimitNotice(addNoticeFn);
-    }else if(tier.credits != null && before < tier.credits * 0.85 && aiCreditsUsed >= tier.credits * 0.85 && typeof addNoticeFn === 'function'){
-      addNoticeFn('Besoin de plus d’utilisation ? Vous avez utilisé ' + Math.round(aiCreditsUsed / tier.credits * 100) + ' % de vos crédits IA mensuels (palier ' + tier.nom + '). Vous pouvez acheter des crédits à tout moment : Réglages > Crédits IA > Obtenir plus d’utilisation.');
+    }else if(aiTierLimit(tier) != null && before < aiTierLimit(tier) * 0.85 && aiCreditsUsed >= aiTierLimit(tier) * 0.85 && typeof addNoticeFn === 'function'){
+      addNoticeFn('Besoin de plus d’utilisation ? Vous avez utilisé ' + Math.round(aiCreditsUsed / aiTierLimit(tier) * 100) + ' % de vos crédits IA mensuels (palier ' + tier.nom + '). Vous pouvez acheter des crédits à tout moment : Réglages > Crédits IA > Obtenir plus d’utilisation.');
     }
   }
   var aiCreditsTierSelect = document.getElementById('ai-credits-tier-select');
@@ -8637,7 +8643,7 @@
     var el = e.target.closest ? e.target.closest('.ai-credits-mini-label') : null;
     if(!el) return;
     var tier = getAiCreditsTier();
-    if(tier.credits != null && aiCreditsUsed >= tier.credits) openAiCreditsModal();
+    if(aiTierLimit(tier) != null && aiCreditsUsed >= aiTierLimit(tier)) openAiCreditsModal();
   });
   renderAiCreditsIndicator();
 
@@ -14295,6 +14301,7 @@
     if(!c) return;
     if(c.plan) setAiCreditsTierId(c.plan);
     if(typeof c.used === 'number'){ aiCreditsUsed = c.used; saveAiCreditsUsage(c.used); }
+    try{ if(c.plan === 'gratuit' && typeof c.limit === 'number') localStorage.setItem('helpnaud_srv_limit', String(c.limit)); else if(c.plan && c.plan !== 'gratuit') localStorage.removeItem('helpnaud_srv_limit'); }catch(e){}
     if(c.windows && typeof c.windows === 'object'){ window.__hnWin = { t:Date.now(), ok:true, u5:c.windows.u5, l5:c.windows.l5, r5:c.windows.r5, uw:c.windows.uw, lw:c.windows.lw, rw:c.windows.rw }; }
     renderAiCreditsIndicator();
   }
