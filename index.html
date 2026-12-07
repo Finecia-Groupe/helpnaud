@@ -14413,9 +14413,93 @@
     var x = document.createElement('button'); x.type = 'button'; x.className = 'btn primary'; x.textContent = 'Fermer'; x.style.marginLeft = '8px'; x.onclick = function(){ ov.remove(); };
     bx.appendChild(h); bx.appendChild(p); bx.appendChild(c); bx.appendChild(x); ov.appendChild(bx); document.body.appendChild(ov);
   }
+
+  /* ===== F-i-Stat : mémoire des conversations par membre (30 jours) =====
+     Stockage local lié au compte connecté (clé distincte par membre : un autre membre sur le même appareil ne voit rien).
+     Les conversations sans activité depuis 30 jours sont effacées automatiquement. Jamais envoyé ailleurs que vers l’IA, comme avant. */
+  (function(){
+    var MAX_AGE = 30 * 86400000, MAX_CONV = 60, uid = null, rdy = null;
+    try{ uid = localStorage.getItem('hn_fs_uid') || null; }catch(e){}
+    function subOf(t){ try{ var p = String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); while(p.length % 4) p += '='; return JSON.parse(atob(p)).sub || null; }catch(e){ return null; } }
+    function key(){ return 'hn_fistat_v1:' + (uid || 'local'); }
+    function raw(){ try{ var o = JSON.parse(localStorage.getItem(key()) || 'null'); return o && Array.isArray(o.convs) ? o : { cur:null, convs:[] }; }catch(e){ return { cur:null, convs:[] }; } }
+    function put(o){ try{ localStorage.setItem(key(), JSON.stringify(o)); return true; }catch(e){ return false; } }
+    function purge(o){ var lim = Date.now() - MAX_AGE, n0 = o.convs.length; o.convs = o.convs.filter(function(c){ return (c.ts || c.created || 0) > lim; }).sort(function(a, b){ return b.ts - a.ts; }).slice(0, MAX_CONV); if(o.cur && !o.convs.some(function(c){ return c.id === o.cur; })) o.cur = null; return n0 - o.convs.length; }
+    function load(){ var o = raw(); if(purge(o)) put(o); return o; }
+    function priv(){ return !!window.__hnIncognito || document.documentElement.classList.contains('hn-incognito'); }
+    function clean(ms){ var out = []; (ms || []).forEach(function(m){ if(m && typeof m.content === 'string' && (m.role === 'user' || m.role === 'assistant')) out.push({ role:m.role, content:m.content }); }); return out.slice(-80); }
+    var FS = {
+      ready:function(){
+        if(rdy) return rdy;
+        rdy = new Promise(function(res){
+          var done = false; function fin(){ if(!done){ done = true; res(uid); } }
+          setTimeout(fin, 4000);
+          try{ Promise.resolve(typeof window.__hnAiToken === 'function' ? window.__hnAiToken() : null).then(function(t){ var u = t ? subOf(t) : null; if(u){ uid = u; try{ localStorage.setItem('hn_fs_uid', u); }catch(e){} } fin(); }, fin); }catch(e){ fin(); }
+        });
+        return rdy;
+      },
+      list:function(){ return load().convs; },
+      get:function(id){ return load().convs.filter(function(c){ return c.id === id; })[0] || null; },
+      cur:function(){ return load().cur; },
+      setCur:function(id){ var o = load(); o.cur = id || null; put(o); },
+      newId:function(){ return 'fs' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
+      save:function(id, messages, title){
+        if(priv() || !id) return false;
+        setTimeout(function(){ try{ FS.push(id); }catch(e){} }, 1200);
+        var o = load(), c = o.convs.filter(function(x){ return x.id === id; })[0], now = Date.now();
+        if(!c){ c = { id:id, created:now, title:'' }; o.convs.push(c); }
+        c.messages = clean(messages); c.ts = now;
+        if(title && !c.title) c.title = String(title).replace(/\s+/g, ' ').trim().slice(0, 70);
+        if(!c.title){ var u = c.messages.filter(function(m){ return m.role === 'user'; })[0]; c.title = u ? u.content.replace(/\s+/g, ' ').trim().slice(0, 70) : 'Conversation'; }
+        o.cur = id; purge(o); return put(o);
+      },
+      del:function(id){ var o = load(); o.convs = o.convs.filter(function(c){ return c.id !== id; }); if(o.cur === id) o.cur = null; put(o); try{ var sb = cloud(); if(sb) sb.rpc('fistat_hide', { p_conv:id }).then(function(){}, function(){}); }catch(e){} },
+      pending:function(id){ try{ var a = JSON.parse(localStorage.getItem('hn_ai_jobs') || '[]'); return a.some(function(r){ return r && r.ctx && r.ctx.scope === 'hstatis' && (!id || r.ctx.convId === id); }); }catch(e){ return false; } },
+      deliver:function(convId, text){
+        try{
+          var o = load(), c = o.convs.filter(function(x){ return x.id === convId; })[0]; if(!c) return false;
+          var lm = c.messages[c.messages.length - 1];
+          if(!(lm && lm.role === 'assistant' && lm.content === text)){ c.messages.push({ role:'assistant', content:text }); c.ts = Date.now(); put(o); }
+          var B = window.__hnHstatisBridge; if(B && B.current && B.current() === convId && B.reload) B.reload();
+          return true;
+        }catch(e){ return false; }
+      }
+    };
+    /* Synchronisation (comptes d’équipe FGH-Colab) : mêmes conversations sur tous les appareils du membre + contrôle autorisé. */
+    var reg = false, timers = {};
+    function cloud(){ try{ return (!priv() && typeof fghlabSb !== 'undefined' && fghlabSb && (fghlabCloudRole === 'owner' || fghlabCloudRole === 'admin' || fghlabCloudRole === 'member')) ? fghlabSb : null; }catch(e){ return null; } }
+    function who(){ try{ var m = typeof getActiveFghlabMember === 'function' ? getActiveFghlabMember() : null; return (m && m.name) || (fghlabCloudRole === 'owner' ? 'Propriétaire' : ''); }catch(e){ return ''; } }
+    FS.cloud = function(){ return !!cloud(); };
+    FS.push = function(id){
+      var sb = cloud(); if(!sb) return Promise.resolve(false);
+      var c = FS.get(id); if(!c) return Promise.resolve(false);
+      clearTimeout(timers[id]);
+      return new Promise(function(res){ timers[id] = setTimeout(function(){
+        var p = reg ? Promise.resolve() : Promise.resolve(sb.rpc('fistat_register', { p_label:who() })).then(function(r){ if(!r || !r.error) reg = true; });
+        p.then(function(){ return sb.rpc('fistat_put', { p_conv:c.id, p_title:c.title || '', p_messages:c.messages || [], p_created_ms:c.created || null }); }).then(function(r){ res(!(r && r.error)); }, function(){ res(false); });
+      }, 300); });
+    };
+    FS.sync = function(){
+      var sb = cloud(); if(!sb) return Promise.resolve(false);
+      return Promise.resolve(sb.rpc('fistat_register', { p_label:who() })).then(function(r){ if(!r || !r.error) reg = true; return sb.rpc('fistat_list_mine'); }).then(function(r){
+        var rows = (r && r.data) || [], seen = {}, changed = false, o = load();
+        rows.forEach(function(x){
+          seen[x.conv_id] = 1; var c = o.convs.filter(function(y){ return y.id === x.conv_id; })[0];
+          if(!c || (x.updated_ms || 0) > (c.ts || 0)){ if(!c){ c = { id:x.conv_id }; o.convs.push(c); } c.title = x.title || c.title || ''; c.messages = clean(x.messages); c.created = x.created_ms || Date.now(); c.ts = x.updated_ms || Date.now(); changed = true; }
+        });
+        purge(o); if(changed) put(o);
+        o.convs.forEach(function(c){ if(!seen[c.id]) FS.push(c.id); });
+        try{ if(changed && FS.onChange) FS.onChange(); }catch(e){}
+        return true;
+      }).catch(function(){ return false; });
+    };
+    window.__hnFs = FS;
+    try{ FS.ready().then(function(){ FS.list(); [2500, 9000, 25000].forEach(function(t){ setTimeout(function(){ if(cloud() && !FS._synced){ FS._synced = true; FS.sync(); } }, t); }); }); }catch(e){}
+  })();
   /* Ajoute la réponse à la conversation d'origine (ouverte à l'écran ou seulement enregistrée). */
   function hnJobDeliver(ctx, text){
     try{
+      if(ctx && ctx.scope === 'hstatis') return !!(window.__hnFs && window.__hnFs.deliver(ctx.convId, text));
       if(!ctx || !ctx.scope || !ctx.convId) return false;
       var api = window.__hnConvAPI && window.__hnConvAPI[ctx.scope]; if(!api) return false;
       var cfg = api.cfg;
@@ -30100,7 +30184,9 @@
     var hstatisDomainBadge = document.getElementById('hstatis-domain-badge');
     if(!hstatisLog || !hstatisForm || !hstatisInput) return;
     var hstatisDomain = null; // objet de HSTATIS_DOMAINS, ou null (généraliste)
-    var hstatisHistory = []; // {role:'user'|'assistant', content:string} — historique local, non persisté
+    var hstatisHistory = []; // {role:'user'|'assistant', content:string} — conservé 30 jours par membre (voir __hnFs)
+    var hstatisConvId = null;
+    function fsSave(){ try{ if(hstatisConvId && window.__hnFs) window.__hnFs.save(hstatisConvId, hstatisHistory); }catch(e){} try{ fsRefreshList(); }catch(e){} }
     var HSTATIS_MAX_CHARS = 12000;
     var HSTATIS_DEFAULT_SUGGESTIONS = ["Choisissez un domaine ci-dessus pour des suggestions ciblées", "Comment interpréter une p-value ?", "Quelle est la différence entre corrélation et causalité ?"];
 
@@ -30194,7 +30280,9 @@
     // dans le fil, UI jamais bloquée (même dégradation que Consult dans ce bac à sable).
     function submitHstatis(q, opts){
       opts = opts || {};
+      if(!hstatisConvId && window.__hnFs) hstatisConvId = window.__hnFs.newId();
       hstatisHistory.push({ role:'user', content:q });
+      fsSave();
       var attachment = hstatisPending.slice();
       hstatisHistory[hstatisHistory.length - 1].atts = attachment;
       window.hnAttShow(hstatisLog, attachment);
@@ -30203,7 +30291,7 @@
       incrementAiCredits(function(t){ addHstatisMsg(t, 'bot'); }, 1 + researchExtraCost('hstatis') + window.hnAttCredit(hstatisPending).extra);
       researchAnnounce('hstatis', function(t){ addHstatisMsg(t, 'bot'); });
       var thinkingEl = addHstatisMsg('Réflexion…', 'bot');
-      var gen = beginGen('hstatis-form', thinkingEl, function(t){ hstatisHistory.push({ role:'assistant', content: t ? (t + ' [réponse interrompue]') : '(Réponse interrompue.)' }); });
+      var gen = beginGen('hstatis-form', thinkingEl, function(t){ hstatisHistory.push({ role:'assistant', content: t ? (t + ' [réponse interrompue]') : '(Réponse interrompue.)' }); fsSave(); });
       var suggestionsAfter = hstatisDomain ? hstatisDomain.suggestions : HSTATIS_DEFAULT_SUGGESTIONS;
       sampleReady.then(function(){
         if(gen.cancelled) return;
@@ -30222,13 +30310,14 @@
         if(hs.length && hs[hs.length - 1].role === 'user') hs[hs.length - 1].content = prefix + researchPromptInstruction('hstatis') + "\n\nQuestion : " + q + attText;
         else hs.push({ role:'user', content: prefix + researchPromptInstruction('hstatis') + "\n\nQuestion : " + q + attText });
         while(hs.length && hs[0].role !== 'user') hs.shift();
-        var hsOpts = { modelTier:'default', cache:false, researchView:'hstatis' }; try{ var xp = document.getElementById('hstatis-expertplus'); if(xp && xp.checked) hsOpts.expert = true; }catch(e){}
+        var hsOpts = { modelTier:'default', cache:false, researchView:'hstatis', jobCtx:(hstatisConvId && !window.__hnIncognito ? { scope:'hstatis', convId:hstatisConvId } : undefined) }; try{ var xp = document.getElementById('hstatis-expertplus'); if(xp && xp.checked) hsOpts.expert = true; }catch(e){}
         var hsImgs = window.hnAttFiles(hsTh); if(hsImgs) hsOpts.images = hsImgs;
         sampleCap(hs, hsOpts).then(function(res){
           if(gen.cancelled) return;
           gen.end();
           var reponse = (res && typeof res.text === 'string' && res.text.trim()) ? res.text.trim() : "Je n'ai pas pu formuler de réponse claire à cette question.";
           hstatisHistory.push({ role:'assistant', content: reponse });
+          fsSave();
           setMsgText(thinkingEl, reponse);
           fillHstatisSuggestRow(suggestionsAfter);
           if(opts.voiceReply) autoSpeakBubble(thinkingEl);
@@ -30251,7 +30340,142 @@
     var hstatisBtnAttach = document.getElementById('hstatis-btn-attach');
     var HSTATIS_ATTACH_SUGGESTIONS = ['Résumé général', 'Résumé exécutif', "Qu'en penses-tu ?"];
     window.__hnAttReg = window.__hnAttReg || {};
-    window.__hnHstatisBridge = { history:function(){ return hstatisHistory.slice(); }, restore:function(items){ hstatisHistory.length = 0; hstatisLog.innerHTML = ''; hstatisLog.dataset.ready = '1'; (items || []).forEach(function(x){ hstatisHistory.push({ role:x.role, content:x.content }); addHstatisMsg(x.content, x.role === 'user' ? 'user' : 'bot'); }); hstatisLog.scrollTop = hstatisLog.scrollHeight; }, clear:function(){ hstatisHistory.length = 0; hstatisLog.innerHTML = ''; hstatisLog.dataset.ready = '1'; addHstatisMsg("Nouvelle conversation F-i-Stat. Posez votre question ou choisissez un domaine.", 'bot'); fillHstatisSuggestRow(HSTATIS_DEFAULT_SUGGESTIONS); } };
+    function fsShow(items){
+      hstatisHistory.length = 0; hstatisLog.innerHTML = ''; hstatisLog.dataset.ready = '1';
+      (items || []).forEach(function(x){ hstatisHistory.push({ role:x.role, content:x.content }); addHstatisMsg(x.content, x.role === 'user' ? 'user' : 'bot'); });
+      var last = hstatisHistory[hstatisHistory.length - 1];
+      if(last && last.role === 'user' && window.__hnFs && window.__hnFs.pending(hstatisConvId)) addHstatisMsg('⏳ Analyse en cours… La réponse s’ajoutera ici dès qu’elle sera prête.', 'bot');
+      hstatisLog.scrollTop = hstatisLog.scrollHeight;
+    }
+    function fsOpen(id){
+      var c = window.__hnFs && window.__hnFs.get(id); if(!c) return false;
+      hstatisConvId = id; window.__hnFs.setCur(id); fsShow(c.messages); fsRefreshList(); return true;
+    }
+    function fsFresh(){
+      hstatisConvId = null; if(window.__hnFs) window.__hnFs.setCur(null);
+      hstatisHistory.length = 0; hstatisLog.innerHTML = ''; hstatisLog.dataset.ready = '1';
+      addHstatisMsg("Nouvelle conversation F-i-Stat. Posez votre question ou choisissez un domaine.", 'bot'); fillHstatisSuggestRow(HSTATIS_DEFAULT_SUGGESTIONS); fsRefreshList();
+    }
+    window.__hnHstatisBridge = { history:function(){ return hstatisHistory.slice(); }, current:function(){ return hstatisConvId; },
+      reload:function(){ if(hstatisConvId) fsOpen(hstatisConvId); },
+      restore:function(items){ fsShow(items); fsSave(); },
+      clear:function(){ if(hstatisConvId && window.__hnFs) window.__hnFs.del(hstatisConvId); fsFresh(); } };
+    /* Liste « Mes conversations » (30 jours) */
+    var fsPanel = null, fsBtn = null;
+    function fsDate(t){ try{ return new Date(t).toLocaleDateString('fr-CA') + ' ' + new Date(t).toLocaleTimeString('fr-CA', { hour:'2-digit', minute:'2-digit' }); }catch(e){ return ''; } }
+    function fsRefreshList(){
+      if(!fsBtn || !window.__hnFs) return;
+      var L = window.__hnFs.list(); fsBtn.textContent = '🕘 Mes conversations (' + L.length + ')';
+      if(!fsPanel || fsPanel.hidden) return;
+      fsPanel.innerHTML = '';
+      var top = document.createElement('div'); top.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px';
+      var nb = document.createElement('button'); nb.type = 'button'; nb.className = 'btn'; nb.textContent = '＋ Nouvelle conversation'; nb.onclick = function(){ fsFresh(); };
+      var hint = document.createElement('span'); hint.className = 'hint'; hint.style.margin = '0'; hint.textContent = 'Visibles par vous seul. Effacées automatiquement après 30 jours sans activité.';
+      top.appendChild(nb); top.appendChild(hint); fsPanel.appendChild(top);
+      if(!L.length){ var em = document.createElement('div'); em.className = 'hint'; em.textContent = 'Aucune conversation enregistrée pour le moment.'; fsPanel.appendChild(em); return; }
+      L.forEach(function(c){
+        var row = document.createElement('div'); row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;margin-top:5px' + (c.id === hstatisConvId ? ';background:var(--surface-2,rgba(0,0,0,.04))' : '');
+        var ob = document.createElement('button'); ob.type = 'button'; ob.className = 'btn'; ob.style.cssText = 'flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; ob.textContent = c.title || 'Conversation'; ob.onclick = function(){ fsOpen(c.id); };
+        var dt = document.createElement('span'); dt.className = 'hint'; dt.style.cssText = 'margin:0;white-space:nowrap'; dt.textContent = fsDate(c.ts);
+        var db = document.createElement('button'); db.type = 'button'; db.className = 'btn'; db.textContent = '🗑'; db.setAttribute('aria-label', 'Supprimer cette conversation');
+        db.onclick = function(){ if(!window.confirm('Supprimer définitivement cette conversation ?')) return; window.__hnFs.del(c.id); if(c.id === hstatisConvId) fsFresh(); else fsRefreshList(); };
+        row.appendChild(ob); row.appendChild(dt); row.appendChild(db); fsPanel.appendChild(row);
+      });
+    }
+    (function(){
+      var bar = hstatisLog.parentNode && hstatisLog.parentNode.querySelector('.chat-mini-bar'); if(!bar || !window.__hnFs) return;
+      fsBtn = document.createElement('button'); fsBtn.type = 'button'; fsBtn.className = 'btn'; fsBtn.style.cssText = 'margin-left:8px;font-size:12.5px;padding:4px 10px'; fsBtn.textContent = '🕘 Mes conversations';
+      bar.appendChild(fsBtn);
+      fsPanel = document.createElement('div'); fsPanel.hidden = true; fsPanel.style.cssText = 'margin:6px 0 8px;max-height:260px;overflow:auto'; hstatisLog.parentNode.insertBefore(fsPanel, hstatisLog);
+      fsBtn.onclick = function(){ fsPanel.hidden = !fsPanel.hidden; fsRefreshList(); try{ window.__hnFs.sync(); }catch(e){} };
+      window.__hnFs.onChange = function(){ fsRefreshList(); if(!hstatisHistory.length){ var c0 = window.__hnFs.cur(); if(c0) fsOpen(c0); } };
+      var fsNote = document.createElement('div'); fsNote.className = 'hint'; fsNote.hidden = true; fsNote.style.cssText = 'margin:4px 2px';
+      fsNote.textContent = 'ℹ️ Conversations F-i-Stat conservées 30 jours. Le propriétaire et les administrateurs autorisés peuvent les consulter pour un contrôle d’usage (chaque consultation est journalisée). Usage réservé aux besoins de FINECIA GROUPE.';
+      hstatisLog.parentNode.insertBefore(fsNote, fsPanel);
+      var wBtn = null, wPanel = null, wCan = null;
+      function wCheck(){
+        var sb = window.__hnFs.cloud() ? fghlabSb : null; fsNote.hidden = !sb; if(!sb || wBtn) return;
+        Promise.resolve(sb.rpc('fistat_watch_can')).then(function(r){
+          if(!(r && r.data === true) || wBtn) return;
+          wBtn = document.createElement('button'); wBtn.type = 'button'; wBtn.className = 'btn'; wBtn.style.cssText = 'margin-left:8px;font-size:12.5px;padding:4px 10px'; wBtn.textContent = '🔎 Suivi équipe';
+          bar.appendChild(wBtn);
+          wPanel = document.createElement('div'); wPanel.hidden = true; wPanel.style.cssText = 'margin:6px 0 8px;max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px'; hstatisLog.parentNode.insertBefore(wPanel, hstatisLog);
+          wBtn.onclick = function(){ wPanel.hidden = !wPanel.hidden; if(!wPanel.hidden) wMembers(); };
+        }, function(){});
+      }
+      function wEl(tag, txt, cls){ var e = document.createElement(tag); if(txt != null) e.textContent = txt; if(cls) e.className = cls; return e; }
+      function wErr(er){ var m = (er && (er.message || er.details)) || 'Accès refusé.'; try{ window.hnNote(m); }catch(e){ alert(m); } }
+      function wHead(t, back){ wPanel.innerHTML = ''; var h = wEl('div'); h.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap'; if(back){ var bb = wEl('button', '← Retour', 'btn'); bb.type = 'button'; bb.onclick = back; h.appendChild(bb); } h.appendChild(wEl('b', t)); wPanel.appendChild(h); return h; }
+      function wMembers(){
+        var sb = fghlabSb; wHead('Suivi des conversations F-i-Stat');
+        var isOwner = fghlabCloudRole === 'owner';
+        wPanel.appendChild(wEl('div', 'Réservé au contrôle d’usage. Un motif est demandé et chaque consultation est inscrite au journal.', 'hint'));
+        sb.rpc('fistat_watch_members').then(function(r){
+          if(r.error) return wErr(r.error);
+          var L = r.data || []; if(!L.length) wPanel.appendChild(wEl('div', 'Aucune conversation d’équipe pour le moment.', 'hint'));
+          L.forEach(function(m){
+            var row = wEl('div'); row.style.cssText = 'display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:8px;margin-top:5px';
+            var b = wEl('button', (m.label || 'Membre') + ' · ' + m.role, 'btn'); b.type = 'button'; b.style.cssText = 'flex:1;text-align:left'; b.onclick = function(){ wAsk(m); };
+            row.appendChild(b); row.appendChild(wEl('span', m.convs + ' conv. · ' + fsDate(m.last_ms), 'hint')); wPanel.appendChild(row);
+          });
+          if(isOwner){
+            var bt = wEl('div'); bt.style.cssText = 'display:flex;gap:8px;margin-top:10px;flex-wrap:wrap';
+            var ba = wEl('button', '🛡️ Autorisations de suivi (administrateurs)', 'btn'); ba.type = 'button'; ba.onclick = wAdmins;
+            var bj = wEl('button', '📜 Journal des consultations', 'btn'); bj.type = 'button'; bj.onclick = wAudit; bt.appendChild(ba); bt.appendChild(bj); wPanel.appendChild(bt);
+          }
+        });
+      }
+      function wAsk(m){
+        window.hnAskText('Motif du contrôle (obligatoire, journalisé)', '', { ok:'Consulter' }).then(function(reason){
+          reason = (reason || '').trim(); if(!reason) return; if(reason.length < 5){ wErr({ message:'Motif trop court (5 caractères minimum).' }); return; }
+          fghlabSb.rpc('fistat_watch_list', { p_user:m.user_id, p_reason:reason }).then(function(r){
+            if(r.error) return wErr(r.error);
+            wHead((m.label || 'Membre') + ' — conversations', wMembers);
+            (r.data || []).forEach(function(c){
+              var row = wEl('div'); row.style.cssText = 'display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:8px;margin-top:5px';
+              var b = wEl('button', (c.title || 'Conversation') + (c.hidden ? ' (retirée par le membre)' : ''), 'btn'); b.type = 'button'; b.style.cssText = 'flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+              b.onclick = function(){ fghlabSb.rpc('fistat_watch_get', { p_user:m.user_id, p_conv:c.conv_id, p_reason:reason }).then(function(g){ if(g.error) return wErr(g.error); wView(m, c, g.data); }); };
+              row.appendChild(b); row.appendChild(wEl('span', c.msgs + ' msg · ' + fsDate(c.updated_ms), 'hint')); wPanel.appendChild(row);
+            });
+          });
+        });
+      }
+      function wView(m, c, d){
+        var ov = document.createElement('div'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.style.cssText = 'position:fixed;inset:0;z-index:200000;background:rgba(10,20,34,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+        var bx = document.createElement('div'); bx.style.cssText = 'background:var(--surface,#fff);color:var(--ink,#16304A);border-radius:16px;max-width:820px;width:100%;max-height:88vh;overflow:auto;padding:16px';
+        bx.appendChild(wEl('b', 'Lecture seule — ' + (m.label || 'Membre') + ' · ' + ((d && d.title) || c.title || 'Conversation')));
+        var txt = ((d && d.messages) || []).map(function(x){ return (x.role === 'user' ? 'MEMBRE' : 'F-i-Stat') + ' :\n' + x.content; }).join('\n\n———\n\n');
+        var pre = wEl('div', txt); pre.style.cssText = 'white-space:pre-wrap;margin:10px 0;line-height:1.5';
+        var cb = wEl('button', 'Copier', 'btn'); cb.type = 'button'; cb.onclick = function(){ try{ navigator.clipboard.writeText(txt); }catch(e){} };
+        var xb = wEl('button', 'Fermer', 'btn primary'); xb.type = 'button'; xb.style.marginLeft = '8px'; xb.onclick = function(){ ov.remove(); };
+        bx.appendChild(pre); bx.appendChild(cb); bx.appendChild(xb); ov.appendChild(bx); document.body.appendChild(ov);
+      }
+      function wAdmins(){
+        wHead('Autorisation de suivi F-i-Stat', wMembers);
+        wPanel.appendChild(wEl('div', 'Un administrateur autorisé peut consulter les conversations des membres (jamais celles du propriétaire). Retirez l’autorisation à tout moment. Un administrateur apparaît ici après sa première connexion à F-i-Stat.', 'hint'));
+        fghlabSb.rpc('fistat_watch_admins').then(function(r){
+          if(r.error) return wErr(r.error); var L = r.data || []; if(!L.length) wPanel.appendChild(wEl('div', 'Aucun administrateur connu pour le moment.', 'hint'));
+          L.forEach(function(a){
+            var row = wEl('label'); row.style.cssText = 'display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:8px;margin-top:5px';
+            var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!a.granted;
+            cb.onchange = function(){ fghlabSb.rpc('fistat_watch_grant', { p_user:a.user_id, p_on:cb.checked }).then(function(g){ if(g.error){ cb.checked = !cb.checked; wErr(g.error); } else window.hnNote(cb.checked ? 'Autorisation de suivi accordée.' : 'Autorisation de suivi retirée.'); }); };
+            row.appendChild(cb); row.appendChild(wEl('span', (a.label || 'Administrateur') + ' — autorisation de suivi F-i-Stat')); wPanel.appendChild(row);
+          });
+        });
+      }
+      function wAudit(){
+        wHead('Journal des consultations', wMembers);
+        fghlabSb.rpc('fistat_audit_list', { p_limit:100 }).then(function(r){
+          if(r.error) return wErr(r.error); var L = r.data || []; if(!L.length) wPanel.appendChild(wEl('div', 'Aucune consultation enregistrée.', 'hint'));
+          L.forEach(function(a){ var row = wEl('div', fsDate(a.at_ms) + ' · ' + (a.viewer_label || '?') + ' (' + a.viewer_role + ') · ' + a.action + (a.target_label ? ' · ' + a.target_label : '') + (a.reason ? ' · « ' + a.reason + ' »' : '')); row.style.cssText = 'font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--line)'; wPanel.appendChild(row); });
+        });
+      }
+      [3000, 10000, 26000].forEach(function(t){ setTimeout(wCheck, t); });
+      window.__hnFs.ready().then(function(){
+        fsRefreshList();
+        var cur = window.__hnFs.cur(); if(cur && !hstatisHistory.length) fsOpen(cur);
+      });
+    })();
     window.__hnAttReg['hstatis-form'] = { list:function(){ return hstatisPending; }, hist:function(){ return hstatisHistory.slice(-11); }, input:'hstatis-input', row:function(){ return document.getElementById('hstatis-attach-chip-row'); }, render:function(){ renderHstatisChips(); } };
     function renderHstatisChips(){ window.hnAttChips(hstatisChipRow, hstatisPending, renderHstatisChips); }
     function openHstatisPicker(mode){
@@ -41018,6 +41242,25 @@
     }
 
     showView(startView);
+    /* F-i-Stat : si une analyse y est en cours (actualisation de la page), on y retourne au lieu de rester sur le tableau de bord. */
+    try{
+      if(window.__hnFs && window.__hnFs.pending()){
+        var fsTry = 0, fsT = setInterval(function(){
+          fsTry++;
+          try{
+            var vf = document.getElementById('view-fghlab');
+            if(vf && !vf.hidden){
+              clearInterval(fsT);
+              if(typeof selectFghlabTool === 'function') selectFghlabTool('hstatis', { noClose:true });
+              var tb = document.getElementById('hstatis-tab-chat'); if(tb) tb.click();
+              return;
+            }
+            if(typeof showView === 'function') showView('fghlab');
+          }catch(e){}
+          if(fsTry >= 14) clearInterval(fsT);
+        }, 800);
+      }
+    }catch(e){}
     try{ hnrInit('assistant', 'chat-form'); hnrInit('cowork', 'cowork-discuss-form'); hnrInit('hstat', 'hstat-form'); hnoBoot(startView); }catch(e){}
     renderResolutions('');
     renderAll();
@@ -49288,11 +49531,11 @@ html.hn-private-tab .hn-side-btn, html.hn-private-tab #hn-side-open{ display:non
       sep();
       if(can) item(IC.arch, 'Archiver', function(){ if(ad.archive()){ closeMenu(); toast('Conversation archivée. Retrouvez-la dans Historique › Archivées.'); } else toast(ad.note || 'Envoyez d’abord un message.'); }, { disabled:!has });
       item(IC.trash, ad.del, function(){
-        var msg = ad.persist ? 'Supprimer définitivement cette conversation ?' : 'Effacer cette conversation ? Elle n’est enregistrée nulle part.';
+        var msg = ad.persist ? 'Supprimer définitivement cette conversation ?' : 'Effacer cette conversation ? Elle sera supprimée de votre historique F-i-Stat.';
         if(!window.confirm(msg)) return; closeMenu(); ad.remove(); toast(ad.persist ? 'Conversation supprimée.' : 'Conversation effacée.');
       }, { danger:true, disabled:!has });
       if(can){ sep(); item(IC.folder, 'Déplacer vers un projet', projects, { arrow:true, disabled:!has }); }
-      if(!ad.persist) m.appendChild(mk('div', 'hn-mn-note', 'F-i-Stat n’enregistre rien sur cet appareil : renommer, épingler, archiver et classer ne s’appliquent pas.'));
+      if(!ad.persist) m.appendChild(mk('div', 'hn-mn-note', 'F-i-Stat garde vos conversations 30 jours, visibles par vous seul (bouton « Mes conversations »). Renommer, épingler, archiver et classer ne s’appliquent pas.'));
       else if(priv) m.appendChild(mk('div', 'hn-mn-note', 'Navigation privée : rien n’est enregistré.'));
       place(m, btn); var f = m.querySelector('button:not([disabled])'); if(f) f.focus();
     }
