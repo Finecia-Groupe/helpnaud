@@ -14424,7 +14424,7 @@
     function key(){ return 'hn_fistat_v1:' + (uid || 'local'); }
     function raw(){ try{ var o = JSON.parse(localStorage.getItem(key()) || 'null'); return o && Array.isArray(o.convs) ? o : { cur:null, convs:[] }; }catch(e){ return { cur:null, convs:[] }; } }
     function put(o){ try{ localStorage.setItem(key(), JSON.stringify(o)); return true; }catch(e){ return false; } }
-    function purge(o){ var lim = Date.now() - MAX_AGE, n0 = o.convs.length; o.convs = o.convs.filter(function(c){ return (c.ts || c.created || 0) > lim; }).sort(function(a, b){ return b.ts - a.ts; }).slice(0, MAX_CONV); if(o.cur && !o.convs.some(function(c){ return c.id === o.cur; })) o.cur = null; return n0 - o.convs.length; }
+    function purge(o){ var lim = Date.now() - MAX_AGE, n0 = o.convs.length; o.convs = o.convs.filter(function(c){ return (c.trashed || c.ts || c.created || 0) > lim; }).sort(function(a, b){ return b.ts - a.ts; }).slice(0, MAX_CONV); if(o.cur && !o.convs.some(function(c){ return c.id === o.cur; })) o.cur = null; return n0 - o.convs.length; }
     function load(){ var o = raw(); if(purge(o)) put(o); return o; }
     function priv(){ return !!window.__hnIncognito || document.documentElement.classList.contains('hn-incognito'); }
     function clean(ms){ var out = []; (ms || []).forEach(function(m){ if(m && typeof m.content === 'string' && (m.role === 'user' || m.role === 'assistant')) out.push({ role:m.role, content:m.content }); }); return out.slice(-80); }
@@ -14440,7 +14440,7 @@
       },
       list:function(){ return load().convs; },
       get:function(id){ return load().convs.filter(function(c){ return c.id === id; })[0] || null; },
-      cur:function(){ return load().cur; },
+      cur:function(){ var o = load(), c = o.convs.filter(function(x){ return x.id === o.cur; })[0]; return c && !c.trashed ? o.cur : null; },
       setCur:function(id){ var o = load(); o.cur = id || null; put(o); },
       newId:function(){ return 'fs' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
       save:function(id, messages, title){
@@ -14453,7 +14453,20 @@
         if(!c.title){ var u = c.messages.filter(function(m){ return m.role === 'user'; })[0]; c.title = u ? u.content.replace(/\s+/g, ' ').trim().slice(0, 70) : 'Conversation'; }
         o.cur = id; purge(o); return put(o);
       },
-      del:function(id){ var o = load(); o.convs = o.convs.filter(function(c){ return c.id !== id; }); if(o.cur === id) o.cur = null; put(o); try{ var sb = cloud(); if(sb) sb.rpc('fistat_hide', { p_conv:id }).then(function(){}, function(){}); }catch(e){} },
+      /* « Supprimer » = corbeille 30 jours (restaurable), puis suppression définitive automatique. */
+      del:function(id){ FS.patch(id, { trashed:Date.now() }); },
+      restore:function(id){ FS.patch(id, { trashed:0 }); },
+      patch:function(id, p){
+        if(priv()) return false;
+        var o = load(), c = o.convs.filter(function(x){ return x.id === id; })[0]; if(!c) return false;
+        Object.keys(p || {}).forEach(function(k){ c[k] = p[k]; });
+        if(c.trashed && o.cur === id) o.cur = null;
+        c.ts = Date.now(); put(o); setTimeout(function(){ try{ FS.push(id); }catch(e){} }, 300); return true;
+      },
+      view:function(kind){
+        return load().convs.filter(function(c){ return kind === 'trash' ? !!c.trashed : (!c.trashed && (kind === 'archived' ? !!c.archived : !c.archived)); })
+          .sort(function(a, b){ return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.ts - a.ts; });
+      },
       pending:function(id){ try{ var a = JSON.parse(localStorage.getItem('hn_ai_jobs') || '[]'); return a.some(function(r){ return r && r.ctx && r.ctx.scope === 'hstatis' && (!id || r.ctx.convId === id); }); }catch(e){ return false; } },
       deliver:function(convId, text){
         try{
@@ -14476,7 +14489,7 @@
       clearTimeout(timers[id]);
       return new Promise(function(res){ timers[id] = setTimeout(function(){
         var p = reg ? Promise.resolve() : Promise.resolve(sb.rpc('fistat_register', { p_label:who() })).then(function(r){ if(!r || !r.error) reg = true; });
-        p.then(function(){ return sb.rpc('fistat_put', { p_conv:c.id, p_title:c.title || '', p_messages:c.messages || [], p_created_ms:c.created || null }); }).then(function(r){ res(!(r && r.error)); }, function(){ res(false); });
+        p.then(function(){ return sb.rpc('fistat_put', { p_conv:c.id, p_title:c.title || '', p_messages:c.messages || [], p_created_ms:c.created || null, p_meta:{ pinned:!!c.pinned, archived:!!c.archived, project:c.project || '', trashed_ms:c.trashed || 0 } }); }).then(function(r){ res(!(r && r.error)); }, function(){ res(false); });
       }, 300); });
     };
     FS.sync = function(){
@@ -14485,7 +14498,7 @@
         var rows = (r && r.data) || [], seen = {}, changed = false, o = load();
         rows.forEach(function(x){
           seen[x.conv_id] = 1; var c = o.convs.filter(function(y){ return y.id === x.conv_id; })[0];
-          if(!c || (x.updated_ms || 0) > (c.ts || 0)){ if(!c){ c = { id:x.conv_id }; o.convs.push(c); } c.title = x.title || c.title || ''; c.messages = clean(x.messages); c.created = x.created_ms || Date.now(); c.ts = x.updated_ms || Date.now(); changed = true; }
+          if(!c || (x.updated_ms || 0) > (c.ts || 0)){ if(!c){ c = { id:x.conv_id }; o.convs.push(c); } c.title = x.title || c.title || ''; c.messages = clean(x.messages); c.created = x.created_ms || Date.now(); c.ts = x.updated_ms || Date.now(); c.pinned = !!x.pinned; c.archived = !!x.archived; c.project = x.project || ''; c.trashed = x.trashed_ms || 0; changed = true; }
         });
         purge(o); if(changed) put(o);
         o.convs.forEach(function(c){ if(!seen[c.id]) FS.push(c.id); });
@@ -30359,27 +30372,49 @@
     window.__hnHstatisBridge = { history:function(){ return hstatisHistory.slice(); }, current:function(){ return hstatisConvId; },
       reload:function(){ if(hstatisConvId) fsOpen(hstatisConvId); },
       restore:function(items){ fsShow(items); fsSave(); },
+      rec:function(){ return hstatisConvId && window.__hnFs ? window.__hnFs.get(hstatisConvId) : null; },
+      pin:function(){ var c = this.rec(); if(!c) return false; window.__hnFs.patch(c.id, { pinned:!c.pinned }); fsRefreshList(); return true; },
+      archive:function(){ var c = this.rec(); if(!c) return false; window.__hnFs.patch(c.id, { archived:true, pinned:false }); fsFresh(); return true; },
+      rename:function(){ var c = this.rec(); if(!c) return; window.hnAskText('Renommer cette conversation', c.title || '').then(function(n){ if(n && n.trim()){ window.__hnFs.patch(c.id, { title:n.trim().slice(0, 80) }); fsRefreshList(); try{ window.hnNote('Conversation renommée : « ' + n.trim().slice(0, 80) + ' ».'); }catch(e){} } }); },
+      setProject:function(id){ var c = this.rec(); if(!c) return; if(id === '__new__'){ var P = window.__hnConvAPI && (window.__hnConvAPI.assistant || window.__hnConvAPI['cowork-discuss']); P = P && P.projects; window.hnAskText('Nom du nouveau projet', '', { ok:'Créer' }).then(function(n){ if(!n || !n.trim() || !P) return; window.__hnFs.patch(c.id, { project:P.create(n.trim()) || '' }); }); return; } window.__hnFs.patch(c.id, { project:id || '' }); },
       clear:function(){ if(hstatisConvId && window.__hnFs) window.__hnFs.del(hstatisConvId); fsFresh(); } };
     /* Liste « Mes conversations » (30 jours) */
     var fsPanel = null, fsBtn = null;
     function fsDate(t){ try{ return new Date(t).toLocaleDateString('fr-CA') + ' ' + new Date(t).toLocaleTimeString('fr-CA', { hour:'2-digit', minute:'2-digit' }); }catch(e){ return ''; } }
+    var fsTab = 'active';
     function fsRefreshList(){
       if(!fsBtn || !window.__hnFs) return;
-      var L = window.__hnFs.list(); fsBtn.textContent = '🕘 Mes conversations (' + L.length + ')';
+      var F = window.__hnFs, nA = F.view('active').length, nR = F.view('archived').length, nT = F.view('trash').length;
+      fsBtn.textContent = '🕘 Mes conversations (' + nA + ')';
       if(!fsPanel || fsPanel.hidden) return;
       fsPanel.innerHTML = '';
-      var top = document.createElement('div'); top.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px';
-      var nb = document.createElement('button'); nb.type = 'button'; nb.className = 'btn'; nb.textContent = '＋ Nouvelle conversation'; nb.onclick = function(){ fsFresh(); };
-      var hint = document.createElement('span'); hint.className = 'hint'; hint.style.margin = '0'; hint.textContent = 'Visibles par vous seul. Effacées automatiquement après 30 jours sans activité.';
-      top.appendChild(nb); top.appendChild(hint); fsPanel.appendChild(top);
-      if(!L.length){ var em = document.createElement('div'); em.className = 'hint'; em.textContent = 'Aucune conversation enregistrée pour le moment.'; fsPanel.appendChild(em); return; }
+      var top = document.createElement('div'); top.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px';
+      [['active', 'Actives (' + nA + ')'], ['archived', 'Archivées (' + nR + ')'], ['trash', '🗑 Corbeille (' + nT + ')']].forEach(function(t){
+        var tb = document.createElement('button'); tb.type = 'button'; tb.className = 'btn' + (fsTab === t[0] ? ' primary' : ''); tb.textContent = t[1]; tb.onclick = function(){ fsTab = t[0]; fsRefreshList(); }; top.appendChild(tb);
+      });
+      var nb = document.createElement('button'); nb.type = 'button'; nb.className = 'btn'; nb.textContent = '＋ Nouvelle conversation'; nb.onclick = function(){ fsFresh(); }; top.appendChild(nb);
+      fsPanel.appendChild(top);
+      var hint = document.createElement('div'); hint.className = 'hint'; hint.style.margin = '0 0 4px';
+      hint.textContent = fsTab === 'trash' ? 'Une conversation supprimée reste 30 jours dans la corbeille (restaurable), puis elle est supprimée définitivement.' : 'Effacées automatiquement après 30 jours sans activité. Renommer, épingler, archiver et classer : menu « ⋯ » de la conversation ouverte.';
+      fsPanel.appendChild(hint);
+      var L = F.view(fsTab);
+      if(!L.length){ var em = document.createElement('div'); em.className = 'hint'; em.textContent = fsTab === 'trash' ? 'La corbeille est vide.' : 'Aucune conversation ici pour le moment.'; fsPanel.appendChild(em); return; }
       L.forEach(function(c){
         var row = document.createElement('div'); row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;margin-top:5px' + (c.id === hstatisConvId ? ';background:var(--surface-2,rgba(0,0,0,.04))' : '');
-        var ob = document.createElement('button'); ob.type = 'button'; ob.className = 'btn'; ob.style.cssText = 'flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; ob.textContent = c.title || 'Conversation'; ob.onclick = function(){ fsOpen(c.id); };
-        var dt = document.createElement('span'); dt.className = 'hint'; dt.style.cssText = 'margin:0;white-space:nowrap'; dt.textContent = fsDate(c.ts);
-        var db = document.createElement('button'); db.type = 'button'; db.className = 'btn'; db.textContent = '🗑'; db.setAttribute('aria-label', 'Supprimer cette conversation');
-        db.onclick = function(){ if(!window.confirm('Supprimer définitivement cette conversation ?')) return; window.__hnFs.del(c.id); if(c.id === hstatisConvId) fsFresh(); else fsRefreshList(); };
-        row.appendChild(ob); row.appendChild(dt); row.appendChild(db); fsPanel.appendChild(row);
+        var ob = document.createElement('button'); ob.type = 'button'; ob.className = 'btn'; ob.style.cssText = 'flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; ob.textContent = (c.pinned ? '📌 ' : '') + (c.title || 'Conversation');
+        if(fsTab === 'trash'){ ob.disabled = true; } else ob.onclick = function(){ fsOpen(c.id); };
+        var dt = document.createElement('span'); dt.className = 'hint'; dt.style.cssText = 'margin:0;white-space:nowrap';
+        dt.textContent = fsTab === 'trash' ? 'supprimée définitivement le ' + fsDate(c.trashed + 30 * 86400000).slice(0, 10) : fsDate(c.ts);
+        row.appendChild(ob); row.appendChild(dt);
+        if(fsTab === 'trash'){
+          var rb = document.createElement('button'); rb.type = 'button'; rb.className = 'btn'; rb.textContent = '↩ Restaurer'; rb.onclick = function(){ F.restore(c.id); fsRefreshList(); try{ window.hnNote('Conversation restaurée.'); }catch(e){} }; row.appendChild(rb);
+        } else {
+          if(fsTab === 'archived'){ var ub = document.createElement('button'); ub.type = 'button'; ub.className = 'btn'; ub.textContent = '↩ Désarchiver'; ub.onclick = function(){ F.patch(c.id, { archived:false }); fsRefreshList(); }; row.appendChild(ub); }
+          var db = document.createElement('button'); db.type = 'button'; db.className = 'btn'; db.textContent = '🗑'; db.setAttribute('aria-label', 'Supprimer cette conversation');
+          db.onclick = function(){ if(!window.confirm('Supprimer cette conversation ? Elle sera conservée 30 jours dans votre corbeille avant suppression définitive.')) return; if(c.id === hstatisConvId) fsFresh(c.id); F.del(c.id); fsRefreshList(); };
+          row.appendChild(db);
+        }
+        fsPanel.appendChild(row);
       });
     }
     (function(){
@@ -30433,7 +30468,7 @@
             wHead((m.label || 'Membre') + ' — conversations', wMembers);
             (r.data || []).forEach(function(c){
               var row = wEl('div'); row.style.cssText = 'display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:8px;margin-top:5px';
-              var b = wEl('button', (c.title || 'Conversation') + (c.hidden ? ' (retirée par le membre)' : ''), 'btn'); b.type = 'button'; b.style.cssText = 'flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+              var b = wEl('button', (c.title || 'Conversation') + (c.hidden ? ' (dans la corbeille du membre)' : ''), 'btn'); b.type = 'button'; b.style.cssText = 'flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
               b.onclick = function(){ fghlabSb.rpc('fistat_watch_get', { p_user:m.user_id, p_conv:c.conv_id, p_reason:reason }).then(function(g){ if(g.error) return wErr(g.error); wView(m, c, g.data); }); };
               row.appendChild(b); row.appendChild(wEl('span', c.msgs + ' msg · ' + fsDate(c.updated_ms), 'hint')); wPanel.appendChild(row);
             });
@@ -49465,12 +49500,20 @@ html.hn-private-tab .hn-side-btn, html.hn-private-tab #hn-side-open{ display:non
     };
   }
   function tmpAdapter(){
+    function B(){ return window.__hnHstatisBridge; }
     return {
-      persist:false, share:false, del:'Effacer la conversation',
-      history:function(){ return window.__hnHstatisBridge ? window.__hnHstatisBridge.history() : []; },
-      rec:function(){ return null; },
-      linkKey:function(){ return 'hstatis'; }, title:function(){ return 'Consultation F-i-Stat'; },
-      remove:function(){ if(window.__hnHstatisBridge) window.__hnHstatisBridge.clear(); }
+      persist:true, share:false, del:'Supprimer', delMsg:'Supprimer cette conversation ? Elle sera conservée 30 jours dans votre corbeille (Mes conversations › Corbeille) avant suppression définitive.', delDone:'Conversation placée dans la corbeille (30 jours).', archDone:'Conversation archivée. Retrouvez-la dans Mes conversations › Archivées.',
+      history:function(){ return B() ? B().history() : []; },
+      rec:function(){ return B() ? B().rec() : null; },
+      linkKey:function(){ return 'hstatis:' + (B() && B().current() || 'tmp'); },
+      title:function(){ var r = this.rec(); return (r && r.title) || 'Consultation F-i-Stat'; },
+      rename:function(){ if(B()) B().rename(); },
+      pinned:function(){ var r = this.rec(); return !!(r && r.pinned); },
+      pin:function(){ return B() ? B().pin() : false; },
+      archive:function(){ return B() ? B().archive() : false; },
+      remove:function(){ if(B()) B().clear(); },
+      project:function(){ var r = this.rec(); return (r && r.project) || ''; },
+      setProject:function(id){ if(B()) B().setProject(id); }
     };
   }
   var AD = { chat:convAdapter('assistant'), cowork:convAdapter('cowork-discuss'), hstat:hhAdapter(), hstatis:tmpAdapter() };
@@ -49529,10 +49572,10 @@ html.hn-private-tab .hn-side-btn, html.hn-private-tab #hn-side-open{ display:non
       item('<span style="display:inline-block; width:18px; text-align:center;">🌐</span>', 'Site Plateforme', function(){ closeMenu(); window.open('https://helpnaud.ai/Platforme', '_blank', 'noopener'); });
       item('<span style="display:inline-block; width:18px; text-align:center;">🧩</span>', 'HelpNaud H-Web', function(){ closeMenu(); window.open('https://helpnaud.ai/Web', '_blank', 'noopener'); });
       sep();
-      if(can) item(IC.arch, 'Archiver', function(){ if(ad.archive()){ closeMenu(); toast('Conversation archivée. Retrouvez-la dans Historique › Archivées.'); } else toast(ad.note || 'Envoyez d’abord un message.'); }, { disabled:!has });
+      if(can) item(IC.arch, 'Archiver', function(){ if(ad.archive()){ closeMenu(); toast(ad.archDone || 'Conversation archivée. Retrouvez-la dans Historique › Archivées.'); } else toast(ad.note || 'Envoyez d’abord un message.'); }, { disabled:!has });
       item(IC.trash, ad.del, function(){
-        var msg = ad.persist ? 'Supprimer définitivement cette conversation ?' : 'Effacer cette conversation ? Elle sera supprimée de votre historique F-i-Stat.';
-        if(!window.confirm(msg)) return; closeMenu(); ad.remove(); toast(ad.persist ? 'Conversation supprimée.' : 'Conversation effacée.');
+        var msg = ad.delMsg || (ad.persist ? 'Supprimer définitivement cette conversation ?' : 'Effacer cette conversation ?');
+        if(!window.confirm(msg)) return; closeMenu(); ad.remove(); toast(ad.delDone || (ad.persist ? 'Conversation supprimée.' : 'Conversation effacée.'));
       }, { danger:true, disabled:!has });
       if(can){ sep(); item(IC.folder, 'Déplacer vers un projet', projects, { arrow:true, disabled:!has }); }
       if(!ad.persist) m.appendChild(mk('div', 'hn-mn-note', 'F-i-Stat garde vos conversations 30 jours, visibles par vous seul (bouton « Mes conversations »). Renommer, épingler, archiver et classer ne s’appliquent pas.'));
