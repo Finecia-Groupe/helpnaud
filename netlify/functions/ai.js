@@ -680,7 +680,18 @@ async function run(event, O){
     return reply(400, { error: 'bad_request', message: 'Demande refusée.' });
   }
 
-  const refund = async () => { try { await svcRpc('svc_ai_refund', { p_uid: uid, p_cost: cost }); } catch (e) {} };
+  let winInfo = null;   // fenêtres glissantes 5 h / 7 jours (supabase-limites-5h-semaine.sql) : sans ce SQL, aucune coupure
+  const refund = async () => { try { await svcRpc('svc_ai_refund', { p_uid: uid, p_cost: cost }); } catch (e) {} if (winInfo && winInfo.logged) { try { await svcRpc('svc_ai_window_refund', { p_uid: uid, p_cost: cost }); } catch (e) {} winInfo = null; } };
+  if (!isCont && Number(r.limit) > 0) {
+    try { winInfo = await svcRpc('svc_ai_window', { p_uid: uid, p_cost: cost, p_monthly: Math.floor(Number(r.limit)) }); } catch (e) { winInfo = null; }
+    if (winInfo && winInfo.ok === false) {
+      const blocked = winInfo; winInfo = null; await refund();
+      let when = ''; try { const d = new Date(blocked.reset_ms), tz = { timeZone: 'America/Toronto' }; const hm = d.toLocaleTimeString('fr-CA', Object.assign({ hour: '2-digit', minute: '2-digit' }, tz)); when = blocked.kind === '5h' ? hm : d.toLocaleDateString('fr-CA', Object.assign({ weekday: 'long', day: 'numeric', month: 'long' }, tz)) + ' à ' + hm; } catch (e) {}
+      const msg = blocked.kind === '5h' ? 'Limite d’utilisation sur 5 heures atteinte (' + blocked.used + ' / ' + blocked.limit + ' crédits).' + (when ? ' De l’espace se libère vers ' + when + ' (heure de Montréal).' : '') + ' Votre quota mensuel n’est pas épuisé.'
+        : 'Limite d’utilisation hebdomadaire atteinte (' + blocked.used + ' / ' + blocked.limit + ' crédits sur 7 jours glissants).' + (when ? ' De l’espace se libère le ' + when + ' (heure de Montréal).' : '') + ' Votre quota mensuel n’est pas épuisé.';
+      return reply(429, { error: 'window', message: msg, window: blocked, credits: { used: Math.max(0, (Number(r.used) || 0) - cost), limit: r.limit, plan: r.plan } });
+    }
+  }
   const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const spaceId = typeof body.space === 'string' && uuidRe.test(body.space) ? body.space : null;
   const project = typeof body.project === 'string' ? body.project.slice(0, 80) : '';
@@ -837,7 +848,7 @@ async function run(event, O){
       if (attachOnly && finalText) finalText += '\n\nSource : fichier joint';
       if (wlog.wanted || wantedSearch) console.log('ai search ' + JSON.stringify({ lancees: wlog.launched, terminees: wlog.completed, ms: wlog.ms, issue: wlog.outcome, motif: wlog.reason, requetes: wlog.searches, sources: wlog.sources, budget_ms: wlog.budgetMs, cout: rSearch, rembourse: wlog.refund, repondu_sans_web: !!webFailed }));
       if (needsWeb && !rplan && !wantJson) finalText += '\n\nHNWEBSEARCHBTN';
-      return reply(200, { cut: !!(out.cut && !wantJson), partial: (out.cut && !wantJson) ? out.text : undefined, text: finalText, data, autoWeb: autoSearched && !!rplan, needsWeb: needsWeb && !rplan, credits: { used: Math.max(0, r.used - refundedSearch), limit: r.limit, plan: r.plan }, attachExtra: extra, charged: { model: baseCost, attachments: extra - rSearch - rOther, search: rSearch - refundedSearch, deep: research.deep ? COST_DEEP : 0, multi: research.multi ? COST_MULTI : 0, total: cost - refundedSearch, refunded: refundedSearch } });
+      return reply(200, { cut: !!(out.cut && !wantJson), partial: (out.cut && !wantJson) ? out.text : undefined, text: finalText, data, autoWeb: autoSearched && !!rplan, needsWeb: needsWeb && !rplan, credits: { used: Math.max(0, r.used - refundedSearch), limit: r.limit, plan: r.plan, windows: (winInfo && winInfo.logged) ? { u5: winInfo.u5, l5: winInfo.l5, r5: winInfo.r5, uw: winInfo.uw, lw: winInfo.lw, rw: winInfo.rw } : undefined }, attachExtra: extra, charged: { model: baseCost, attachments: extra - rSearch - rOther, search: rSearch - refundedSearch, deep: research.deep ? COST_DEEP : 0, multi: research.multi ? COST_MULTI : 0, total: cost - refundedSearch, refunded: refundedSearch } });
     } catch (e) {
       console.log('ai ' + (e && e.name === 'AbortError' ? 'timeout' : 'error'), label, 'elapsed=' + (Date.now() - T0) + 'ms', 'web=' + !!rplan, 'msg=' + String(e && e.message || '').slice(0, 120));
       lastErr = e && e.name === 'AbortError' ? { code: 'timeout', status: 504, message: 'L’assistant IA a mis trop de temps à répondre.' } : { code: 'upstream', status: 502, message: 'L’assistant IA est momentanément indisponible.' };
