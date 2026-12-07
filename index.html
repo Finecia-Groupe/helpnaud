@@ -11824,7 +11824,7 @@
       if(/^\s*([-*_])(\s*\1){2,}\s*$/.test(ln)){ flushP(); flushL(); out.push('<hr>'); continue; }
       if((m = /^\s{0,3}(#{1,4})\s+(.*)$/.exec(ln))){ flushP(); flushL(); follow = /pour continuer|questions? de suivi|pour aller plus loin/i.test(m[2]); out.push('<p class="md-h">' + mdInline(m[2]) + '</p>'); continue; }
       if((m = /^\s*[-*•]\s+(.*)$/.exec(ln))){ flushP(); if(list !== 'ul'){ flushL(); out.push('<ul>'); list = 'ul'; } out.push(follow ? hnFuLi(m[1]) : '<li>' + mdInline(m[1]) + '</li>'); continue; }
-      if((m = /^\s*\d{1,2}[.)]\s+(.*)$/.exec(ln))){ flushP(); if(list !== 'ol'){ flushL(); out.push('<ol>'); list = 'ol'; } out.push(follow ? hnFuLi(m[1]) : '<li>' + mdInline(m[1]) + '</li>'); continue; }
+      if((m = /^\s*\d{1,2}[.)]\s+(.*)$/.exec(ln))){ flushP(); if(list !== 'ol'){ flushL(); if(out.length && out[out.length - 1] === '</ol>'){ out.pop(); } else out.push('<ol>'); list = 'ol'; } out.push(follow ? hnFuLi(m[1]) : '<li>' + mdInline(m[1]) + '</li>'); continue; }
       if(/^\s*$/.test(ln)){ flushP(); flushL(); continue; }
       flushL();
       if(/^\W*(pour continuer|questions? de suivi|pour aller plus loin)\W*$/i.test(ln.trim())) follow = true;
