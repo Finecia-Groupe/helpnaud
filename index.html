@@ -50811,7 +50811,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
   }
   function sw(id, on){ return '<label class="hnp-sw"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><i></i></label>'; }
   /* Limites sur 5 heures et hebdomadaire : barre de consommation + moment où de l’espace se libère. */
-  function winHtml(monthly){
+  function winHtml(monthly, lbl){
     var W = window.__hnWin, fmt = function(ms, week){ try{ var d = new Date(ms), hm = d.toLocaleTimeString('fr-CA', { hour:'2-digit', minute:'2-digit' }); return week ? d.toLocaleDateString('fr-CA', { weekday:'long', day:'numeric', month:'long' }) + ' à ' + hm : hm; }catch(e){ return ''; } };
     var box = function(title, used, lim, reset, week){
       if(lim == null) return '<div class="hnp-box2"><b>' + title + '</b><small>Non limitée pour votre forfait.</small></div>';
@@ -50822,7 +50822,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
     var out = '<p class="hint">En plus de votre quota mensuel, l’utilisation est répartie dans le temps : 5 heures glissantes et 7 jours glissants. Si une limite est atteinte, elle se libère progressivement, sans toucher à votre quota du mois.</p>';
     if(monthly > 0 && typeof window.__hnWinStatus === 'function') window.__hnWinStatus(monthly, function(){ try{ if(cur === 'usage' && usageTab === 'apercu') render(); }catch(e){} });
     if(W && W.ok) return out + box('Limite sur 5 heures', W.u5, W.l5, W.r5, false) + box('Limite hebdomadaire', W.uw, W.lw, W.rw, true);
-    return out + '<div class="hnp-row"><div class="hnp-l">Limite sur 5 heures · Limite hebdomadaire<small>' + (W ? 'Pas de données pour le moment (connectez-vous, ou la fonction n’est pas encore activée sur le serveur).' : (monthly > 0 ? 'Chargement…' : 'Disponible une fois connecté à un forfait avec quota mensuel.')) + '</small></div></div>';
+    return out + '<div class="hnp-row"><div class="hnp-l">Limite sur 5 heures · Limite hebdomadaire<small>' + (W ? 'Pas de données pour le moment (connectez-vous, ou la fonction n’est pas encore activée sur le serveur).' : (monthly > 0 ? 'Chargement…' : (/sur mesure/i.test(lbl || '') ? 'Sans objet : votre palier est sur mesure, sans plafond mensuel, donc sans limite sur 5 heures ni hebdomadaire.' : 'Disponible une fois connecté à un forfait avec quota mensuel.'))) + '</small></div></div>';
   }
   function secHtml(k){
     var p = J(PK, {}), w = who(), li = signedIn(), h = '';
@@ -50877,7 +50877,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
         h += '<h4>Votre forfait</h4><div class="hnp-row"><div class="hnp-l"><b>' + esc(li ? (planTxt().split(' — ')[0] || 'Forfait actuel') : 'Non connecté') + '</b><small>' + esc(li ? 'Gérez ou changez votre forfait à tout moment.' : 'Connectez-vous pour voir votre forfait.') + '</small></div><button type="button" class="btn" data-hnp="plans">Voir les forfaits</button></div>';
         h += '<h4>Limites de l’abonnement</h4><p class="hint">Utilisation partagée entre Assistant (chat), Code, Co-work, Consult, H-Web et les autres outils IA de HelpNaud. Pour augmenter votre quota d’utilisation, <a href="#" data-hnp="plans">passez à un forfait supérieur</a>.</p>';
         h += '<div class="hnp-box2"><b>Crédits IA du mois</b><div class="hnp-bar"><i style="width:' + wd + '"></i></div><small>' + esc(lbt || 'Aucune donnée pour le moment.') + '</small></div>';
-        h += winHtml(left != null && mm ? +mm[2] : 0);
+        h += winHtml(left != null && mm ? +mm[2] : 0, lbt);
         h += '<h4>Crédits</h4><p class="hint">Achetez des crédits ou configurez la recharge automatique pour continuer à utiliser Assistant (Chat), Co-work, Code, H-Web et Consult lorsque vous atteignez vos limites d’utilisation.</p>';
         h += '<div class="hnp-row"><div class="hnp-l"><b>' + (left == null ? '—' : left + ' crédit' + (left > 1 ? 's' : '') + ' restant' + (left > 1 ? 's' : '')) + '</b><small>Solde du mois</small></div><button type="button" class="btn" data-hnp="more">Ajouter des crédits</button></div>';
         var tr = window.__hnTrrac;
