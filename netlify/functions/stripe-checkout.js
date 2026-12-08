@@ -255,7 +255,8 @@ exports.handler = async function (event) {
         const key = L.packKey(credits), prices = await L.fetchPrices([key]);
         if (!prices[key]) return reply(502, { error: 'price_missing', message: 'Tarif introuvable (' + key + ').' });
         const md = { uid: user.id, credits: String(credits) };
-        const s = await stripe('POST', 'checkout/sessions', Object.assign(base, { mode: 'payment', line_items: [{ price: prices[key].id, quantity: 1 }], metadata: md, payment_intent_data: { metadata: md } }));
+        const s = await stripe('POST', 'checkout/sessions', Object.assign(base, { mode: 'payment', line_items: [{ price: prices[key].id, quantity: 1 }], metadata: md, payment_intent_data: { metadata: md },
+          success_url: base.success_url + '&credits=' + credits + '&amt=' + (prices[key].unit_amount || 0) + '&cur=' + (prices[key].currency || 'cad') }));   // affichage « Achat réussi » seulement ; les crédits sont ajoutés par le webhook
         return reply(200, { ok: true, url: s.url });
       }
       if (kind === 'base') {   // forfait Base : montant libre 1–20 USD, paiement unique ; le serveur recalcule tout (jamais de crédits venant du navigateur)
