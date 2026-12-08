@@ -47438,7 +47438,7 @@ function ensureLoad(force){
     var flag = 'hn_cyber_conn_' + s.org.id, logged = false; try{ logged = !!sessionStorage.getItem(flag); }catch(e){}
     p = (logged ? Promise.resolve() : D.rpc('cyber_audit_add', { p_org: s.org.id, p_action: 'connexion', p_detail: uaSig() }).catch(function(){ return D.rpc('ops_audit_add', { p_org: s.org.id, p_product: 'itaf', p_action: 'connexion', p_detail: uaSig() }); }).then(function(){ try{ sessionStorage.setItem(flag, '1'); }catch(e){} }).catch(function(){}))
       .then(function(){ return Promise.all([D.rpc('ops_audit_list', { p_org: s.org.id, p_limit: 500 }).catch(function(e){ C.err = D.errTxt(e); return []; }), D.rpc('ops_members_list', { p_org: s.org.id }).catch(function(){ return null; })]); })
-      .then(function(a){ C.audit = Array.isArray(a[0]) ? a[0] : []; C.members = Array.isArray(a[1]) ? a[1] : null; return loadShared(); });
+      .then(function(a){ C.audit = Array.isArray(a[0]) ? a[0] : []; C.members = Array.isArray(a[1]) ? a[1] : null; return loadShared().then(loadCirc); });
   }
   p.then(function(){ C.an = null; C.ready = true; C.loading = false; OPS.render(); }, function(e){ C.err = String(e && e.message || e); C.ready = true; C.loading = false; OPS.render(); });
 }
@@ -48050,8 +48050,31 @@ var CIRC_OB = [
   ['intrusion', 'Réaliser des tests d’intrusion', 'Des tests d’intrusion réalisés par un tiers compétent, avec un plan de correction des constats.', 0],
   ['incidents', 'Organiser la détection et la gestion des incidents', 'Détection, escalade, réponse et retour d’expérience : utilisez le registre d’incidents et les guides de réponse de cet agent.', 0]
 ];
-function circState(){ var s = J('hn_cyber_circ_' + okey(), {}); s.who = s.who || {}; s.ob = s.ob || {}; return s; }
-function circSave(s){ S('hn_cyber_circ_' + okey(), s); }
+/* Suivi partagé entre administrateurs (Supabase, supabase-cyber-circulaire.sql) ; sinon, sur cet appareil. */
+var CS = { on: false, why: '', key: '', rows: {} };
+function circLoadLocal(){ var s = J('hn_cyber_circ_' + okey(), {}); s.who = s.who || {}; s.ob = s.ob || {}; return s; }
+function loadCirc(){
+  var s = ST(); if(s.demo || !s.org){ CS.on = false; CS.why = ''; CS.rows = {}; return Promise.resolve(); }
+  var org = s.org.id;
+  return D.rpc('cyber_circ_list', { p_org: org }).then(function(a){ if(okey() !== org) return; CS.on = true; CS.why = ''; CS.key = org; CS.rows = {}; (Array.isArray(a) ? a : []).forEach(function(r){ CS.rows[r.k] = r; }); }, function(e){
+    CS.on = false; CS.rows = {}; CS.why = shMissing(e) ? 'sql' : /not_admin/.test(String(e && e.message)) ? 'admin' : 'err';
+  });
+}
+function circState(){
+  if(!CS.on || CS.key !== okey()) return circLoadLocal();
+  var s = { who: {}, ob: {}, meta: {} }; Object.keys(CS.rows).forEach(function(k){ var r = CS.rows[k]; if(k === 'who') s.who = r.data || {}; else { s.ob[k] = r.data || {}; s.meta[k] = { by: r.by, at: r.at }; } });
+  return s;
+}
+function circSave(s, key){
+  if(!(CS.on && CS.key === okey())){ var l = { who: s.who, ob: s.ob }; S('hn_cyber_circ_' + okey(), l); return; }
+  var data = key === 'who' ? s.who : s.ob[key] || {};
+  CS.rows[key] = { k: key, data: data, by: ST().email || '', at: Date.now() };
+  D.rpc('cyber_circ_put', { p_org: ST().org.id, p_k: key, p_data: data }).then(function(r){ if(r && r.k) CS.rows[r.k] = r; OPS.render(); }, function(e){
+    var m = String((e && e.message) || e || '');
+    toast(/not_subscribed/.test(m) ? 'Abonnement ou essai Agent cybersec requis pour modifier le suivi.' : /not_admin/.test(m) ? 'Accès refusé : réservé aux administrateurs.' : D.errTxt(e));
+    loadCirc().then(function(){ OPS.render(); });
+  });
+}
 function addMonths(ms, n){ var d = new Date(ms); d.setMonth(d.getMonth() + n); return d.getTime(); }
 function circDue(o, per){ if(!per) return null; var last = o && o.last ? Date.parse(o.last) : NaN; if(!isFinite(last)) return null; return addMonths(last, per); }
 function circText(){
@@ -48060,6 +48083,7 @@ function circText(){
   return L.join('\n');
 }
 T.push({ id: 'circ', label: '📑 Circulaire cybersécurité', render: function(){
+  ensureLoad(); if(!C.ready) return loadingBox();
   var s = circState(), tot = 0, pts = 0, late = 0, concerned = CIRC_WHO.some(function(w){ return s.who[w[0]]; });
   var rows = CIRC_OB.map(function(it){
     var o = s.ob[it[0]] || {}, st = o.st || '', due = circDue(o, it[3]), isLate = due && due < Date.now() || (o.due && st !== 'ok' && st !== 'na' && Date.parse(o.due) < Date.now());
@@ -48072,14 +48096,15 @@ T.push({ id: 'circ', label: '📑 Circulaire cybersécurité', render: function(
       '<div class="ops-fw"><label class="ops-fl">Échéance de mise en conformité</label><input type="date" data-circ="' + it[0] + '" data-f="due" value="' + esc(o.due || '') + '"></div>' +
       '<div class="ops-fw"><label class="ops-fl">Dernière réalisation' + (it[3] ? ' (à refaire ' + (it[3] === 3 ? 'chaque trimestre' : 'chaque année') + ')' : '') + '</label><input type="date" data-circ="' + it[0] + '" data-f="last" value="' + esc(o.last || '') + '"></div>' +
       '<div class="ops-fw w2"><label class="ops-fl">Note / preuve (politique, rapport, date)</label><input data-circ="' + it[0] + '" data-f="note" value="' + esc(o.note || '') + '" maxlength="300"></div></div>' +
-      (due ? '<div class="hint" style="margin:4px 0 0">Prochaine échéance : <b>' + esc(new Date(due).toLocaleDateString('fr-CA', { dateStyle: 'long' })) + '</b></div>' : '') + '</div>';
+      ((s.meta && s.meta[it[0]]) ? '<div class="hint" style="margin:4px 0 0">Modifié par ' + esc(s.meta[it[0]].by || '—') + ' le ' + esc(fmtD(s.meta[it[0]].at)) + '</div>' : '') + (due ? '<div class="hint" style="margin:4px 0 0">Prochaine échéance : <b>' + esc(new Date(due).toLocaleDateString('fr-CA', { dateStyle: 'long' })) + '</b></div>' : '') + '</div>';
   }).join('');
   var pct = tot ? Math.round(pts / tot * 100) : 0;
-  return '<div class="ops-note">Aide-mémoire fondé sur le résumé de la circulaire sur la cybersécurité du secteur financier. <b>Ce n’est ni un avis juridique ni une certification</b> : vérifiez toujours le texte officiel et les délais de votre autorité de contrôle. Les réponses sont enregistrées sur cet appareil pour cette organisation.</div>' +
+  return (CS.on ? '<div class="ops-note">Suivi <b>partagé</b> entre les administrateurs de l’organisation. Chaque modification est journalisée.</div>' : (ST().demo || !ST().org ? '' : CS.why === 'sql' ? '<div class="ops-note">Suivi <b>sur cet appareil</b> : le partage entre administrateurs sera actif après l’exécution du fichier SQL « supabase-cyber-circulaire.sql » dans Supabase.</div>' : CS.why === 'admin' ? '<div class="ops-note">Accès au suivi partagé refusé pour ce compte (administrateur requis). Suivi local affiché.</div>' : CS.why === 'err' ? '<div class="ops-note">Suivi partagé indisponible : suivi local de cet appareil affiché.</div>' : '')) +
+    '<div class="ops-note">Aide-mémoire fondé sur le résumé de la circulaire sur la cybersécurité du secteur financier. <b>Ce n’est ni un avis juridique ni une certification</b> : vérifiez toujours le texte officiel et les délais de votre autorité de contrôle. Les réponses sont enregistrées sur cet appareil pour cette organisation.</div>' +
     '<h3 class="ops-h3">Qui est concerné ?</h3><p class="hint">Cochez les types d’entités qui correspondent à votre organisation.</p><div class="card">' + CIRC_WHO.map(function(w){ return '<label style="display:block;margin:4px 0"><input type="checkbox" data-circ-who="' + w[0] + '"' + (s.who[w[0]] ? ' checked' : '') + '> ' + esc(w[1]) + '</label>'; }).join('') +
     '<div class="hint" style="margin-top:6px">' + (concerned ? 'Votre organisation semble concernée : suivez les obligations ci-dessous.' : 'Aucun type coché : confirmez auprès de votre autorité de contrôle si la circulaire s’applique à vous.') + '</div></div>' +
     '<div class="ops-kg">' + kpi('Conformité', pct + ' %', 'sur les obligations applicables', pct >= 75 ? 'ok' : pct >= 40 ? 'warn' : 'bad') + kpi('En retard', late, 'échéances dépassées', late ? 'bad' : 'ok') + '</div>' +
-    '<h3 class="ops-h3">Les principales obligations</h3><div class="ops-act">' + btn('Exporter CSV', 'cy-circ-export') + btn('Plan d’action (IA)', 'cy-circ-ai', null, 'primary') + btn('Ouvrir le registre d’incidents', 'cy-circ-inc', null, 'ops-sm') + btn('Copier le résumé pour la direction', 'cy-circ-copy', null, 'ops-sm') + '</div>' + rows +
+    '<h3 class="ops-h3">Les principales obligations</h3><div class="ops-act">' + btn('Exporter CSV', 'cy-circ-export') + btn('Plan d’action (IA)', 'cy-circ-ai', null, 'primary') + btn('Ouvrir le registre d’incidents', 'cy-circ-inc', null, 'ops-sm') + btn('Copier le résumé pour la direction', 'cy-circ-copy', null, 'ops-sm') + (CS.on && Object.keys(circLoadLocal().ob).length ? btn('Envoyer mon suivi local vers l’organisation', 'cy-circ-push', null, 'ops-sm') : '') + '</div>' + rows +
     '<h3 class="ops-h3">💡 3 points clés à retenir</h3><div class="card"><ol style="margin:0 0 0 18px">' +
       '<li style="margin:6px 0"><b>La gouvernance d’abord.</b> Une fonction cybersécurité dédiée, un RSSI indépendant qui rend compte à la direction et un budget propre sont les fondations : sans elles, les autres obligations restent fragiles.</li>' +
       '<li style="margin:6px 0"><b>Un cycle continu, pas un projet ponctuel.</b> Évaluation trimestrielle des vulnérabilités, tests d’intrusion et formation annuelle doivent être répétés et datés : ce sont ces dates qui prouvent la conformité.</li>' +
@@ -48091,12 +48116,19 @@ T.push({ id: 'circ', label: '📑 Circulaire cybersécurité', render: function(
       '<li class="hint" style="margin:3px 0"><b>Audits sereins :</b> un suivi à jour, avec dates et preuves, réduit le temps et le stress des inspections.</li>' +
       '<li class="hint" style="margin:3px 0"><b>Nouveaux marchés :</b> de plus en plus de contrats et d’appels d’offres exigent une preuve de cybersécurité.</li></ul></div>';
 } });
+A['cy-circ-push'] = function(){
+  var l = circLoadLocal(), ks = Object.keys(l.ob).concat(Object.keys(l.who).length ? ['who'] : []);
+  if(!ks.length) return toast('Aucun suivi local à envoyer.');
+  M.modal('Envoyer le suivi local', '<p>Les ' + ks.length + ' élément(s) saisis sur cet appareil remplaceront ceux de l’organisation pour les mêmes obligations.</p>', [{ label: 'Envoyer', cls: 'primary', fn: function(){
+    Promise.all(ks.map(function(k){ return D.rpc('cyber_circ_put', { p_org: ST().org.id, p_k: k, p_data: k === 'who' ? l.who : l.ob[k] }); })).then(function(){ try{ localStorage.removeItem('hn_cyber_circ_' + okey()); }catch(e){} toast('Suivi envoyé.'); loadCirc().then(function(){ OPS.render(); }); }, function(e){ toast(D.errTxt(e)); });
+  } }, { label: 'Annuler' }]);
+};
 A['cy-circ-tab'] = function(a){ OPS.d.UI.cybersec.tab = a.getAttribute('data-t'); OPS.render(); };
 A['cy-circ-copy'] = function(){ var s = circState(), tot = 0, pts = 0; CIRC_OB.forEach(function(it){ var o = s.ob[it[0]] || {}; if(o.st !== 'na'){ tot++; pts += o.st === 'ok' ? 1 : o.st === 'cours' ? 0.5 : 0; } }); try{ navigator.clipboard.writeText('Conformité estimée : ' + (tot ? Math.round(pts / tot * 100) : 0) + ' % (auto-évaluation, ' + new Date().toLocaleDateString('fr-CA') + ')\n\n' + circText() + '\n\nAide-mémoire : ni avis juridique ni certification ; vérifier le texte officiel.'); toast('Résumé copié.'); }catch(e){ toast('Copie impossible.'); } };
 document.addEventListener('change', function(e){
   var t = e.target; if(!t || !t.hasAttribute) return;
-  if(t.hasAttribute('data-circ-who')){ var s = circState(); s.who[t.getAttribute('data-circ-who')] = t.checked; circSave(s); audit('circulaire_entite', t.getAttribute('data-circ-who') + ' = ' + (t.checked ? 'oui' : 'non')); OPS.render(); return; }
-  if(t.hasAttribute('data-circ')){ var k = t.getAttribute('data-circ'), f = t.getAttribute('data-f'); if(!/^(st|owner|due|last|note)$/.test(f)) return; var st = circState(); st.ob[k] = st.ob[k] || {}; if(t.value) st.ob[k][f] = t.value; else delete st.ob[k][f]; circSave(st); audit('circulaire', k + ' · ' + f); OPS.render(); }
+  if(t.hasAttribute('data-circ-who')){ var s = circState(); s.who[t.getAttribute('data-circ-who')] = t.checked; if(!t.checked) delete s.who[t.getAttribute('data-circ-who')]; circSave(s, 'who'); audit('circulaire_entite', t.getAttribute('data-circ-who') + ' = ' + (t.checked ? 'oui' : 'non')); OPS.render(); return; }
+  if(t.hasAttribute('data-circ')){ var k = t.getAttribute('data-circ'), f = t.getAttribute('data-f'); if(!/^(st|owner|due|last|note)$/.test(f)) return; var st = circState(); st.ob[k] = st.ob[k] || {}; if(t.value) st.ob[k][f] = t.value; else delete st.ob[k][f]; circSave(st, k); audit('circulaire', k + ' · ' + f); OPS.render(); }
 });
 A['cy-circ-export'] = function(){ var s = circState(), rows = CIRC_OB.map(function(it){ var o = s.ob[it[0]] || {}, d = circDue(o, it[3]); return [it[1], { ok: 'Conforme', cours: 'En cours', non: 'Non commencé', na: 'Sans objet' }[o.st] || 'À évaluer', o.owner || '', o.due || '', o.last || '', d ? new Date(d).toISOString().slice(0, 10) : '', o.note || '']; }); V.exportCsv('circulaire-cybersecurite', ['Obligation', 'État', 'Responsable', 'Échéance', 'Dernière réalisation', 'Prochaine échéance périodique', 'Note'], rows); };
 A['cy-circ-ai'] = function(){ C.ai.ctx = circText(); C.ai.q = 'À partir de ce suivi, établis un plan d’action priorisé (30, 90 et 180 jours) pour mettre l’organisation en conformité : écarts, responsables suggérés, preuves à conserver. Reste défensif et rappelle de vérifier le texte officiel.'; C.ai.text = ''; OPS.d.UI.cybersec.tab = 'ia'; OPS.render(); };
