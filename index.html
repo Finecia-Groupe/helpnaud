@@ -48039,7 +48039,7 @@ A['cy-jrn-export'] = function(){ var r = (C.audit || []).map(norm).filter(Boolea
 
 /* ---------- onglet : seuils ---------- */
 /* ---------- onglet : circulaire sur la cybersécurité (suivi de conformité, sur cet appareil) ---------- */
-var CIRC_WHO = [['banque', 'Banques commerciales'], ['credit', 'Établissements financiers de crédit'], ['paiement', 'Établissements de paiement'], ['monnaie', 'Établissements de monnaie électronique'], ['holding', 'Holdings bancaires'], ['fin', 'Compagnies financières']];
+var CIRC_WHO = [['banque', 'Banques commerciales'], ['credit', 'Établissements financiers de crédit'], ['paiement', 'Établissements de paiement'], ['monnaie', 'Établissements de monnaie électronique'], ['holding', 'Holdings bancaires'], ['fin', 'Compagnies financières'], ['bdev', 'Banque de développement'], ['bcentrale', 'Banque centrale'], ['sousreg', 'Organisation sous-régionale ou régionale'], ['entautre', 'Entreprise (autre catégorie)'], ['orgautre', 'Organisation (autre catégorie)']];
 var CIRC_OB = [
   ['fonction', 'Mettre en place une fonction cybersécurité dédiée', 'Une équipe ou un responsable désigné, avec un mandat écrit, qui pilote la cybersécurité de l’organisation.', 0],
   ['rssi', 'Désigner un RSSI indépendant', 'Un responsable de la sécurité des systèmes d’information qui rend compte à la direction, sans dépendre des équipes informatiques qu’il contrôle.', 0],
@@ -48082,7 +48082,7 @@ function circText(){
   CIRC_OB.forEach(function(it){ var o = s.ob[it[0]] || {}, due = circDue(o, it[3]); L.push('- ' + it[1] + ' : ' + ({ ok: 'conforme', cours: 'en cours', non: 'non commencé', na: 'sans objet' }[o.st] || 'à évaluer') + (o.owner ? ' · responsable ' + o.owner : '') + (o.due ? ' · échéance ' + o.due : '') + (o.last ? ' · dernière réalisation ' + o.last : '') + (due && due < Date.now() ? ' · EN RETARD (périodicité dépassée)' : '') + (o.note ? ' · note : ' + o.note : '')); });
   return L.join('\n');
 }
-T.push({ id: 'circ', label: '📑 Circulaire cybersécurité', render: function(){
+T.push({ id: 'circ', label: '📑 Cybersécurité', render: function(){
   ensureLoad(); if(!C.ready) return loadingBox();
   var s = circState(), tot = 0, pts = 0, late = 0, concerned = CIRC_WHO.some(function(w){ return s.who[w[0]]; });
   var rows = CIRC_OB.map(function(it){
@@ -48100,7 +48100,7 @@ T.push({ id: 'circ', label: '📑 Circulaire cybersécurité', render: function(
   }).join('');
   var pct = tot ? Math.round(pts / tot * 100) : 0;
   return (CS.on ? '<div class="ops-note">Suivi <b>partagé</b> entre les administrateurs de l’organisation. Chaque modification est journalisée.</div>' : (ST().demo || !ST().org ? '' : CS.why === 'sql' ? '<div class="ops-note">Suivi <b>sur cet appareil</b> : le partage entre administrateurs sera actif après l’exécution du fichier SQL « supabase-cyber-circulaire.sql » dans Supabase.</div>' : CS.why === 'admin' ? '<div class="ops-note">Accès au suivi partagé refusé pour ce compte (administrateur requis). Suivi local affiché.</div>' : CS.why === 'err' ? '<div class="ops-note">Suivi partagé indisponible : suivi local de cet appareil affiché.</div>' : '')) +
-    '<div class="ops-note">Aide-mémoire fondé sur le résumé de la circulaire sur la cybersécurité du secteur financier. <b>Ce n’est ni un avis juridique ni une certification</b> : vérifiez toujours le texte officiel et les délais de votre autorité de contrôle. Les réponses sont enregistrées sur cet appareil pour cette organisation.</div>' +
+    '<div class="ops-note">Aide-mémoire fondé sur le résumé d’observations et enjeux sur la cybersécurité du secteur financier. <b>Ce n’est ni un avis juridique ni une certification</b> : vérifiez toujours le texte officiel et les délais de votre autorité de contrôle. Les réponses sont enregistrées sur cet appareil pour cette organisation. L’Agent Cybersec est construit dans HelpNaud pour vous accompagner.</div>' +
     '<h3 class="ops-h3">Qui est concerné ?</h3><p class="hint">Cochez les types d’entités qui correspondent à votre organisation.</p><div class="card">' + CIRC_WHO.map(function(w){ return '<label style="display:block;margin:4px 0"><input type="checkbox" data-circ-who="' + w[0] + '"' + (s.who[w[0]] ? ' checked' : '') + '> ' + esc(w[1]) + '</label>'; }).join('') +
     '<div class="hint" style="margin-top:6px">' + (concerned ? 'Votre organisation semble concernée : suivez les obligations ci-dessous.' : 'Aucun type coché : confirmez auprès de votre autorité de contrôle si la circulaire s’applique à vous.') + '</div></div>' +
     '<div class="ops-kg">' + kpi('Conformité', pct + ' %', 'sur les obligations applicables', pct >= 75 ? 'ok' : pct >= 40 ? 'warn' : 'bad') + kpi('En retard', late, 'échéances dépassées', late ? 'bad' : 'ok') + '</div>' +
