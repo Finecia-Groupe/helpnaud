@@ -54791,7 +54791,8 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
 #hnpj-modal .foot button{ border:1px solid var(--line,#d5dde6); background:var(--surface,#fff); color:inherit; font:inherit; font-size:14px; padding:10px 16px; border-radius:12px; cursor:pointer; }
 #hnpj-modal .foot button.pri{ background:#16304A; color:#fff; border-color:#16304A; font-weight:700; }
 #hnpj-modal .tip{ font-size:12px; color:var(--muted,#667); margin-top:10px; line-height:1.45; }
-#hnpj-pill{ position:fixed; left:50%; bottom:78px; transform:translateX(-50%); z-index:100004; display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; background:#16304A; color:#fff; padding:8px 12px; border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,.3); max-width:94vw; font-size:13px; }
+#hnpj-pill{ position:fixed; left:50%; bottom:78px; transform:translateX(-50%); z-index:100004; display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; background:#16304A; color:#fff; padding:8px 12px; border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,.3); max-width:94vw; font-size:13px; cursor:grab; touch-action:none; user-select:none; }
+#hnpj-pill.drag{ cursor:grabbing; }
 #hnpj-pill .dot{ width:9px; height:9px; border-radius:50%; background:#f04438; animation:hnpjb 1.4s ease-in-out infinite; }
 @keyframes hnpjb{ 50%{ opacity:.35; } }
 #hnpj-pill button{ border:1px solid rgba(255,255,255,.35); background:transparent; color:#fff; font:inherit; font-size:12.5px; padding:5px 10px; border-radius:10px; cursor:pointer; }
@@ -54858,7 +54859,17 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       var p = document.createElement('div'); p.id = 'hnpj-pill'; p.setAttribute('role', 'status');
       p.innerHTML = '<span class="dot"></span><b>Projection en cours</b><button type="button" data-pj="cover">Masquer l’écran</button><button type="button" data-pj="upd">Mettre à jour la projection</button><button type="button" class="stop" data-pj="stop">Arrêter la projection</button>';
       p.addEventListener('click', function(e){ var b = e.target.closest('[data-pj]'); if(!b) return; var a = b.getAttribute('data-pj'); if(a === 'stop') stop(true); else if(a === 'upd') pick(true); else setCover(!ST.covered); });
+      p.title = 'Glissez pour déplacer cette barre';
       document.body.appendChild(p); ST.pill = p;
+      /* Barre déplaçable (souris, doigt, stylet) ; position retenue sur cet appareil. */
+      var place = function(x, y){ var r = p.getBoundingClientRect(); x = Math.max(4, Math.min(innerWidth - r.width - 4, x)); y = Math.max(4, Math.min(innerHeight - r.height - 4, y)); p.style.left = x + 'px'; p.style.top = y + 'px'; p.style.bottom = 'auto'; p.style.transform = 'none'; return [x, y]; };
+      try{ var sv = JSON.parse(localStorage.getItem('hn_pj_pos') || 'null'); if(sv && isFinite(sv[0]) && isFinite(sv[1])) place(sv[0], sv[1]); }catch(e){}
+      var dr = null;
+      p.addEventListener('pointerdown', function(e){ if(e.target.closest('button') || e.button > 0) return; var r = p.getBoundingClientRect(); dr = { dx: e.clientX - r.left, dy: e.clientY - r.top }; p.classList.add('drag'); try{ p.setPointerCapture(e.pointerId); }catch(x){} e.preventDefault(); });
+      p.addEventListener('pointermove', function(e){ if(dr) place(e.clientX - dr.dx, e.clientY - dr.dy); });
+      var end = function(){ if(!dr) return; dr = null; p.classList.remove('drag'); try{ var r = p.getBoundingClientRect(); localStorage.setItem('hn_pj_pos', JSON.stringify([Math.round(r.left), Math.round(r.top)])); }catch(e){} };
+      p.addEventListener('pointerup', end); p.addEventListener('pointercancel', end);
+      addEventListener('resize', function(){ if(p.style.transform === 'none'){ var r = p.getBoundingClientRect(); place(r.left, r.top); } });
     }
     var cb = $('[data-pj=cover]', ST.pill); if(cb) cb.textContent = ST.covered ? 'Afficher l’écran' : 'Masquer l’écran';
   }
