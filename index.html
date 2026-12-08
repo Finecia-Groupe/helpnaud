@@ -5645,7 +5645,7 @@
             <li><strong>Équipes FGH-Colab :</strong> rôles et permissions par membre déjà gérés par le propriétaire.</li>
             <li><strong>À venir (forfaits Professionnel et Affaires) :</strong> comptes d'équipe pour les clients, avec rôles (administrateur, employé, lecture seule).</li>
           </ul>
-          <button type="button" class="btn" onclick="try{var t=document.getElementById('cust-intro')||document.getElementById('cust-out');if(t)t.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}">Aller à Mon compte HelpNaud</button>
+          <button type="button" class="btn" onclick="try{var c=document.getElementById('cust-card');if(c){c.scrollIntoView({behavior:'smooth',block:'start'});c.style.transition='box-shadow .3s';c.style.boxShadow='0 0 0 3px var(--accent)';setTimeout(function(){c.style.boxShadow=''},1800)}}catch(e){}">Aller à Mon compte HelpNaud</button>
             </div>
           </details>
         </div>
