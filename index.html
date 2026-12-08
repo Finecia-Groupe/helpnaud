@@ -8532,13 +8532,14 @@
     function drawMain(){
       box.innerHTML =
         '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;"><h2 style="margin:0; font-size:22px;">Besoin de plus d’utilisation ?</h2><button type="button" data-aic-close aria-label="Fermer" style="'+btnCss+' padding:2px 10px;">✕</button></div>' +
-        '<p style="margin:12px 0 14px; font-size:14px; line-height:1.55; color:var(--muted);">Vous avez atteint votre limite de dépenses mensuelle et vous n’avez plus de crédits. Votre limite se réinitialise le '+escapeHtml(aiCreditsResetLabel())+' à 00:00. Pour continuer à travailler d’ici là :</p>' +
+        '<p style="margin:12px 0 14px; font-size:14px; line-height:1.55; color:var(--muted);">' + (aiWinInfo ? escapeHtml(aiWinText(aiWinInfo)) + ' Pour continuer à travailler d’ici là :' : 'Vous avez atteint votre limite de dépenses mensuelle et vous n’avez plus de crédits. Votre limite se réinitialise le '+escapeHtml(aiCreditsResetLabel())+' à 00:00. Pour continuer à travailler d’ici là :') + '</p>' +
         '<div style="display:flex; gap:12px; flex-wrap:wrap;">' +
           '<div style="flex:1; min-width:220px; border:1px solid var(--line); border-radius:12px; padding:14px;"><div style="font-weight:700; font-size:15px;">Acheter des crédits d’utilisation</div><p style="margin:6px 0 10px; font-size:13px; color:var(--muted); line-height:1.5;">Les crédits d’utilisation sont débités au fur et à mesure. Idéal pour les journées occasionnellement chargées.</p>' +
             '<select id="aic-pack" style="width:100%; '+btnCss+'">'+packOptions()+'</select></div>' +
           '<div style="flex:1; min-width:220px; border:1px solid var(--line); border-radius:12px; padding:14px; background:var(--surface-2);"><div style="font-weight:700; font-size:15px;">Mettre à niveau votre forfait</div><p style="margin:6px 0 10px; font-size:13px; color:var(--muted); line-height:1.5;">Obtenez des limites plus élevées chaque mois. Idéal pour une utilisation intensive régulière.</p>' +
             '<button type="button" data-aic-upgrade style="'+btnCss+'">Voir les forfaits</button></div>' +
         '</div>' +
+        (aiWinInfo ? '<p style="margin:10px 0 0; font-size:12.5px; color:var(--muted); line-height:1.5;">Les crédits achetés ne sont pas soumis aux limites de 5 heures et hebdomadaire : ils servent tout de suite. Ou attendez simplement que votre limite se libère pour continuer à travailler.</p>' : '') +
         '<div style="margin-top:14px; border:1px solid var(--line); border-radius:12px; padding:10px 14px;"><div style="font-weight:700; font-size:14px;">Limite de dépenses mensuelle</div>' +
           '<p style="margin:4px 0 8px; font-size:12.5px; color:var(--muted);">Plafond d’achat de crédits pour ce mois (laissez vide : aucun plafond). Dépensé ce mois-ci : <strong id="aic-spent">CA$'+aiSpentThisMonth()+'</strong>.</p>' +
           '<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;"><input type="number" id="aic-cap" min="0" step="1" placeholder="CA$ par mois" value="'+(aiSpendCap() == null ? '' : aiSpendCap())+'" style="width:150px; '+btnCss+'"><button type="button" data-aic-cap-save style="'+btnCss+'">Enregistrer la limite</button></div></div>' +
@@ -8600,7 +8601,24 @@
     document.body.appendChild(ov);
     if(step === 'auto') drawAuto(); else drawMain();
   }
-  function showAiCreditsLimitNotice(addNoticeFn){
+  /* Limite de 5 heures / hebdomadaire : texte avec l'heure de libération (fuseau de l'appareil, ex. « 23:00 UTC−4 le 10 oct. »). */
+  var aiWinInfo = null;
+  function aiWinText(w){
+    if(!w) return '';
+    if(w.message && !w.kind) return String(w.message);
+    var d = w.reset_ms ? new Date(w.reset_ms) : null, when = '';
+    if(d && !isNaN(d)){
+      var o = -d.getTimezoneOffset(), tz = 'UTC' + (o >= 0 ? '+' : '−') + Math.floor(Math.abs(o) / 60) + (Math.abs(o) % 60 ? ':' + ('0' + (Math.abs(o) % 60)).slice(-2) : '');
+      when = d.toLocaleTimeString('fr-CA', { hour:'2-digit', minute:'2-digit', hour12:false }) + ' ' + tz + ' le ' + d.toLocaleDateString('fr-CA', { day:'numeric', month:'short' });
+    }
+    var cnt = (w.limit ? ' (' + w.used + ' / ' + w.limit + ' crédits)' : '');
+    return (w.kind === '5h'
+      ? 'Vous avez atteint votre limite sur 5 heures' + cnt + '. Votre quota mensuel n’est pas épuisé' + (when ? ' ; de l’espace se libère à ' + when : '') + '.'
+      : 'Vous avez atteint votre limite hebdomadaire' + cnt + '. Votre quota mensuel n’est pas épuisé' + (when ? ' ; votre limite se réinitialise à ' + when : '') + '.').replace(/\.\./g, '.');
+  }
+  function showAiCreditsLimitNotice(addNoticeFn, win){
+    if(win){ aiWinInfo = win; var wt = aiWinText(win); var bn = document.getElementById('ai-credits-limit-notice'); if(bn){ bn.hidden = false; bn.textContent = wt; } if(typeof addNoticeFn === 'function') addNoticeFn(wt); openAiCreditsModal(); return; }
+    aiWinInfo = null;
     var tier = getAiCreditsTier();
     var notice = "Vous avez épuisé vos crédits d'utilisation (palier " + tier.nom + "). Obtenez plus de crédits pour continuer maintenant, ou attendez jusqu'au " + aiCreditsResetLabel() + " à 00:00 lorsque votre limite se réinitialise.";
     var banner = document.getElementById('ai-credits-limit-notice');
@@ -14329,7 +14347,7 @@
   /* Diagnostic visible : indique la vraie raison quand l'appel serveur à l'IA échoue (au lieu d'une réponse hors-ligne muette). */
   function hnAiErrNotice(err){
     var code = (err && err.code) || 'inconnue';
-    if(code === 'quota' || code === 'budget') return;   // déjà signalé par showAiCreditsLimitNotice
+    if(code === 'quota' || code === 'budget' || code === 'window') return;   // déjà signalé par showAiCreditsLimitNotice
     var d = document.createElement('div'); d.setAttribute('role','alert');
     d.textContent = 'Assistant IA : ' + ((err && err.message) || 'erreur') + ' [' + code + ']';
     d.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));background:var(--ink);color:var(--surface);padding:9px 14px;border-radius:10px;font-size:12.5px;z-index:99999;max-width:92vw;line-height:1.4;box-shadow:0 4px 18px rgba(0,0,0,.25);';
@@ -14583,6 +14601,7 @@
         if(er.credits){ try{ aiServerSync(er.credits); }catch(e){} }
         var err = new Error(er.message); err.code = er.code; err.hnJob = true; err.hnRetry = function(){ return aiServerCallOnce(input, opts, wantJson); };
         if(er.code === 'quota' || er.code === 'budget'){ try{ showAiCreditsLimitNotice(); }catch(e){} }
+        if(er.code === 'window'){ try{ showAiCreditsLimitNotice(null, er.window || { message: er.message }); }catch(e){} }
         hnJobAck(jobId);
         reject(err);
       }, function(partial){ try{ var uu = hnJobUIs[jobId]; if(uu){ uu.chars = partial.length; uu.q = hnJobQ(partial); uu.fin = /Synthèse générale/i.test(partial); } }catch(e){} try{ var pg = opts.onPending || opts.onText; if(typeof pg === 'function') pg({ text:partial + ' ▍' }); }catch(e){} });
@@ -14657,6 +14676,7 @@
           if(!(j && j.message)) err.message = res.status === 404 ? 'La fonction serveur IA est introuvable (fichier ai.js non déployé ?).' : 'Le serveur IA a répondu par une erreur (' + res.status + ').';
           try{ hnAiErrNotice(err); }catch(e){}
           if(err.code === 'quota' || err.code === 'budget'){ try{ showAiCreditsLimitNotice(); }catch(e){} }
+          if(err.code === 'window'){ try{ showAiCreditsLimitNotice(null, (j && j.window) ? j.window : { message: err.message }); }catch(e){} }
           throw err;
         }
         aiServerSync(j.credits);
@@ -50329,13 +50349,42 @@ body.hn-webmode #hweb-ways{border-color:#2d9c93}
   }
   new MutationObserver(function(){ fixCreditsModal(); fixIntro(); }).observe(document.body, { childList:true, subtree:true });
 
+  /* ---------- Écran « Achat réussi » (après un paiement de crédits) ---------- */
+  function hnPurchaseDone(credits, amt, cur){
+    var old = $('#hn-buy-ok'); if(old) old.remove();
+    var who = ''; try{ var w = document.getElementById('cust-who'); who = w ? w.textContent.trim() : ''; }catch(e){}
+    var ov = document.createElement('div'); ov.id = 'hn-buy-ok'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+    var row = function(l, v, id){ return '<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0"><span style="color:var(--muted)">' + l + '</span><b' + (id ? ' id="' + id + '"' : '') + ' style="text-align:right">' + v + '</b></div>'; };
+    ov.innerHTML = '<div style="background:var(--surface);color:var(--ink);border-radius:16px;max-width:460px;width:100%;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.35)">' +
+      '<h2 style="margin:0 0 14px;font-size:22px">Achat réussi.</h2>' +
+      '<div style="border:1px solid var(--line);border-radius:12px;padding:6px 14px;font-size:14px">' +
+        row('Montant payé', amt ? esc(money(amt, cur)) + ' <span style="font-weight:400;color:var(--muted);font-size:12px">hors taxes</span>' : '—') +
+        row('Crédits ajoutés', esc(credits) + ' crédits IA') +
+        row('Les crédits vont à', esc(who || 'votre compte HelpNaud')) +
+        row('Nouveau solde', 'mise à jour…', 'hn-buy-bal') + '</div>' +
+      '<p style="margin:12px 0 14px;font-size:13px;color:var(--muted);line-height:1.5">Les crédits apparaissent généralement dans votre solde en moins d’une minute. Cela peut parfois prendre un peu plus de temps. Ils servent après votre quota mensuel et ne sont pas soumis aux limites de 5 heures et hebdomadaire.</p>' +
+      '<button type="button" id="hn-buy-done" style="width:100%;padding:12px;border-radius:10px;border:0;background:var(--ink);color:var(--surface);font-weight:700;font-size:15px;cursor:pointer">Terminé</button></div>';
+    document.body.appendChild(ov);
+    $('#hn-buy-done').addEventListener('click', function(){ ov.remove(); });
+    var tries = 0;
+    (function poll(){
+      api({ action:'status' }, true).then(function(r){
+        var el = $('#hn-buy-bal'); if(!el) return;
+        if(r && r.ok && r.packCredits >= credits){ el.textContent = r.packCredits + ' crédits d’achat disponibles'; return; }
+        if(++tries < 8) setTimeout(poll, 2500); else el.textContent = 'en cours d’ajout (rafraîchissez dans un instant)';
+      });
+    })();
+  }
+
   /* ---------- Retour depuis Stripe ---------- */
   try{
     var q = new URLSearchParams(location.search), st = q.get('stripe');
     if(st){
-      if(st === 'success') toast((q.get('kind') === 'pack' || q.get('kind') === 'base') ? 'Merci ! Paiement reçu : vos crédits apparaissent dans quelques secondes.' : (/^ops_/.test(q.get('kind') || '') ? 'Merci ! Paiement reçu : l’abonnement de votre organisation (ou votre lot) est activé dans quelques secondes. Rechargez TAISO/iTAF si besoin.' : 'Merci ! Paiement reçu : votre forfait est activé dans quelques secondes.'), 12000);
+      if(st === 'success' && q.get('kind') === 'pack' && Number(q.get('credits')) > 0) hnPurchaseDone(Number(q.get('credits')), Number(q.get('amt')) || 0, q.get('cur') || 'cad');
+      else if(st === 'success') toast((q.get('kind') === 'pack' || q.get('kind') === 'base') ? 'Merci ! Paiement reçu : vos crédits apparaissent dans quelques secondes.' : (/^ops_/.test(q.get('kind') || '') ? 'Merci ! Paiement reçu : l’abonnement de votre organisation (ou votre lot) est activé dans quelques secondes. Rechargez TAISO/iTAF si besoin.' : 'Merci ! Paiement reçu : votre forfait est activé dans quelques secondes.'), 12000);
       else if(st === 'cancel') toast('Paiement annulé : aucun montant n’a été débité.');
-      q.delete('stripe'); q.delete('kind'); var qs = q.toString();
+      q.delete('stripe'); q.delete('kind'); q.delete('credits'); q.delete('amt'); q.delete('cur'); var qs = q.toString();
       history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
     }
   }catch(e){}
