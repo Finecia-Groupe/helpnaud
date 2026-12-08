@@ -8402,19 +8402,24 @@
     { id:'institution', nom:'Institution', credits: null }
   ];
   function getAiCreditsTierId(){
-    var t = 'pilote'; try{ t = localStorage.getItem('helpnaud_credits_tier') || 'pilote'; }catch(e){}
+    /* Sans palier mémorisé : « Pilote » seulement pour un membre d'équipe ; un client ordinaire commence au forfait Gratuit (le serveur confirme au 1er appel IA). */
+    var t = isOwnerConfirmed() ? 'proprietaire' : (aiIsTeamMember() ? 'pilote' : 'gratuit'); try{ t = localStorage.getItem('helpnaud_credits_tier') || t; }catch(e){}
+    if(t === 'pilote' && !isOwnerConfirmed() && !aiIsTeamMember()) t = 'gratuit';   /* « Pilote » est le palier des membres d'équipe, pas un forfait client */
     if(t === 'proprietaire' && !isOwnerConfirmed()) t = 'gratuit';   /* palier réservé au propriétaire confirmé */
     return t;
   }
+  function aiIsTeamMember(){ try{ return typeof fghlabCloudRole !== 'undefined' && (fghlabCloudRole === 'member' || fghlabCloudRole === 'admin'); }catch(e){ return false; } }
   function isOwnerConfirmed(){ return (typeof hnIsOwner === 'function') && hnIsOwner(); }
   function tierOptionsHtml(){
-    return AI_CREDIT_TIERS.filter(function(t){ return t.id !== 'proprietaire' || isOwnerConfirmed(); }).map(function(t){
+    return AI_CREDIT_TIERS.filter(function(t){ return (t.id !== 'proprietaire' || isOwnerConfirmed()) && (t.id !== 'pilote' || isOwnerConfirmed() || aiIsTeamMember()); }).map(function(t){
       return '<option value="' + escapeHtml(t.id) + '">' + escapeHtml(t.nom) + (t.credits != null ? ' (' + t.credits + ' crédits/mois)' : ' (sur mesure)') + '</option>';
     }).join('');
   }
   function rebuildTierSelect(){
     var sel = document.getElementById('ai-credits-tier-select'); if(!sel) return;
     sel.innerHTML = tierOptionsHtml(); sel.value = getAiCreditsTierId();
+    sel.disabled = !isOwnerConfirmed();   /* le palier réel vient du serveur ; seul le propriétaire peut changer l'affichage (essais) */
+    sel.title = sel.disabled ? 'Votre palier est déterminé par votre forfait. Pour le changer : Voir les forfaits.' : '';
   }
   window.__hnRebuildTier = function(){ try{ rebuildTierSelect(); renderAiCreditsIndicator(); }catch(e){} };
   function setAiCreditsTierId(id){
@@ -8626,7 +8631,9 @@
   if(aiCreditsTierSelect){
     aiCreditsTierSelect.innerHTML = tierOptionsHtml();
     aiCreditsTierSelect.value = getAiCreditsTierId();
+    aiCreditsTierSelect.disabled = !isOwnerConfirmed();
     aiCreditsTierSelect.addEventListener('change', function(){
+      if(!isOwnerConfirmed()){ rebuildTierSelect(); return; }
       setAiCreditsTierId(aiCreditsTierSelect.value);
       document.getElementById('ai-credits-limit-notice').hidden = true;
       renderAiCreditsIndicator();
