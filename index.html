@@ -47438,7 +47438,7 @@ function ensureLoad(force){
     var flag = 'hn_cyber_conn_' + s.org.id, logged = false; try{ logged = !!sessionStorage.getItem(flag); }catch(e){}
     p = (logged ? Promise.resolve() : D.rpc('cyber_audit_add', { p_org: s.org.id, p_action: 'connexion', p_detail: uaSig() }).catch(function(){ return D.rpc('ops_audit_add', { p_org: s.org.id, p_product: 'itaf', p_action: 'connexion', p_detail: uaSig() }); }).then(function(){ try{ sessionStorage.setItem(flag, '1'); }catch(e){} }).catch(function(){}))
       .then(function(){ return Promise.all([D.rpc('ops_audit_list', { p_org: s.org.id, p_limit: 500 }).catch(function(e){ C.err = D.errTxt(e); return []; }), D.rpc('ops_members_list', { p_org: s.org.id }).catch(function(){ return null; })]); })
-      .then(function(a){ C.audit = Array.isArray(a[0]) ? a[0] : []; C.members = Array.isArray(a[1]) ? a[1] : null; return loadShared().then(loadCirc); });
+      .then(function(a){ C.audit = Array.isArray(a[0]) ? a[0] : []; C.members = Array.isArray(a[1]) ? a[1] : null; return loadShared().then(loadCirc).then(loadPilot); });
   }
   p.then(function(){ C.an = null; C.ready = true; C.loading = false; OPS.render(); }, function(e){ C.err = String(e && e.message || e); C.ready = true; C.loading = false; OPS.render(); });
 }
@@ -48180,6 +48180,194 @@ document.addEventListener('change', function(e){
 A['cy-circ-export'] = function(){ var s = circState(), rows = CIRC_OB.map(function(it){ var o = s.ob[it[0]] || {}, d = circDue(o, it[3]); return [it[1], { ok: 'Conforme', cours: 'En cours', non: 'Non commencé', na: 'Sans objet' }[o.st] || 'À évaluer', o.owner || '', o.due || '', o.last || '', d ? new Date(d).toISOString().slice(0, 10) : '', o.note || '']; }); V.exportCsv('circulaire-cybersecurite', ['Obligation', 'État', 'Responsable', 'Échéance', 'Dernière réalisation', 'Prochaine échéance périodique', 'Note'], rows); };
 A['cy-circ-ai'] = function(){ C.ai.ctx = circText(); C.ai.q = 'À partir de ce suivi, établis un plan d’action priorisé (30, 90 et 180 jours) pour mettre l’organisation en conformité : écarts, responsables suggérés, preuves à conserver. Reste défensif et rappelle de vérifier le texte officiel.'; C.ai.text = ''; OPS.d.UI.cybersec.tab = 'ia'; OPS.render(); };
 A['cy-circ-inc'] = function(){ OPS.d.UI.cybersec.tab = 'inc'; OPS.render(); };
+
+/* ---------- onglet : pilotage des 8 fonctions (responsables, échéances, preuves) ---------- */
+var PILOT = [
+  ['mandat', '🧭', 'Fonction cybersécurité dédiée', 'Définir le mandat de l’équipe, ses responsabilités et son plan d’action.'],
+  ['rssi', '🧑‍💼', 'RSSI indépendant', 'Consigner la désignation du responsable de la sécurité des systèmes d’information, son rattachement et ses modalités de rapport à la direction.'],
+  ['budget', '💰', 'Budget dédié', 'Suivre le budget prévu, approuvé et dépensé, avec le solde et les écarts.'],
+  ['formation', '🎓', 'Formation annuelle', 'Planifier au moins une formation ou une activité de sensibilisation par an, suivre les participations et relancer les personnes concernées.'],
+  ['risques', '⚠️', 'Gestion des cyber-risques', 'Tenir un registre avec la probabilité, l’impact, les mesures de traitement, la personne responsable et l’échéance.'],
+  ['vuln', '🔎', 'Évaluation trimestrielle des vulnérabilités', 'Planifier les revues, importer les constats, prioriser les correctifs et consigner leur validation.'],
+  ['intrusion', '🛡️', 'Suivi des tests d’intrusion', 'Documenter le périmètre approuvé, le prestataire, les dates, le rapport et la validation des correctifs. L’exécution est confiée à un prestataire autorisé.'],
+  ['incidents', '🚨', 'Détection et gestion des incidents', 'Enregistrer les alertes reçues, qualifier leur gravité, attribuer les actions de réponse et conserver la chronologie jusqu’au retour d’expérience.']
+];
+var PST = { '': 'À évaluer', non: 'À faire', cours: 'En cours', ok: 'Réalisé', na: 'Sans objet' };
+var POPEN = {};
+document.addEventListener('toggle', function(e){ var t = e.target; if(t && t.getAttribute && t.getAttribute('data-pdet')) POPEN[t.getAttribute('data-pdet')] = t.open; }, true);
+var PS = { on: false, why: '', key: '', rows: {} }, PL = { key: '', obj: {} };
+function loadPilot(){
+  var s = ST(); if(s.demo || !s.org){ PS.on = false; PS.why = ''; PS.rows = {}; return Promise.resolve(); }
+  var org = s.org.id;
+  return D.rpc('cyber_pilot_list', { p_org: org }).then(function(a){ if(okey() !== org) return; PS.on = true; PS.why = ''; PS.key = org; PS.rows = {}; (Array.isArray(a) ? a : []).forEach(function(r){ PS.rows[r.k] = r; }); }, function(e){
+    PS.on = false; PS.rows = {}; PS.why = shMissing(e) ? 'sql' : /not_admin/.test(String(e && e.message)) ? 'admin' : 'err';
+  });
+}
+function pilotShared(){ return PS.on && PS.key === okey(); }
+function pilotGet(k){
+  var d;
+  if(pilotShared()){ var r = PS.rows[k] || (PS.rows[k] = { k: k, data: {}, by: '', at: 0 }); d = r.data; }
+  else { if(PL.key !== okey()){ PL.key = okey(); PL.obj = J('hn_cyber_pilot_' + okey(), {}); } d = PL.obj[k] || (PL.obj[k] = {}); }
+  if(!Array.isArray(d.preuves)) d.preuves = [];
+  return d;
+}
+function pilotErr(e){
+  var m = String((e && e.message) || e || '');
+  return /not_subscribed/.test(m) ? 'Abonnement ou essai Agent cybersec requis pour modifier le pilotage.' : /not_admin|not_authenticated/.test(m) ? 'Accès refusé : réservé aux administrateurs.' : /invalid_url/.test(m) ? 'Le lien doit commencer par https://' : /invalid_proof/.test(m) ? 'Une preuve doit avoir une note ou un lien.' : /too_large|too_many/.test(m) ? 'Fiche trop volumineuse : retirez des éléments.' : /invalid_/.test(m) ? 'Valeur refusée par le serveur : vérifiez l’état et les dates (AAAA-MM-JJ).' : D.errTxt(e);
+}
+function pilotSave(k){
+  if(pilotShared()){
+    var r = PS.rows[k]; r.by = ST().email || ''; r.at = Date.now();
+    D.rpc('cyber_pilot_put', { p_org: ST().org.id, p_k: k, p_data: r.data }).then(function(x){ if(x && x.k) PS.rows[x.k] = x; audit('pilotage', k); OPS.render(); }, function(e){ toast(pilotErr(e)); loadPilot().then(function(){ OPS.render(); }); });
+  } else { S('hn_cyber_pilot_' + okey(), PL.obj); audit('pilotage', k); OPS.render(); }
+}
+function pGet(o, path){ path.split('.').forEach(function(x){ o = (o == null) ? undefined : o[x]; }); return o; }
+function pSet(o, path, v){ var p = path.split('.'); for(var i = 0; i < p.length - 1; i++){ o = o[p[i]]; if(o == null) return; } o[p[p.length - 1]] = v; }
+function pf(k, path, type, label, opts){
+  var v = pGet(pilotGet(k), path), a = ' data-pk="' + k + '" data-pp="' + esc(path) + '" data-pt="' + type + '"', lab = label ? '<label class="ops-fl">' + esc(label) + '</label>' : '';
+  if(type === 'check') return '<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox"' + a + (v ? ' checked' : '') + '> ' + esc(label || '') + '</label>';
+  if(type === 'select') return lab + '<select' + a + '>' + opts.map(function(o){ return '<option value="' + esc(o[0]) + '"' + (String(v == null ? '' : v) === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
+  if(type === 'area') return lab + '<textarea rows="3"' + a + ' maxlength="2000">' + esc(v || '') + '</textarea>';
+  return lab + '<input type="' + (type === 'number' ? 'number' : type === 'date' ? 'date' : 'text') + '"' + (type === 'number' ? ' step="any" min="0"' : ' maxlength="300"') + a + ' value="' + esc(v == null ? '' : v) + '">';
+}
+function stOpts(){ return Object.keys(PST).map(function(x){ return [x, PST[x]]; }); }
+function fw(h, wide){ return '<div class="ops-fw' + (wide ? ' w2' : '') + '">' + h + '</div>'; }
+var PTPL = {
+  action: function(){ return { id: U.uid(), t: '', who: '', due: '', st: '' }; },
+  risk: function(){ return { id: U.uid(), t: '', p: 3, i: 3, trait: '', who: '', due: '', st: '' }; },
+  session: function(){ return { id: U.uid(), titre: '', date: '', parts: [] }; },
+  part: function(){ return { id: U.uid(), n: '', ok: false }; },
+  revue: function(){ return { id: U.uid(), date: '', valid: false, constats: [] }; },
+  constat: function(){ return { id: U.uid(), t: '', gr: 'moyenne', who: '', due: '', ok: false }; }
+};
+function pToday(){ return new Date().toISOString().slice(0, 10); }
+function pLate(due, st){ return !!due && st !== 'ok' && st !== 'na' && due < pToday(); }
+function pDateFr(iso){ if(!iso) return '—'; var d = new Date(iso + 'T12:00:00'); return isNaN(d) ? esc(iso) : d.toLocaleDateString('fr-CA', { dateStyle: 'medium' }); }
+function pRisks(){ return (pilotGet('risques').items || []); }
+function pOpenInc(){ var a = []; try{ a = incs(); }catch(e){} return a.filter(function(i){ return i.status !== 'résolu' && i.status !== 'clos'; }); }
+function pNextVuln(){ var d = pilotGet('vuln'), last = (d.revues || []).map(function(r){ return r.date; }).filter(Boolean).sort().pop(); if(!last) return ''; var t = new Date(last + 'T12:00:00'); t.setMonth(t.getMonth() + 3); return t.toISOString().slice(0, 10); }
+function pStats(){
+  var out = { late: [], gaps: [], risks: [], ok: 0, tot: 0 }, today = pToday();
+  PILOT.forEach(function(f){
+    var d = pilotGet(f[0]); if(d.st !== 'na'){ out.tot++; if(d.st === 'ok') out.ok++; }
+    if(pLate(d.due, d.st)) out.late.push([f[2], 'Fiche', d.due, f[0]]);
+    var miss = []; if(!d.resp) miss.push('responsable'); if(!d.due) miss.push('échéance'); if(!d.st) miss.push('statut'); if(!d.preuves.length) miss.push('preuve');
+    if(d.st !== 'na' && miss.length) out.gaps.push([f[2], miss.join(', '), f[0]]);
+    (d.actions || []).forEach(function(x){ if(pLate(x.due, x.st)) out.late.push([f[2] + ' — ' + (x.t || 'action'), 'Action', x.due, f[0]]); });
+    (d.constats || []).forEach(function(){});
+  });
+  pRisks().forEach(function(r){ var sc = (+r.p || 0) * (+r.i || 0); if(pLate(r.due, r.st)) out.late.push(['Risque — ' + (r.t || '(sans titre)'), 'Risque', r.due, 'risques']); if(sc >= 15 && r.st !== 'ok' && r.st !== 'na') out.risks.push(r); });
+  (pilotGet('vuln').revues || []).forEach(function(rv){ (rv.constats || []).forEach(function(c){ if(!c.ok && pLate(c.due, '')) out.late.push(['Correctif — ' + (c.t || '(sans titre)'), 'Correctif', c.due, 'vuln']); }); });
+  var nv = pNextVuln(); if(nv && nv < today) out.late.push(['Évaluation trimestrielle des vulnérabilités', 'Revue trimestrielle', nv, 'vuln']);
+  var yr = String(new Date().getFullYear()); if(!(pilotGet('formation').sessions || []).some(function(s){ return String(s.date || '').slice(0, 4) === yr; })) out.noTraining = true;
+  out.risks.sort(function(a, b){ return b.p * b.i - a.p * a.i; });
+  return out;
+}
+function pProofs(k){
+  var d = pilotGet(k), rows = d.preuves.map(function(p, i){
+    return '<tr><td>' + esc(p.note || '') + '</td><td>' + (/^https:\/\//i.test(p.url || '') ? '<a href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">lien</a>' : '—') + '</td><td>' + pDateFr(p.date) + '</td><td class="hint">' + esc(p.by || '') + '</td><td>' + ib('✕', 'pi-del', { k: k, p: 'preuves', i: i }, 'Retirer cette preuve') + '</td></tr>';
+  }).join('');
+  return '<h3 class="ops-h3">Preuves de réalisation</h3>' + (rows ? '<div class="ops-tw"><table class="ops-t"><thead><tr><th>Note</th><th>Lien</th><th>Date</th><th>Ajoutée par</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="hint">Aucune preuve. Ajoutez une note, un lien (https) vers le document et la date.</p>') + '<div class="ops-act">' + btn('+ Ajouter une preuve', 'pi-proof', { k: k }, 'ops-sm') + '</div>';
+}
+function pBody(k){
+  var d = pilotGet(k), h = '';
+  if(k === 'mandat'){
+    h += '<div class="ops-form">' + fw(pf(k, 'mandat', 'area', 'Mandat de l’équipe'), true) + fw(pf(k, 'respons', 'area', 'Responsabilités'), true) + '</div><h3 class="ops-h3">Plan d’action</h3>';
+    h += (d.actions || []).map(function(x, i){ var b = 'actions.' + i; return '<div class="card" style="margin:6px 0"><div class="ops-form">' + fw(pf(k, b + '.t', 'text', 'Action'), true) + fw(pf(k, b + '.who', 'text', 'Responsable')) + fw(pf(k, b + '.due', 'date', 'Échéance')) + fw(pf(k, b + '.st', 'select', 'Statut', stOpts())) + '</div>' + (pLate(x.due, x.st) ? badge('En retard', 'bad') + ' ' : '') + ib('✕', 'pi-del', { k: k, p: 'actions', i: i }, 'Retirer') + '</div>'; }).join('');
+    h += '<div class="ops-act">' + btn('+ Action', 'pi-add', { k: k, p: 'actions', t: 'action' }, 'ops-sm') + '</div>';
+  } else if(k === 'rssi'){
+    h += '<div class="ops-form">' + fw(pf(k, 'nom', 'text', 'Nom du RSSI')) + fw(pf(k, 'desig', 'date', 'Date de désignation')) + fw(pf(k, 'rattach', 'text', 'Rattachement (ex. directeur général, conseil d’administration)')) + fw(pf(k, 'rapport', 'area', 'Modalités de rapport à la direction (fréquence, forme)'), true) + '</div><p>' + pf(k, 'indep', 'check', 'Indépendance vis-à-vis des équipes informatiques confirmée') + '</p>';
+  } else if(k === 'budget'){
+    var pr = +d.prevu || 0, ap = +d.approuve || 0, de = +d.depense || 0, cur = d.devise || 'CAD', f = function(n){ try{ return n.toLocaleString('fr-CA', { style: 'currency', currency: cur }); }catch(e){ return n.toFixed(2); } };
+    h += '<div class="ops-form">' + fw(pf(k, 'annee', 'text', 'Exercice (ex. 2026)')) + fw(pf(k, 'devise', 'text', 'Devise (CAD, USD, EUR…)')) + fw(pf(k, 'prevu', 'number', 'Budget prévu')) + fw(pf(k, 'approuve', 'number', 'Budget approuvé')) + fw(pf(k, 'depense', 'number', 'Dépensé à ce jour')) + '</div><div class="ops-kg">' +
+      kpi('Solde disponible', f(ap - de), 'approuvé − dépensé', ap - de < 0 ? 'bad' : 'ok') + kpi('Écart approuvé / prévu', f(ap - pr), ap < pr ? 'approuvé inférieur au prévu' : 'conforme au prévu', ap < pr ? 'warn' : 'ok') + kpi('Consommation', ap ? Math.round(de / ap * 100) + ' %' : '—', 'du budget approuvé', ap && de > ap ? 'bad' : de > ap * 0.9 && ap ? 'warn' : 'ok') + '</div>';
+  } else if(k === 'formation'){
+    h += (d.sessions || []).map(function(s, i){ var b = 'sessions.' + i, np = (s.parts || []).filter(function(p){ return p.ok; }).length;
+      return '<div class="card" style="margin:6px 0"><div class="ops-form">' + fw(pf(k, b + '.titre', 'text', 'Formation / activité de sensibilisation'), true) + fw(pf(k, b + '.date', 'date', 'Date')) + '</div><div class="hint">Participation : ' + np + ' / ' + (s.parts || []).length + '</div>' +
+        (s.parts || []).map(function(p, j){ return '<div style="display:flex;gap:8px;align-items:center;margin:3px 0">' + pf(k, b + '.parts.' + j + '.n', 'text', '') + pf(k, b + '.parts.' + j + '.ok', 'check', 'A participé') + ib('✕', 'pi-del', { k: k, p: b + '.parts', i: j }, 'Retirer') + '</div>'; }).join('') +
+        '<div class="ops-act">' + btn('+ Participant', 'pi-add', { k: k, p: b + '.parts', t: 'part' }, 'ops-sm') + btn('Ajouter une liste de noms', 'pi-parts', { k: k, i: i }, 'ops-sm') + ib('✕', 'pi-del', { k: k, p: 'sessions', i: i }, 'Retirer la session') + '</div></div>'; }).join('');
+    h += '<div class="ops-act">' + btn('+ Planifier une formation', 'pi-add', { k: k, p: 'sessions', t: 'session' }, 'ops-sm') + btn('Copier le message de relance', 'pi-relance', { k: k }, 'ops-sm') + '</div>';
+  } else if(k === 'risques'){
+    h += '<p class="hint">Score = probabilité × impact (1 à 5). Un score de 15 ou plus est prioritaire.</p>' + (d.items || []).map(function(r, i){ var b = 'items.' + i, sc = (+r.p || 0) * (+r.i || 0), n5 = [1, 2, 3, 4, 5].map(function(n){ return [String(n), String(n)]; });
+      return '<div class="card" style="margin:6px 0"><div>' + badge('Score ' + sc, sc >= 15 ? 'bad' : sc >= 8 ? 'warn' : 'ok') + (pLate(r.due, r.st) ? ' ' + badge('En retard', 'bad') : '') + '</div><div class="ops-form">' + fw(pf(k, b + '.t', 'text', 'Risque'), true) + fw(pf(k, b + '.p', 'select', 'Probabilité', n5)) + fw(pf(k, b + '.i', 'select', 'Impact', n5)) + fw(pf(k, b + '.trait', 'text', 'Mesure de traitement'), true) + fw(pf(k, b + '.who', 'text', 'Responsable')) + fw(pf(k, b + '.due', 'date', 'Échéance')) + fw(pf(k, b + '.st', 'select', 'Statut', stOpts())) + '</div>' + ib('✕', 'pi-del', { k: k, p: 'items', i: i }, 'Retirer ce risque') + '</div>'; }).join('');
+    h += '<div class="ops-act">' + btn('+ Ajouter un risque', 'pi-add', { k: k, p: 'items', t: 'risk' }, 'ops-sm') + '</div>';
+  } else if(k === 'vuln'){
+    var nv = pNextVuln();
+    h += '<div class="ops-note">' + (nv ? 'Prochaine revue au plus tard le <b>' + esc(pDateFr(nv)) + '</b>' + (nv < pToday() ? ' ' + badge('En retard', 'bad') : '') : 'Aucune revue consignée : planifiez la première (une par trimestre).') + '</div>';
+    h += (d.revues || []).map(function(rv, i){ var b = 'revues.' + i; return '<div class="card" style="margin:6px 0"><div class="ops-form">' + fw(pf(k, b + '.date', 'date', 'Date de la revue')) + '</div>' +
+      (rv.constats || []).map(function(c, j){ var cb = b + '.constats.' + j; return '<div class="ops-form" style="border-top:1px solid var(--line);padding-top:6px">' + fw(pf(k, cb + '.t', 'text', 'Constat'), true) + fw(pf(k, cb + '.gr', 'select', 'Gravité', [['critique', 'Critique'], ['elevee', 'Élevée'], ['moyenne', 'Moyenne'], ['faible', 'Faible']])) + fw(pf(k, cb + '.who', 'text', 'Responsable du correctif')) + fw(pf(k, cb + '.due', 'date', 'Échéance')) + fw(pf(k, cb + '.ok', 'check', 'Correctif validé') + (!c.ok && pLate(c.due, '') ? ' ' + badge('En retard', 'bad') : '') + ' ' + ib('✕', 'pi-del', { k: k, p: b + '.constats', i: j }, 'Retirer')) + '</div>'; }).join('') +
+      '<div class="ops-act">' + btn('+ Constat', 'pi-add', { k: k, p: b + '.constats', t: 'constat' }, 'ops-sm') + btn('Importer des constats', 'pi-import', { k: k, i: i }, 'ops-sm') + '<span>' + pf(k, b + '.valid', 'check', 'Revue validée') + '</span>' + ib('✕', 'pi-del', { k: k, p: 'revues', i: i }, 'Retirer la revue') + '</div></div>'; }).join('');
+    h += '<div class="ops-act">' + btn('+ Planifier / consigner une revue', 'pi-add', { k: k, p: 'revues', t: 'revue' }, 'ops-sm') + '</div>';
+  } else if(k === 'intrusion'){
+    h += '<div class="ops-note">HelpNaud ne réalise aucun test d’intrusion : cette fiche documente ceux qu’un <b>prestataire autorisé</b> exécute sous un périmètre approuvé par écrit.</div><div class="ops-form">' + fw(pf(k, 'perim', 'area', 'Périmètre approuvé (systèmes, adresses, période autorisée)'), true) + fw(pf(k, 'presta', 'text', 'Prestataire')) + fw(pf(k, 'rapport', 'text', 'Lien du rapport (https://…)')) + fw(pf(k, 'debut', 'date', 'Début')) + fw(pf(k, 'fin', 'date', 'Fin')) + '</div><p>' + pf(k, 'autorise', 'check', 'Autorisation écrite obtenue') + ' &nbsp; ' + pf(k, 'valid', 'check', 'Correctifs validés après le test') + '</p>';
+  } else if(k === 'incidents'){
+    var op = pOpenInc();
+    h += '<div class="ops-kg">' + kpi('Incidents ouverts', op.length, 'au registre', op.length ? 'warn' : 'ok') + kpi('Critiques ouverts', op.filter(function(i){ return i.sev === 'critique'; }).length, 'à traiter d’abord', op.some(function(i){ return i.sev === 'critique'; }) ? 'bad' : 'ok') + '</div>' +
+      (op.length ? '<ul style="margin:0 0 6px 18px">' + op.slice(0, 5).map(function(i){ return '<li class="hint">' + esc(i.no) + ' — ' + esc(i.title) + ' (' + esc(i.sev) + ', ' + esc(i.status) + (i.owner ? ', ' + esc(i.owner) : '') + ')</li>'; }).join('') + '</ul>' : '<p class="hint">Aucun incident ouvert.</p>') +
+      '<div class="ops-act">' + btn('Ouvrir le registre d’incidents', 'cy-circ-inc', null, 'ops-sm') + btn('Guides de réponse', 'cy-circ-tab', { t: 'guides' }, 'ops-sm') + '</div><p class="hint">Les alertes sont enregistrées, qualifiées et attribuées dans le registre ; la chronologie y est conservée. Ci-dessous, consignez le retour d’expérience.</p><div class="ops-form">' + fw(pf(k, 'retex', 'area', 'Retour d’expérience (leçons tirées, mesures adoptées)'), true) + fw(pf(k, 'retexdate', 'date', 'Date du retour d’expérience')) + '</div>';
+  }
+  return h;
+}
+T.push({ id: 'pilot', label: '🎯 Pilotage', render: function(){
+  ensureLoad(); if(!C.ready) return loadingBox();
+  var S0 = pStats(), pct = S0.tot ? Math.round(S0.ok / S0.tot * 100) : 0, op = pOpenInc(), h = '';
+  h += (PS.on ? '<div class="ops-note">Pilotage <b>partagé</b> entre les administrateurs de l’organisation. Chaque modification et chaque preuve sont journalisées.</div>' : (ST().demo || !ST().org ? '' : PS.why === 'sql' ? '<div class="ops-note">Pilotage <b>sur cet appareil</b> : le partage entre administrateurs sera actif après l’exécution du fichier SQL « supabase-cyber-pilotage.sql » dans Supabase.</div>' : PS.why === 'admin' ? '<div class="ops-note">Accès au pilotage partagé refusé pour ce compte (administrateur requis).</div>' : PS.why === 'err' ? '<div class="ops-note">Pilotage partagé indisponible : données locales de cet appareil affichées.</div>' : ''));
+  h += '<div class="ops-kg">' + kpi('Fonctions réalisées', pct + ' %', S0.ok + ' sur ' + S0.tot, pct >= 75 ? 'ok' : pct >= 40 ? 'warn' : 'bad') + kpi('Retards', S0.late.length, 'échéances dépassées', S0.late.length ? 'bad' : 'ok') + kpi('Risques prioritaires', S0.risks.length, 'score ≥ 15', S0.risks.length ? 'bad' : 'ok') + kpi('Incidents ouverts', op.length, 'au registre', op.length ? 'warn' : 'ok') + kpi('Fiches à compléter', S0.gaps.length, 'responsable, échéance, statut ou preuve', S0.gaps.length ? 'warn' : 'ok') + '</div>';
+  if(S0.late.length) h += '<h3 class="ops-h3">⏰ En retard</h3><div class="card">' + S0.late.slice(0, 10).map(function(x){ return '<div style="margin:3px 0">' + badge(x[1], 'bad') + ' ' + esc(x[0]) + ' <span class="hint" style="margin:0">— échéance ' + esc(pDateFr(x[2])) + '</span></div>'; }).join('') + '<div class="ops-act">' + btn('Copier le message de relance', 'pi-relance', { k: '' }, 'ops-sm') + '</div></div>';
+  if(S0.risks.length) h += '<h3 class="ops-h3">🔥 Risques prioritaires</h3><div class="card">' + S0.risks.slice(0, 5).map(function(r){ return '<div style="margin:3px 0">' + badge('Score ' + r.p * r.i, 'bad') + ' ' + esc(r.t || '(sans titre)') + (r.who ? ' <span class="hint" style="margin:0">— ' + esc(r.who) + '</span>' : '') + '</div>'; }).join('') + '</div>';
+  if(op.length) h += '<h3 class="ops-h3">🚨 Incidents ouverts</h3><div class="card">' + op.slice(0, 5).map(function(i){ return '<div style="margin:3px 0">' + badge(i.sev, i.sev === 'critique' ? 'bad' : 'warn') + ' ' + esc(i.no) + ' — ' + esc(i.title) + '</div>'; }).join('') + '</div>';
+  if(S0.noTraining) h += '<div class="ops-note warn">Aucune formation ou activité de sensibilisation planifiée pour cette année.</div>';
+  h += '<div class="ops-act">' + btn('Exporter CSV', 'pi-export') + '</div><h3 class="ops-h3">Les 8 fonctions</h3>';
+  PILOT.forEach(function(f){
+    var k = f[0], d = pilotGet(k), late = pLate(d.due, d.st), r = PS.rows[k], meta = pilotShared() && r && r.by ? '<div class="hint" style="margin:4px 0 0">Modifié par ' + esc(r.by) + ' le ' + esc(fmtD(r.at)) + '</div>' : '';
+    h += '<details class="card" data-pdet="' + k + '"' + (POPEN[k] ? ' open' : '') + ' style="margin:8px 0"><summary style="cursor:pointer"><b>' + f[1] + ' ' + esc(f[2]) + '</b> ' + (d.st === 'ok' ? badge('Réalisé', 'ok') : d.st === 'cours' ? badge('En cours', 'warn') : d.st === 'non' ? badge('À faire', 'bad') : d.st === 'na' ? badge('Sans objet') : badge('À évaluer')) + (late ? ' ' + badge('En retard', 'bad') : '') + (d.st !== 'na' && (!d.resp || !d.preuves.length) ? ' ' + badge('À compléter', 'warn') : '') + '<span class="hint" style="display:block;margin:2px 0 0">' + esc(f[3]) + '</span></summary>' +
+      '<div class="ops-form" style="margin-top:8px">' + fw(pf(k, 'resp', 'text', 'Responsable principal')) + fw(pf(k, 'resp2', 'text', 'Second responsable')) + fw(pf(k, 'due', 'date', 'Échéance')) + fw(pf(k, 'st', 'select', 'Statut', stOpts())) + '</div>' + pBody(k) + pProofs(k) + meta + '</details>';
+  });
+  return h;
+} });
+document.addEventListener('change', function(e){
+  var t = e.target; if(!t || !t.hasAttribute || !t.hasAttribute('data-pk')) return;
+  var k = t.getAttribute('data-pk'), p = t.getAttribute('data-pp'), ty = t.getAttribute('data-pt'), v;
+  if(ty === 'check') v = !!t.checked; else if(ty === 'number') v = Math.max(0, parseFloat(t.value) || 0); else if(ty === 'select' && /\.(p|i)$/.test(p)) v = +t.value; else v = t.value;
+  pSet(pilotGet(k), p, v); pilotSave(k);
+});
+A['pi-add'] = function(a){ var k = a.getAttribute('data-k'), p = a.getAttribute('data-p'), d = pilotGet(k), arr = pGet(d, p); if(!Array.isArray(arr)){ pSet(d, p, []); arr = pGet(d, p); } if(arr.length >= 100) return toast('Limite de 100 éléments atteinte.'); arr.push(PTPL[a.getAttribute('data-t')]()); pilotSave(k); };
+A['pi-del'] = function(a){ var k = a.getAttribute('data-k'), arr = pGet(pilotGet(k), a.getAttribute('data-p')); if(Array.isArray(arr)){ arr.splice(+a.getAttribute('data-i'), 1); pilotSave(k); } };
+A['pi-proof'] = function(a){
+  var k = a.getAttribute('data-k');
+  M.modal('Ajouter une preuve de réalisation', '<label class="ops-fl">Note (ce qui prouve la réalisation)</label><textarea id="pi-pn" rows="3" maxlength="500"></textarea><label class="ops-fl">Lien vers le document (https://…)</label><input id="pi-pu" maxlength="500" placeholder="https://"><label class="ops-fl">Date</label><input id="pi-pd" type="date" value="' + pToday() + '"><p class="hint">Les preuves ne se modifient pas une fois enregistrées : elles gardent leur auteur et leur date. Aucun fichier n’est stocké dans HelpNaud ; indiquez le lien du document (SharePoint, Drive…).</p>', [{ label: 'Ajouter', cls: 'primary', fn: function(dlg){
+    var n = dlg.querySelector('#pi-pn').value.trim(), u = dlg.querySelector('#pi-pu').value.trim(), dt = dlg.querySelector('#pi-pd').value;
+    if(!n && !u){ toast('Écrivez une note ou indiquez un lien.'); return false; } if(u && !/^https:\/\/\S+$/i.test(u)){ toast('Le lien doit commencer par https://'); return false; }
+    pilotGet(k).preuves.push({ id: U.uid(), note: n.slice(0, 500), url: u.slice(0, 500), date: dt || pToday(), by: ST().email || 'cet appareil', at: Date.now() }); pilotSave(k);
+  } }, { label: 'Annuler' }]);
+};
+A['pi-parts'] = function(a){
+  var k = a.getAttribute('data-k'), i = +a.getAttribute('data-i');
+  M.modal('Ajouter des participants', '<label class="ops-fl">Un nom par ligne</label><textarea id="pi-pl" rows="6"></textarea>', [{ label: 'Ajouter', cls: 'primary', fn: function(dlg){
+    var s = (pilotGet(k).sessions || [])[i]; if(!s) return; s.parts = s.parts || [];
+    dlg.querySelector('#pi-pl').value.split(/\r?\n/).map(function(x){ return x.trim().slice(0, 80); }).filter(Boolean).slice(0, 100).forEach(function(n){ if(s.parts.length < 100) s.parts.push({ id: U.uid(), n: n, ok: false }); }); pilotSave(k);
+  } }, { label: 'Annuler' }]);
+};
+A['pi-import'] = function(a){
+  var k = a.getAttribute('data-k'), i = +a.getAttribute('data-i');
+  M.modal('Importer des constats', '<p class="hint">Collez un constat par ligne : <b>titre ; gravité</b> (critique, élevée, moyenne ou faible). Exemple : « Serveur de fichiers sans correctif ; élevée ».</p><textarea id="pi-ci" rows="8"></textarea>', [{ label: 'Importer', cls: 'primary', fn: function(dlg){
+    var rv = (pilotGet(k).revues || [])[i]; if(!rv) return; rv.constats = rv.constats || [];
+    var map = { critique: 'critique', 'élevée': 'elevee', elevee: 'elevee', moyenne: 'moyenne', faible: 'faible' };
+    dlg.querySelector('#pi-ci').value.split(/\r?\n/).forEach(function(l){ l = l.trim(); if(!l || rv.constats.length >= 100) return; var p = l.split(/[;\t]/), g = map[String(p[1] || '').trim().toLowerCase()] || 'moyenne'; rv.constats.push({ id: U.uid(), t: p[0].trim().slice(0, 300), gr: g, who: '', due: '', ok: false }); });
+    pilotSave(k);
+  } }, { label: 'Annuler' }]);
+};
+A['pi-relance'] = function(a){
+  var k = a.getAttribute('data-k'), L = [];
+  if(k === 'formation'){ var yr = String(new Date().getFullYear()), names = {}; (pilotGet('formation').sessions || []).forEach(function(s){ (s.parts || []).forEach(function(p){ if(p.n && !p.ok) names[p.n] = 1; }); });
+    var n = Object.keys(names); L.push('Bonjour,', '', 'Rappel : la formation de sensibilisation à la cybersécurité est obligatoire au moins une fois par an. Merci de confirmer votre participation ou de vous inscrire à la prochaine session.', '', 'Personnes concernées : ' + (n.join(', ') || 'à préciser') + '.', '', 'Merci.'); }
+  else { var st = pStats(); L.push('Bonjour,', '', 'Les éléments suivants du suivi de cybersécurité sont en retard. Merci de mettre à jour la fiche et d’y joindre la preuve de réalisation :'); st.late.forEach(function(x){ L.push('- ' + x[0] + ' (échéance ' + x[2] + ')'); }); L.push('', 'Merci.'); }
+  try{ navigator.clipboard.writeText(L.join('\n')); toast('Message de relance copié.'); }catch(e){ toast('Copie impossible.'); }
+};
+A['pi-export'] = function(){
+  var rows = PILOT.map(function(f){ var d = pilotGet(f[0]); return [f[2], PST[d.st || ''], d.resp || '', d.resp2 || '', d.due || '', d.preuves.length, pLate(d.due, d.st) ? 'oui' : 'non']; });
+  V.exportCsv('pilotage-cybersecurite', ['Fonction', 'Statut', 'Responsable', 'Second responsable', 'Échéance', 'Preuves', 'En retard'], rows);
+};
 
 T.push({ id: 'cfg', label: '⚙️ Seuils', render: function(){
   var c = cfg();
