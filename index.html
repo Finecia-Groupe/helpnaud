@@ -51821,6 +51821,11 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
     clickId('cust-logout-btn'); setTimeout(showBye, 250);
   }
   window.__hnLogout = doLogout;
+  /* Lien « Se déconnecter » de la page Plateforme : /?hn_logout=1. On attend que la session soit restaurée (8 s au plus) avant de la fermer, puis on retire le paramètre de l'adresse. */
+  try{ if(/[?&]hn_logout=1(&|$)/.test(location.search)){
+    history.replaceState(null, '', location.pathname + location.search.replace(/([?&])hn_logout=1&?/, '$1').replace(/[?&]$/, '') + location.hash);
+    var lgTries = 0; (function lgWait(){ if(signedIn() || ++lgTries > 27){ doLogout(); return; } setTimeout(lgWait, 300); })();
+  } }catch(e){}
   function onClick(e){
     var t = e.target.closest('[data-hnp],[data-hnp-theme],[data-hnp-sec],[data-hnp-mod],[data-hnp-day],[data-hnp-copy],[data-hnp-off],[data-hnp-go],[data-hnp-tab],[data-hnp-fam],[data-hnp-fa],[data-hnp-st],[data-hnp-pe],[data-hnp-selb],[data-hnp-selo],[data-hnp-act],[data-hnp-cp]'); if(!t){ closeSel(); return; }
     if(t.hasAttribute('data-hnp-selb') || t.hasAttribute('data-hnp-selo')){ selAct(t); return; }
