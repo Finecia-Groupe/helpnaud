@@ -51464,7 +51464,10 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
       h += '<div class="hnp-row"><div class="hnp-l">Aide : personnalisation et profil<small>Instructions, style, rôle, mémoire</small></div><a class="btn" href="' + helpUrl('') + '" target="_blank" rel="noopener">Ouvrir</a></div>';
       h += '<div class="hnp-row"><div class="hnp-l">Confidentialité et données<small>Ce qui reste sur votre appareil, ce qui est enregistré</small></div><a class="btn" href="' + privUrl('') + '" target="_blank" rel="noopener">Ouvrir</a></div>';
       h += '<div class="hnp-row"><div class="hnp-l">Directives HelpNaud<small>Cadre d’utilisation de l’IA</small></div><a class="btn" href="' + dirUrl() + '" target="_blank" rel="noopener">Ouvrir</a></div>';
+      h += '<div class="hnp-row"><div class="hnp-l">Conditions d’utilisation<small>Les règles d’utilisation du service HelpNaud</small></div><a class="btn" href="/conditions" target="_blank" rel="noopener">Ouvrir</a></div>';
+      h += '<div class="hnp-row"><div class="hnp-l">Politique de confidentialité<small>Comment FINECIA GROUPE protège vos renseignements personnels</small></div><a class="btn" href="/confidentialite" target="_blank" rel="noopener">Ouvrir</a></div>';
       h += '<div class="hnp-row"><div class="hnp-l">Écrire au soutien<small>support@helpnaud.ai</small></div><a class="btn primary" href="mailto:support@helpnaud.ai?subject=' + encodeURIComponent('Aide HelpNaud') + '">Envoyer un courriel</a></div>';
+      h += '<p class="hint" style="text-align:center; margin-top:14px;">HelpNaud.ai by <a href="https://fineciagroupe.com" target="_blank" rel="noopener">FINECIA GROUPE</a></p>';
     } else if(k === 'lang'){
       h += (window.__hnLang ? window.__hnLang.html() : '<p class="hint">Indisponible.</p>');
     } else if(k === 'clav'){
