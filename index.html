@@ -4493,7 +4493,7 @@
           <span class="cowork-card-title">Calculs rapides</span>
           <span class="cowork-card-desc">Convertisseur de devises, calcul de taxes (TPS/TVQ) et seuil de rentabilité, sans quitter cet onglet.</span>
         </button>
-        <button type="button" class="cowork-card" data-hntool="marketing">
+        <button type="button" class="cowork-card" data-hntool="marketing" data-fghlab-nav hidden>
           <span class="cowork-icon">📣</span>
           <span class="cowork-card-title">Modèles marketing</span>
           <span class="cowork-card-desc">Messages prêts à l'emploi pour vos communications automatisées et vos réseaux sociaux.</span>
@@ -18032,6 +18032,8 @@
     var allowClose = !(opts && opts.noClose);
     var closing = allowClose && (hnActiveTool === tool);
     var nextTool = closing ? null : tool;
+    /* « Modèles marketing » : outil interne FINECIA GROUPE, réservé au propriétaire et aux membres autorisés (invisible pour les clients). */
+    if(nextTool === 'marketing' && !(typeof isFghlabAuthorized === 'function' && isFghlabAuthorized())) nextTool = null;
     hnActiveTool = nextTool;
 
     Array.prototype.forEach.call(document.querySelectorAll('#hn-grid .cowork-card'), function(c){
@@ -49618,6 +49620,7 @@ html.hn-conv #view-assistant .topbar h1, html.hn-conv #view-hstat .topbar h1, ht
 /* La phrase « HelpNaud est une IA… » reste partout ; le reste du pied de page (HelpNaud.ai by FINECIA GROUPE, contacts, conditions, confidentialité) n'apparaît qu'à la fin d'Accueil et de Réglages. */
 #hn-contact-more{ display:none; }
 main:has(#view-home:not([hidden])) #hn-contact-more, main:has(#view-settings:not([hidden])) #hn-contact-more{ display:block; }
+[data-fghlab-nav][hidden]{ display:none !important; }
 html.hn-conv .hn-nd, html.hn-conv #hn-contact-foot{ display:none !important; }
 html.hn-conv .view{ gap:8px; }
 html.hn-conv .chat-shell{ min-height:340px; }
