@@ -48141,8 +48141,34 @@ A['cy-circ-pdf'] = function(){
     return { it: it, o: o, st: st, due: due, late: isLate };
   });
   var pct = tot ? Math.round(pts / tot * 100) : 0;
-  doc.setFillColor(22, 48, 74); doc.rect(0, 0, W, 86, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(20); doc.text(clean('Rapport de conformité - Cybersécurité'), M, 42); doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(clean(org + ' · ' + now.toLocaleDateString('fr-CA', { year: 'numeric', month: 'long', day: 'numeric' })), M, 64); y = 108;
-  para('Conformité estimée : ' + pct + ' %', 16, true, pct >= 75 ? [4, 120, 87] : pct >= 40 ? [180, 83, 9] : [185, 28, 28], 2);
+  doc.setFillColor(22, 48, 74); doc.rect(0, 0, W, 86, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(20); doc.text(clean('Rapport de conformité - Cybersécurité'), M, 42); doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(clean(org + ' · Généré le ' + now.toLocaleDateString('fr-CA', { year: 'numeric', month: 'long', day: 'numeric' })), M, 64); y = 108;
+  /* ----- Synthèse de pilotage (première page) ----- */
+  var PS0 = pStats(), pmd = pilotGet('mandat'), fdl = function(iso){ return new Date(iso + 'T12:00:00').toLocaleDateString('fr-CA', { year: 'numeric', month: 'long', day: 'numeric' }); };
+  var pd = pmd.pdebut || (now.getFullYear() + '-01-01'), pf2 = pmd.pfin || pToday();
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(255); doc.text(clean('Période couverte : du ' + fdl(pd) + ' au ' + fdl(pf2) + (pmd.pdebut || pmd.pfin ? '' : ' (par défaut)')), M, 80);
+  para('Synthèse de pilotage', 15, true, [22, 48, 74], 4);
+  var NR = 'Non renseigné';
+  para('Retards : ' + PS0.late.length + ' élément(s) en retard', 11.5, true, PS0.late.length ? [185, 28, 28] : [4, 120, 87], 2);
+  if(!PS0.late.length) para('Aucune action, correctif ou fiche en retard à la date de génération.', 9.5, false, null, 5);
+  PS0.late.slice().sort(function(a, b){ return a[2] < b[2] ? -1 : 1; }).slice(0, 6).forEach(function(x){ para('- ' + x[0] + ' | Responsable : ' + (x[4] || NR) + ' | Échéance : ' + fdl(x[2]) + ' | ' + pDays(x[2]) + ' jour(s) de retard', 9.5, false, null, 1.5); });
+  if(PS0.late.length > 6) para('... et ' + (PS0.late.length - 6) + ' autre(s) dans l\'onglet Pilotage.', 9, false, [100, 116, 139], 3);
+  y += 4; para('Risques prioritaires (3 niveaux résiduels les plus élevés)', 11.5, true, [22, 48, 74], 2);
+  var topR = pRisks().filter(function(r){ return r.st !== 'ok' && r.st !== 'na'; }).sort(function(a, b){ return pRiskLvl(b).score - pRiskLvl(a).score; }).slice(0, 3);
+  if(!topR.length) para(NR + ' : aucun risque ouvert au registre.', 9.5, false, null, 4);
+  topR.forEach(function(r, i){ var lv = pRiskLvl(r); para((i + 1) + '. ' + (r.t || NR) + ' | Niveau ' + (lv.res ? 'résiduel ' : 'brut ') + lv.score + '/25' + (lv.res ? '' : ' (résiduel ' + NR.toLowerCase() + ')') + ' | Traitement : ' + (r.trait || NR) + ' | Responsable : ' + (r.who || NR) + ' | Prochaine échéance : ' + (r.due ? fdl(r.due) : NR), 9.5, false, null, 2); });
+  y += 4; para('Budget cybersécurité', 11.5, true, [22, 48, 74], 2);
+  var BG = pBudget(), mny = function(n){ return pMoney(n, BG.cur); };
+  para('Approuvé : ' + mny(BG.ap) + ' | Engagé : ' + mny(BG.eng) + ' | Payé : ' + mny(BG.paye) + ' | Solde disponible : ' + mny(BG.solde) + ' | Dépassement : ' + (BG.solde == null ? NR : BG.over ? mny(BG.over) : 'Aucun'), 9.5, false, null, 1.5);
+  para('Engagements et paiements : ' + (BG.incl === 'oui' ? 'les montants engagés incluent les paiements (chaque dépense n\'est comptée qu\'une fois ; consommation = engagé).' : BG.incl === 'non' ? 'les montants engagés n\'incluent pas les paiements (consommation = engagé + payé).' : NR + ' : précisez si les engagements incluent les paiements pour éviter de compter une dépense deux fois.'), 9, false, [100, 116, 139], 3);
+  y += 4; para('Décisions attendues de la direction', 11.5, true, [22, 48, 74], 2);
+  var dec = (pmd.decisions || []).map(function(x){ return x.t; }).filter(Boolean).map(function(t){ return t; });
+  if(BG.over) dec.push('Arbitrer le dépassement budgétaire de ' + mny(BG.over) + ' (complément ou réduction du périmètre). [déduite]');
+  topR.filter(function(r){ return pRiskLvl(r).score >= 15 && (!r.who || !r.trait); }).forEach(function(r){ dec.push('Désigner un responsable et une mesure de traitement pour le risque : ' + (r.t || NR) + '. [déduite]'); });
+  pOpenInc().filter(function(i){ return i.sev === 'critique'; }).forEach(function(i){ dec.push('Suivre l\'incident critique ouvert ' + i.no + ' : ' + i.title + '. [déduite]'); });
+  if(!pilotGet('rssi').nom) dec.push('Confirmer la désignation du RSSI indépendant. [déduite]');
+  if(!dec.length) para('Aucune décision attendue de la direction.', 9.5, false, null, 4); else dec.slice(0, 6).forEach(function(t, i){ para((i + 1) + '. ' + t, 9.5, false, null, 1.5); });
+  y += 8; doc.setDrawColor(210, 217, 226); doc.line(M, y, W - M, y); y += 14;
+  para('Conformité à la circulaire : ' + pct + ' %', 14, true, pct >= 75 ? [4, 120, 87] : pct >= 40 ? [180, 83, 9] : [185, 28, 28], 2);
   para(rows.filter(function(r){ return r.st === 'ok'; }).length + ' obligation(s) conforme(s) sur ' + tot + ' applicable(s) · ' + late.length + ' échéance(s) dépassée(s).', 10.5, false, null, 8);
   var who = CIRC_WHO.filter(function(w){ return s.who[w[0]]; }).map(function(w){ return w[1]; });
   para('Entités concernées', 12, true, [22, 48, 74], 2); para(who.length ? who.join(' · ') : 'Non précisé : à confirmer auprès de l\'autorité de contrôle.', 10.5, false, null, 10);
@@ -48233,6 +48259,7 @@ function pf(k, path, type, label, opts){
 function stOpts(){ return Object.keys(PST).map(function(x){ return [x, PST[x]]; }); }
 function fw(h, wide){ return '<div class="ops-fw' + (wide ? ' w2' : '') + '">' + h + '</div>'; }
 var PTPL = {
+  decision: function(){ return { id: U.uid(), t: '' }; },
   action: function(){ return { id: U.uid(), t: '', who: '', due: '', st: '' }; },
   risk: function(){ return { id: U.uid(), t: '', p: 3, i: 3, trait: '', who: '', due: '', st: '' }; },
   session: function(){ return { id: U.uid(), titre: '', date: '', parts: [] }; },
@@ -48240,6 +48267,20 @@ var PTPL = {
   revue: function(){ return { id: U.uid(), date: '', valid: false, constats: [] }; },
   constat: function(){ return { id: U.uid(), t: '', gr: 'moyenne', who: '', due: '', ok: false }; }
 };
+function pNum(x){ return (x === '' || x == null || isNaN(+x)) ? null : +x; }
+function pDays(due){ return Math.max(0, Math.floor((Date.parse(pToday()) - Date.parse(due)) / 86400000)); }
+/* Niveau d'un risque : résiduel (probabilité × impact après traitement) s'il est renseigné ; sinon brut, signalé comme tel. */
+function pRiskLvl(r){ var pr = pNum(r.pr), ir = pNum(r.ir); if(pr != null && ir != null) return { score: pr * ir, res: true }; return { score: (+r.p || 0) * (+r.i || 0), res: false }; }
+/* Budget : évite de compter deux fois une dépense selon que les engagements incluent ou non les paiements. */
+function pBudget(){
+  var d = pilotGet('budget'), ap = pNum(d.approuve), eng = pNum(d.engage), paye = pNum(d.depense), incl = d.incl || '', conso = null, why = '';
+  if(incl === 'oui') conso = eng != null ? eng : paye;
+  else if(incl === 'non') conso = (eng == null && paye == null) ? null : (eng || 0) + (paye || 0);
+  else if(eng == null) conso = paye; else if(paye == null) conso = eng; else why = 'Précisez si les montants engagés incluent les paiements pour éviter de compter une dépense deux fois.';
+  var solde = (ap != null && conso != null) ? ap - conso : null;
+  return { ap: ap, eng: eng, paye: paye, incl: incl, conso: conso, solde: solde, over: solde != null && solde < 0 ? -solde : 0, why: why, cur: d.devise || 'CAD', prevu: pNum(d.prevu) };
+}
+function pMoney(n, cur){ if(n == null) return 'Non renseigné'; try{ return n.toLocaleString('fr-CA', { style: 'currency', currency: cur || 'CAD' }); }catch(e){ return n.toFixed(2); } }
 function pToday(){ return new Date().toISOString().slice(0, 10); }
 function pLate(due, st){ return !!due && st !== 'ok' && st !== 'na' && due < pToday(); }
 function pDateFr(iso){ if(!iso) return '—'; var d = new Date(iso + 'T12:00:00'); return isNaN(d) ? esc(iso) : d.toLocaleDateString('fr-CA', { dateStyle: 'medium' }); }
@@ -48250,17 +48291,17 @@ function pStats(){
   var out = { late: [], gaps: [], risks: [], ok: 0, tot: 0 }, today = pToday();
   PILOT.forEach(function(f){
     var d = pilotGet(f[0]); if(d.st !== 'na'){ out.tot++; if(d.st === 'ok') out.ok++; }
-    if(pLate(d.due, d.st)) out.late.push([f[2], 'Fiche', d.due, f[0]]);
+    if(pLate(d.due, d.st)) out.late.push([f[2], 'Fiche', d.due, f[0], d.resp || '']);
     var miss = []; if(!d.resp) miss.push('responsable'); if(!d.due) miss.push('échéance'); if(!d.st) miss.push('statut'); if(!d.preuves.length) miss.push('preuve');
     if(d.st !== 'na' && miss.length) out.gaps.push([f[2], miss.join(', '), f[0]]);
-    (d.actions || []).forEach(function(x){ if(pLate(x.due, x.st)) out.late.push([f[2] + ' — ' + (x.t || 'action'), 'Action', x.due, f[0]]); });
+    (d.actions || []).forEach(function(x){ if(pLate(x.due, x.st)) out.late.push([f[2] + ' — ' + (x.t || 'action'), 'Action', x.due, f[0], x.who || '']); });
     (d.constats || []).forEach(function(){});
   });
-  pRisks().forEach(function(r){ var sc = (+r.p || 0) * (+r.i || 0); if(pLate(r.due, r.st)) out.late.push(['Risque — ' + (r.t || '(sans titre)'), 'Risque', r.due, 'risques']); if(sc >= 15 && r.st !== 'ok' && r.st !== 'na') out.risks.push(r); });
-  (pilotGet('vuln').revues || []).forEach(function(rv){ (rv.constats || []).forEach(function(c){ if(!c.ok && pLate(c.due, '')) out.late.push(['Correctif — ' + (c.t || '(sans titre)'), 'Correctif', c.due, 'vuln']); }); });
-  var nv = pNextVuln(); if(nv && nv < today) out.late.push(['Évaluation trimestrielle des vulnérabilités', 'Revue trimestrielle', nv, 'vuln']);
+  pRisks().forEach(function(r){ var sc = pRiskLvl(r).score; if(pLate(r.due, r.st)) out.late.push(['Risque — ' + (r.t || '(sans titre)'), 'Risque', r.due, 'risques', r.who || '']); if(sc >= 15 && r.st !== 'ok' && r.st !== 'na') out.risks.push(r); });
+  (pilotGet('vuln').revues || []).forEach(function(rv){ (rv.constats || []).forEach(function(c){ if(!c.ok && pLate(c.due, '')) out.late.push(['Correctif — ' + (c.t || '(sans titre)'), 'Correctif', c.due, 'vuln', c.who || '']); }); });
+  var nv = pNextVuln(); if(nv && nv < today) out.late.push(['Évaluation trimestrielle des vulnérabilités', 'Revue trimestrielle', nv, 'vuln', pilotGet('vuln').resp || '']);
   var yr = String(new Date().getFullYear()); if(!(pilotGet('formation').sessions || []).some(function(s){ return String(s.date || '').slice(0, 4) === yr; })) out.noTraining = true;
-  out.risks.sort(function(a, b){ return b.p * b.i - a.p * a.i; });
+  out.risks.sort(function(a, b){ return pRiskLvl(b).score - pRiskLvl(a).score; });
   return out;
 }
 function pProofs(k){
@@ -48278,9 +48319,12 @@ function pBody(k){
   } else if(k === 'rssi'){
     h += '<div class="ops-form">' + fw(pf(k, 'nom', 'text', 'Nom du RSSI')) + fw(pf(k, 'desig', 'date', 'Date de désignation')) + fw(pf(k, 'rattach', 'text', 'Rattachement (ex. directeur général, conseil d’administration)')) + fw(pf(k, 'rapport', 'area', 'Modalités de rapport à la direction (fréquence, forme)'), true) + '</div><p>' + pf(k, 'indep', 'check', 'Indépendance vis-à-vis des équipes informatiques confirmée') + '</p>';
   } else if(k === 'budget'){
-    var pr = +d.prevu || 0, ap = +d.approuve || 0, de = +d.depense || 0, cur = d.devise || 'CAD', f = function(n){ try{ return n.toLocaleString('fr-CA', { style: 'currency', currency: cur }); }catch(e){ return n.toFixed(2); } };
-    h += '<div class="ops-form">' + fw(pf(k, 'annee', 'text', 'Exercice (ex. 2026)')) + fw(pf(k, 'devise', 'text', 'Devise (CAD, USD, EUR…)')) + fw(pf(k, 'prevu', 'number', 'Budget prévu')) + fw(pf(k, 'approuve', 'number', 'Budget approuvé')) + fw(pf(k, 'depense', 'number', 'Dépensé à ce jour')) + '</div><div class="ops-kg">' +
-      kpi('Solde disponible', f(ap - de), 'approuvé − dépensé', ap - de < 0 ? 'bad' : 'ok') + kpi('Écart approuvé / prévu', f(ap - pr), ap < pr ? 'approuvé inférieur au prévu' : 'conforme au prévu', ap < pr ? 'warn' : 'ok') + kpi('Consommation', ap ? Math.round(de / ap * 100) + ' %' : '—', 'du budget approuvé', ap && de > ap ? 'bad' : de > ap * 0.9 && ap ? 'warn' : 'ok') + '</div>';
+    var B = pBudget(), f = function(n){ return pMoney(n, B.cur); };
+    h += '<div class="ops-form">' + fw(pf(k, 'annee', 'text', 'Exercice (ex. 2026)')) + fw(pf(k, 'devise', 'text', 'Devise (CAD, USD, EUR…)')) + fw(pf(k, 'prevu', 'number', 'Budget prévu')) + fw(pf(k, 'approuve', 'number', 'Budget approuvé')) + fw(pf(k, 'engage', 'number', 'Montants engagés (commandes, contrats signés)')) + fw(pf(k, 'depense', 'number', 'Montants payés à ce jour')) +
+      fw(pf(k, 'incl', 'select', 'Les montants engagés incluent-ils les paiements ?', [['', 'Non renseigné'], ['oui', 'Oui : un paiement est déjà dans l’engagé'], ['non', 'Non : engagé et payé s’additionnent']]), true) + '</div>' +
+      '<p class="hint">Un champ laissé vide s’affiche « Non renseigné » (différent de 0). ' + (B.incl === 'oui' ? 'Les paiements sont déjà dans les engagements : la consommation = engagé.' : B.incl === 'non' ? 'La consommation = engagé + payé.' : 'Précisez ce point pour éviter de compter une dépense deux fois.') + '</p>' +
+      (B.why ? '<div class="ops-note warn">' + esc(B.why) + '</div>' : '') + '<div class="ops-kg">' +
+      kpi('Solde disponible', f(B.solde), 'approuvé − consommé', B.solde == null ? '' : B.solde < 0 ? 'bad' : 'ok') + kpi('Dépassement', B.solde == null ? 'Non renseigné' : B.over ? f(B.over) : 'Aucun', B.over ? 'au-delà du budget approuvé' : 'dans le budget approuvé', B.over ? 'bad' : 'ok') + kpi('Consommation', B.ap && B.conso != null ? Math.round(B.conso / B.ap * 100) + ' %' : 'Non renseigné', 'du budget approuvé', B.ap && B.conso != null && B.conso > B.ap ? 'bad' : '') + '</div>';
   } else if(k === 'formation'){
     h += (d.sessions || []).map(function(s, i){ var b = 'sessions.' + i, np = (s.parts || []).filter(function(p){ return p.ok; }).length;
       return '<div class="card" style="margin:6px 0"><div class="ops-form">' + fw(pf(k, b + '.titre', 'text', 'Formation / activité de sensibilisation'), true) + fw(pf(k, b + '.date', 'date', 'Date')) + '</div><div class="hint">Participation : ' + np + ' / ' + (s.parts || []).length + '</div>' +
@@ -48288,8 +48332,8 @@ function pBody(k){
         '<div class="ops-act">' + btn('+ Participant', 'pi-add', { k: k, p: b + '.parts', t: 'part' }, 'ops-sm') + btn('Ajouter une liste de noms', 'pi-parts', { k: k, i: i }, 'ops-sm') + ib('✕', 'pi-del', { k: k, p: 'sessions', i: i }, 'Retirer la session') + '</div></div>'; }).join('');
     h += '<div class="ops-act">' + btn('+ Planifier une formation', 'pi-add', { k: k, p: 'sessions', t: 'session' }, 'ops-sm') + btn('Copier le message de relance', 'pi-relance', { k: k }, 'ops-sm') + '</div>';
   } else if(k === 'risques'){
-    h += '<p class="hint">Score = probabilité × impact (1 à 5). Un score de 15 ou plus est prioritaire.</p>' + (d.items || []).map(function(r, i){ var b = 'items.' + i, sc = (+r.p || 0) * (+r.i || 0), n5 = [1, 2, 3, 4, 5].map(function(n){ return [String(n), String(n)]; });
-      return '<div class="card" style="margin:6px 0"><div>' + badge('Score ' + sc, sc >= 15 ? 'bad' : sc >= 8 ? 'warn' : 'ok') + (pLate(r.due, r.st) ? ' ' + badge('En retard', 'bad') : '') + '</div><div class="ops-form">' + fw(pf(k, b + '.t', 'text', 'Risque'), true) + fw(pf(k, b + '.p', 'select', 'Probabilité', n5)) + fw(pf(k, b + '.i', 'select', 'Impact', n5)) + fw(pf(k, b + '.trait', 'text', 'Mesure de traitement'), true) + fw(pf(k, b + '.who', 'text', 'Responsable')) + fw(pf(k, b + '.due', 'date', 'Échéance')) + fw(pf(k, b + '.st', 'select', 'Statut', stOpts())) + '</div>' + ib('✕', 'pi-del', { k: k, p: 'items', i: i }, 'Retirer ce risque') + '</div>'; }).join('');
+    h += '<p class="hint">Niveau = probabilité × impact (1 à 5). Le niveau résiduel (après traitement) sert au classement ; s’il n’est pas renseigné, le niveau brut est utilisé et signalé. 15 ou plus : prioritaire.</p>' + (d.items || []).map(function(r, i){ var b = 'items.' + i, lv = pRiskLvl(r), sc = lv.score, n5 = [1, 2, 3, 4, 5].map(function(n){ return [String(n), String(n)]; }), n5b = [['', 'Non renseigné']].concat(n5);
+      return '<div class="card" style="margin:6px 0"><div>' + badge((lv.res ? 'Niveau résiduel ' : 'Niveau brut ') + sc, sc >= 15 ? 'bad' : sc >= 8 ? 'warn' : 'ok') + (lv.res ? '' : ' ' + badge('Résiduel non renseigné')) + (pLate(r.due, r.st) ? ' ' + badge('En retard', 'bad') : '') + '</div><div class="ops-form">' + fw(pf(k, b + '.t', 'text', 'Risque'), true) + fw(pf(k, b + '.p', 'select', 'Probabilité', n5)) + fw(pf(k, b + '.i', 'select', 'Impact', n5)) + fw(pf(k, b + '.pr', 'select', 'Probabilité résiduelle (après traitement)', n5b)) + fw(pf(k, b + '.ir', 'select', 'Impact résiduel (après traitement)', n5b)) + fw(pf(k, b + '.trait', 'text', 'Mesure de traitement'), true) + fw(pf(k, b + '.who', 'text', 'Responsable')) + fw(pf(k, b + '.due', 'date', 'Échéance')) + fw(pf(k, b + '.st', 'select', 'Statut', stOpts())) + '</div>' + ib('✕', 'pi-del', { k: k, p: 'items', i: i }, 'Retirer ce risque') + '</div>'; }).join('');
     h += '<div class="ops-act">' + btn('+ Ajouter un risque', 'pi-add', { k: k, p: 'items', t: 'risk' }, 'ops-sm') + '</div>';
   } else if(k === 'vuln'){
     var nv = pNextVuln();
@@ -48314,9 +48358,13 @@ T.push({ id: 'pilot', label: '🎯 Pilotage', render: function(){
   h += (PS.on ? '<div class="ops-note">Pilotage <b>partagé</b> entre les administrateurs de l’organisation. Chaque modification et chaque preuve sont journalisées.</div>' : (ST().demo || !ST().org ? '' : PS.why === 'sql' ? '<div class="ops-note">Pilotage <b>sur cet appareil</b> : le partage entre administrateurs sera actif après l’exécution du fichier SQL « supabase-cyber-pilotage.sql » dans Supabase.</div>' : PS.why === 'admin' ? '<div class="ops-note">Accès au pilotage partagé refusé pour ce compte (administrateur requis).</div>' : PS.why === 'err' ? '<div class="ops-note">Pilotage partagé indisponible : données locales de cet appareil affichées.</div>' : ''));
   h += '<div class="ops-kg">' + kpi('Fonctions réalisées', pct + ' %', S0.ok + ' sur ' + S0.tot, pct >= 75 ? 'ok' : pct >= 40 ? 'warn' : 'bad') + kpi('Retards', S0.late.length, 'échéances dépassées', S0.late.length ? 'bad' : 'ok') + kpi('Risques prioritaires', S0.risks.length, 'score ≥ 15', S0.risks.length ? 'bad' : 'ok') + kpi('Incidents ouverts', op.length, 'au registre', op.length ? 'warn' : 'ok') + kpi('Fiches à compléter', S0.gaps.length, 'responsable, échéance, statut ou preuve', S0.gaps.length ? 'warn' : 'ok') + '</div>';
   if(S0.late.length) h += '<h3 class="ops-h3">⏰ En retard</h3><div class="card">' + S0.late.slice(0, 10).map(function(x){ return '<div style="margin:3px 0">' + badge(x[1], 'bad') + ' ' + esc(x[0]) + ' <span class="hint" style="margin:0">— échéance ' + esc(pDateFr(x[2])) + '</span></div>'; }).join('') + '<div class="ops-act">' + btn('Copier le message de relance', 'pi-relance', { k: '' }, 'ops-sm') + '</div></div>';
-  if(S0.risks.length) h += '<h3 class="ops-h3">🔥 Risques prioritaires</h3><div class="card">' + S0.risks.slice(0, 5).map(function(r){ return '<div style="margin:3px 0">' + badge('Score ' + r.p * r.i, 'bad') + ' ' + esc(r.t || '(sans titre)') + (r.who ? ' <span class="hint" style="margin:0">— ' + esc(r.who) + '</span>' : '') + '</div>'; }).join('') + '</div>';
+  if(S0.risks.length) h += '<h3 class="ops-h3">🔥 Risques prioritaires</h3><div class="card">' + S0.risks.slice(0, 5).map(function(r){ return '<div style="margin:3px 0">' + badge((pRiskLvl(r).res ? 'Résiduel ' : 'Brut ') + pRiskLvl(r).score, 'bad') + ' ' + esc(r.t || '(sans titre)') + (r.who ? ' <span class="hint" style="margin:0">— ' + esc(r.who) + '</span>' : '') + '</div>'; }).join('') + '</div>';
   if(op.length) h += '<h3 class="ops-h3">🚨 Incidents ouverts</h3><div class="card">' + op.slice(0, 5).map(function(i){ return '<div style="margin:3px 0">' + badge(i.sev, i.sev === 'critique' ? 'bad' : 'warn') + ' ' + esc(i.no) + ' — ' + esc(i.title) + '</div>'; }).join('') + '</div>';
   if(S0.noTraining) h += '<div class="ops-note warn">Aucune formation ou activité de sensibilisation planifiée pour cette année.</div>';
+  var md = pilotGet('mandat');
+  h += '<h3 class="ops-h3">📋 Synthèse pour la direction (rapport PDF)</h3><div class="card"><div class="ops-form">' + fw(pf('mandat', 'pdebut', 'date', 'Période couverte : début')) + fw(pf('mandat', 'pfin', 'date', 'Période couverte : fin')) + '</div><p class="hint">Sans dates, le rapport couvre du 1er janvier de l’année à la date de génération.</p><b>Décisions attendues de la direction</b>' +
+    (md.decisions || []).map(function(x, i){ return '<div style="display:flex;gap:8px;align-items:center;margin:4px 0">' + pf('mandat', 'decisions.' + i + '.t', 'text', '') + ib('✕', 'pi-del', { k: 'mandat', p: 'decisions', i: i }, 'Retirer') + '</div>'; }).join('') +
+    '<div class="ops-act">' + btn('+ Décision attendue', 'pi-add', { k: 'mandat', p: 'decisions', t: 'decision' }, 'ops-sm') + btn('Rapport PDF', 'cy-circ-pdf', null, 'primary') + '</div></div>';
   h += '<div class="ops-act">' + btn('Exporter CSV', 'pi-export') + '</div><h3 class="ops-h3">Les 8 fonctions</h3>';
   PILOT.forEach(function(f){
     var k = f[0], d = pilotGet(k), late = pLate(d.due, d.st), r = PS.rows[k], meta = pilotShared() && r && r.by ? '<div class="hint" style="margin:4px 0 0">Modifié par ' + esc(r.by) + ' le ' + esc(fmtD(r.at)) + '</div>' : '';
@@ -48328,7 +48376,7 @@ T.push({ id: 'pilot', label: '🎯 Pilotage', render: function(){
 document.addEventListener('change', function(e){
   var t = e.target; if(!t || !t.hasAttribute || !t.hasAttribute('data-pk')) return;
   var k = t.getAttribute('data-pk'), p = t.getAttribute('data-pp'), ty = t.getAttribute('data-pt'), v;
-  if(ty === 'check') v = !!t.checked; else if(ty === 'number') v = Math.max(0, parseFloat(t.value) || 0); else if(ty === 'select' && /\.(p|i)$/.test(p)) v = +t.value; else v = t.value;
+  if(ty === 'check') v = !!t.checked; else if(ty === 'number') v = t.value === '' ? '' : Math.max(0, parseFloat(t.value) || 0); else if(ty === 'select' && /\.(p|i)$/.test(p)) v = +t.value; else if(ty === 'select' && /\.(pr|ir)$/.test(p)) v = t.value === '' ? '' : +t.value; else v = t.value;
   pSet(pilotGet(k), p, v); pilotSave(k);
 });
 A['pi-add'] = function(a){ var k = a.getAttribute('data-k'), p = a.getAttribute('data-p'), d = pilotGet(k), arr = pGet(d, p); if(!Array.isArray(arr)){ pSet(d, p, []); arr = pGet(d, p); } if(arr.length >= 100) return toast('Limite de 100 éléments atteinte.'); arr.push(PTPL[a.getAttribute('data-t')]()); pilotSave(k); };
