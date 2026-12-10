@@ -42496,7 +42496,7 @@
       if(m.jid) o.jid = String(m.jid).slice(0, 40);
       /* Pièces jointes : nom + miniature (le fichier lui-même reste sur l'appareil d'origine) */
       if(m.role === 'user' && Array.isArray(m.atts) && m.atts.length){
-        try{ var tot = 0, ar = JSON.parse(JSON.stringify(m.atts)).slice(0, 25).map(function(a){ var x = { kind:String(a.kind || '').slice(0, 12), name:String(a.name || '').slice(0, 120), size:+a.size || 0, lost:true }; if(a.mime) x.mime = String(a.mime).slice(0, 60); if(typeof a.thumb === 'string' && a.thumb.length <= 9000 && tot + a.thumb.length <= 45000){ x.thumb = a.thumb; tot += a.thumb.length; } return x; }); if(ar.length) o.atts = ar; }catch(e){}
+        try{ var tot = 0, ar = JSON.parse(JSON.stringify(m.atts)).slice(0, 25).map(function(a){ var x = { kind:String(a.kind || '').slice(0, 12), name:String(a.name || '').slice(0, 120), size:+a.size || 0, lost:true }; if(a.fid && /^[A-Za-z0-9_-]{4,40}$/.test(String(a.fid))) x.fid = String(a.fid); if(a.mime) x.mime = String(a.mime).slice(0, 60); if(typeof a.thumb === 'string' && a.thumb.length <= 9000 && tot + a.thumb.length <= 45000){ x.thumb = a.thumb; tot += a.thumb.length; } return x; }); if(ar.length) o.atts = ar; }catch(e){}
       }
       out.push(o);
     } });
@@ -42697,7 +42697,7 @@
   function wipe(){
     return token().then(function(tok){
       if(!tok) throw new Error('login');
-      return rpc(tok, 'sync_wipe').then(function(e){ var st = loadSt() || {}; st.on = false; st.epoch = e; st.pushed = {}; st.dels = []; saveSt(st); clearInterval(poll); paint(); });
+      return Promise.resolve(window.hnAttCloudWipe ? window.hnAttCloudWipe() : null).then(function(){ return rpc(tok, 'sync_wipe'); }).then(function(e){ var st = loadSt() || {}; st.on = false; st.epoch = e; st.pushed = {}; st.dels = []; saveSt(st); clearInterval(poll); paint(); });
     });
   }
 
@@ -42717,8 +42717,8 @@
     var c = counts();
     var html = '<h3>Synchroniser mes conversations</h3>' +
       '<p>Retrouvez vos conversations Chat, Co-work et Consult sur vos autres appareils, avec le même compte HelpNaud. C’est automatique pour votre compte ; si vous la désactivez, tout reste uniquement sur cet appareil.</p>' +
-      '<h4>Ce qui sera envoyé au serveur</h4><ul><li>Le titre et le texte des messages (vos questions et les réponses) de vos conversations Chat, Co-work et Consult.</li><li>Leur état « épinglée » ou « archivée ».</li><li>Jusqu’aux ' + MAX_MSGS + ' derniers messages de chaque conversation, et au plus ' + MAX_SEND + ' conversations récentes par espace.</li><li><b>Vos données de travail :</b> dossiers (transactions, budgets, règles d’alerte), catalogues, tâches planifiées, fiche entreprise et projets. Un dossier modifié sur un autre appareil ne remplace que ce dossier ; en cas de modification simultanée du même élément, la plus récente l’emporte et l’autre version est gardée de côté sur l’appareil.</li></ul>' +
-      '<h4>Ce qui n’est pas envoyé</h4><ul><li>Les pièces jointes et les images, les fichiers de H-Code, les brouillons du Studio vidéo et la mémoire de Consult : cela reste sur l’appareil.</li><li>Rien n’est envoyé en navigation privée.</li></ul>' +
+      '<h4>Ce qui sera envoyé au serveur</h4><ul><li>Le titre et le texte des messages (vos questions et les réponses) de vos conversations Chat, Co-work et Consult.</li><li>Leur état « épinglée » ou « archivée ».</li><li>Les fichiers et captures joints à vos messages (10 Mo au plus chacun, 500 Mo par compte), copiés dans le stockage privé de votre compte pour les revoir et les retélécharger sur vos autres appareils. Vous pouvez les supprimer à tout moment (🗑 dans « Fichiers du chat »).</li><li>Jusqu’aux ' + MAX_MSGS + ' derniers messages de chaque conversation, et au plus ' + MAX_SEND + ' conversations récentes par espace.</li><li><b>Vos données de travail :</b> dossiers (transactions, budgets, règles d’alerte), catalogues, tâches planifiées, fiche entreprise et projets. Un dossier modifié sur un autre appareil ne remplace que ce dossier ; en cas de modification simultanée du même élément, la plus récente l’emporte et l’autre version est gardée de côté sur l’appareil.</li></ul>' +
+      '<h4>Ce qui n’est pas envoyé</h4><ul><li>Les fichiers de H-Code, les brouillons du Studio vidéo et la mémoire de Consult : cela reste sur l’appareil.</li><li>Rien n’est envoyé en navigation privée.</li></ul>' +
       '<h4>Où, et qui peut les lire</h4><p>Sur le serveur de HelpNaud (base Supabase). La connexion est chiffrée et les données sont chiffrées au repos. Elles ne sont accessibles qu’avec votre compte. Elles ne sont pas chiffrées de bout en bout : les administrateurs techniques de la plateforme pourraient techniquement y accéder. N’activez la synchronisation que sur vos appareils personnels, et évitez d’y écrire des informations très sensibles.</p>' +
       '<h4>Combien de temps</h4><p>' + esc(RETENTION) + '</p>' +
       '<h4>Comment supprimer</h4><ul><li>Supprimer une conversation la supprime sur tous vos appareils synchronisés.</li><li>« Supprimer toutes mes conversations synchronisées » (dans Réglages) les efface définitivement du serveur.</li><li>Désactiver la synchronisation arrête l’envoi sur cet appareil, mais n’efface pas ce qui est déjà sur le serveur : utilisez le bouton de suppression pour cela.</li></ul>' +
@@ -49446,7 +49446,90 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
     var meta = { id:a.fid, name:a.name, type:f.type || a.mime || '', size:f.size || 0, kind:a.kind, ts:Date.now() };
     return vRun(['meta', 'blobs'], true, function(t){ t.objectStore('meta').put(meta); return t.objectStore('blobs').put({ id:a.fid, blob:f }); }).then(vTrim);
   }
-  window.hnVault = { list:vList, del:vDel };
+  window.hnVault = { list:vList, del:function(ids){ cDelete(ids); return vDel(ids); } };
+  /* ===== Copie dans le compte (Supabase Storage, bucket privé « chat-files », un dossier par compte) =====
+     Avec la synchronisation active, les fichiers joints sont aussi copiés dans le stockage du compte : on peut les revoir, les agrandir et les retélécharger
+     depuis un autre appareil connecté au même compte. Jamais visibles par un autre compte (politiques de sécurité côté serveur). Max 10 Mo par fichier, 500 Mo par compte. */
+  var CB = 'chat-files', CMAX = 10 * 1024 * 1024, CTOTAL = 500 * 1024 * 1024, cDone = {}, cDown = {}, cUsage = { at:0, n:0 };
+  function cOn(){ try{ var st = window.__hnSync && window.__hnSync.state && window.__hnSync.state(); return !!(st && st.on) && !window.__hnIncognito; }catch(e){ return false; } }
+  function cCtx(){
+    var A = window.__hnAuth; if(!A || !A.url || !A.key || !window.__hnAiToken) return Promise.resolve(null);
+    return Promise.resolve(window.__hnAiToken()).catch(function(){ return null; }).then(function(t){
+      if(!t) return null; var uid = null; try{ uid = window.__hnSync._t.uidOf(t); }catch(e){} if(!uid) return null;
+      return { url:A.url + '/storage/v1/object/', key:A.key, tok:t, uid:uid };
+    });
+  }
+  function cKey(uid){ return 'helpnaud_fup_' + uid; }
+  function cLoadDone(uid){ if(cDone[uid]) return cDone[uid]; var o = {}; try{ o = JSON.parse(localStorage.getItem(cKey(uid)) || '{}') || {}; }catch(e){} return (cDone[uid] = o); }
+  function cSaveDone(uid){ try{ localStorage.setItem(cKey(uid), JSON.stringify(cDone[uid] || {})); }catch(e){} }
+  function cH(c, extra){ var h = { apikey:c.key, Authorization:'Bearer ' + c.tok }; for(var k in (extra || {})) h[k] = extra[k]; return h; }
+  function cUsageOk(c, add){
+    if(Date.now() - cUsage.at < 300000) return Promise.resolve(cUsage.n + add <= CTOTAL);
+    return fetch(c.url.replace('/storage/v1/object/', '/rest/v1/rpc/chat_files_usage'), { method:'POST', headers:cH(c, { 'Content-Type':'application/json' }), body:'{}' })
+      .then(function(r){ return r.ok ? r.json() : null; }).then(function(n){ if(typeof n !== 'number') return true; cUsage = { at:Date.now(), n:n }; return n + add <= CTOTAL; }).catch(function(){ return true; });
+  }
+  var cUpBusy = false;
+  function cUpload(){
+    if(cUpBusy || !cOn()) return Promise.resolve();
+    cUpBusy = true;
+    return cCtx().then(function(c){
+      if(!c) return;
+      var done = cLoadDone(c.uid);
+      return vRun(['meta'], false, function(t){ return t.objectStore('meta').getAll(); }).then(function(L){
+        var todo = (L || []).filter(function(m){ return m && m.id && !done[m.id] && m.size > 0 && m.size <= CMAX && Date.now() - (m.ts || 0) < 3 * 86400000; }).sort(function(a, b){ return b.ts - a.ts; }).slice(0, 30);
+        var p = Promise.resolve();
+        todo.forEach(function(m){
+          p = p.then(function(){
+            return cUsageOk(c, m.size).then(function(ok){
+              if(!ok){ done[m.id] = -1; return; }
+              return vRun(['blobs'], false, function(t){ return t.objectStore('blobs').get(m.id); }).then(function(r){
+                if(!r || !r.blob) return;
+                return fetch(c.url + CB + '/' + c.uid + '/' + m.id, { method:'POST', headers:cH(c, { 'Content-Type':r.blob.type || 'application/octet-stream', 'x-upsert':'false' }), body:r.blob }).then(function(res){
+                  if(res.ok || res.status === 409){ done[m.id] = Date.now(); cUsage.n += m.size; }
+                  else if(res.status === 400 || res.status === 403 || res.status === 413){ done[m.id] = -1; }   // refusé (taille, bucket absent) : on n'insiste pas
+                });
+              });
+            });
+          }).catch(function(){});
+        });
+        return p.then(function(){ cSaveDone(c.uid); });
+      });
+    }).catch(function(){}).then(function(){ cUpBusy = false; });
+  }
+  function cFetch(a){
+    if(!a || !a.fid || !cOn()) return Promise.resolve(null);
+    if(cDown[a.fid]) return cDown[a.fid];
+    var pr = cCtx().then(function(c){
+      if(!c) return null;
+      return fetch(c.url + 'authenticated/' + CB + '/' + c.uid + '/' + a.fid, { headers:cH(c) }).then(function(r){ return r.ok ? r.blob() : null; }).then(function(b){
+        if(!b) return null;
+        var type = b.type || a.mime || '', f; try{ f = new File([b], a.name || 'fichier', { type:type }); }catch(e){ f = b; }
+        var meta = { id:a.fid, name:a.name || 'fichier', type:type, size:b.size || 0, kind:a.kind, ts:Date.now() };
+        cLoadDone(c.uid)[a.fid] = Date.now(); cSaveDone(c.uid);
+        return vRun(['meta', 'blobs'], true, function(t){ t.objectStore('meta').put(meta); return t.objectStore('blobs').put({ id:a.fid, blob:f }); }).then(vTrim).then(function(){ return f; });
+      });
+    }).catch(function(){ return null; }).then(function(f){ delete cDown[a.fid]; return f; });
+    return (cDown[a.fid] = pr);
+  }
+  function cDelete(ids){
+    ids = (ids || []).filter(Boolean); if(!ids.length || !cOn()) return Promise.resolve();
+    return cCtx().then(function(c){ if(!c) return; var d = cLoadDone(c.uid); ids.forEach(function(i){ delete d[i]; }); cSaveDone(c.uid);
+      return fetch(c.url + CB, { method:'DELETE', headers:cH(c, { 'Content-Type':'application/json' }), body:JSON.stringify({ prefixes:ids.map(function(i){ return c.uid + '/' + i; }) }) }); }).catch(function(){});
+  }
+  window.hnAttCloudWipe = function(){
+    return cCtx().then(function(c){
+      if(!c) return;
+      return fetch(c.url + 'list/' + CB, { method:'POST', headers:cH(c, { 'Content-Type':'application/json' }), body:JSON.stringify({ prefix:c.uid, limit:1000 }) }).then(function(r){ return r.ok ? r.json() : []; }).then(function(L){
+        var names = (L || []).map(function(o){ return o && o.name ? c.uid + '/' + o.name : null; }).filter(Boolean);
+        try{ localStorage.removeItem(cKey(c.uid)); delete cDone[c.uid]; }catch(e){}
+        if(!names.length) return;
+        return fetch(c.url + CB, { method:'DELETE', headers:cH(c, { 'Content-Type':'application/json' }), body:JSON.stringify({ prefixes:names }) });
+      });
+    }).catch(function(){});
+  };
+  window.hnAttCloudUp = cUpload;
+  setInterval(function(){ if(!document.hidden) cUpload(); }, 60000); setTimeout(cUpload, 8000);
+
   /* Rend le fichier d'une pièce jointe : en mémoire, sinon relu dans le coffre (après rechargement de la page). */
   window.hnAttFile = function(a){
     if(!a) return Promise.resolve(null);
@@ -49458,7 +49541,7 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
       var f; try{ f = new File([r.blob], a.name || 'fichier', { type:r.blob.type || a.mime || '' }); }catch(e){ f = r.blob; }
       if(a.kind === 'image') a.file = f; else a.orig = f;
       return f;
-    });
+    }).then(function(f){ return f || cFetch(a).then(function(g){ if(g){ if(a.kind === 'image') a.file = g; else a.orig = g; } return g; }); });
   };
   /* Remet un fichier dans le brouillon d'une vue (même traitement qu'un fichier choisi avec « Joindre »). */
   window.hnAttReuse = function(formId, files){
@@ -49672,8 +49755,10 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
   window.hnAttShow = function(log, atts){
     if(!log || !atts || !atts.length) return;
     var bubs = log.querySelectorAll('.msg.user'); var bub = bubs[bubs.length - 1]; if(!bub) return;
-    atts.forEach(function(a){ if(!a.fid){ a.fid = vUid(); vSave(a); } });
+    var pend = []; atts.forEach(function(a){ if(!a.fid){ a.fid = vUid(); pend.push(vSave(a)); } });
     window.hnAttStrip(bub, atts);
+    if(pend.length){ try{ var sc = { 'chat-log':'assistant', 'cowork-discuss-log':'cowork-discuss' }[log.id], ap = sc && window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap && ap.persist) ap.persist(); if(window.__hnSync) window.__hnSync.touch(); }catch(e){} }   /* l'identifiant du fichier rejoint la conversation synchronisée */
+    Promise.all(pend).then(function(){ cUpload(); });
   };
   var LOG_FORM = { 'chat-log':'chat-form', 'cowork-discuss-log':'cowork-discuss-form', 'hstat-log':'hstat-form', 'hstatis-log':'hstatis-form' };
   window.hnAttRestore = function(msgEl){
