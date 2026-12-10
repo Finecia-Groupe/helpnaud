@@ -42491,10 +42491,23 @@
   function hh(){ return window.__hnHH || null; }
   function cleanMsgs(ms){
     var out = [];
-    (ms || []).forEach(function(m){ if(m && typeof m.content === 'string' && (m.role === 'user' || m.role === 'assistant')) out.push(m.jid ? { role:m.role, content:m.content.slice(0, MAX_CHARS), jid:String(m.jid).slice(0, 40) } : { role:m.role, content:m.content.slice(0, MAX_CHARS) }); });
+    (ms || []).forEach(function(m){ if(m && typeof m.content === 'string' && (m.role === 'user' || m.role === 'assistant')){
+      var o = { role:m.role, content:m.content.slice(0, MAX_CHARS) };
+      if(m.jid) o.jid = String(m.jid).slice(0, 40);
+      /* Pièces jointes : nom + miniature (le fichier lui-même reste sur l'appareil d'origine) */
+      if(m.role === 'user' && Array.isArray(m.atts) && m.atts.length){
+        try{ var tot = 0, ar = JSON.parse(JSON.stringify(m.atts)).slice(0, 25).map(function(a){ var x = { kind:String(a.kind || '').slice(0, 12), name:String(a.name || '').slice(0, 120), size:+a.size || 0, lost:true }; if(a.mime) x.mime = String(a.mime).slice(0, 60); if(typeof a.thumb === 'string' && a.thumb.length <= 9000 && tot + a.thumb.length <= 45000){ x.thumb = a.thumb; tot += a.thumb.length; } return x; }); if(ar.length) o.atts = ar; }catch(e){}
+      }
+      out.push(o);
+    } });
     out = out.slice(-MAX_MSGS);
     while(out.length > 1 && JSON.stringify(out).length > MAX_BYTES) out.shift();
     return out;
+  }
+  /* La version du serveur ne contient que nom + miniature : on garde les pièces jointes complètes de cet appareil (fid, texte) quand le message est le même. */
+  function keepAtts(oldM, newM){
+    try{ (newM || []).forEach(function(m, i){ var o = oldM && oldM[i]; if(m && o && m.role === 'user' && o.role === 'user' && o.content === m.content && Array.isArray(o.atts) && o.atts.length) m.atts = o.atts; }); }catch(e){}
+    return newM;
   }
   function storeAdapter(space, scope){
     return {
@@ -42504,7 +42517,7 @@
         var s = convStore(), all = s._loadAll(), arr = all[scope] = all[scope] || [], i, old = null;
         for(i = 0; i < arr.length; i++) if(arr[i].id === row.conv_id){ old = arr[i]; break; }
         var rec = old || { id:row.conv_id, title:null, projectId:null };
-        rec.title = row.title || rec.title; rec.messages = row.messages; rec.pinned = !!(row.meta && row.meta.pinned); rec.archived = !!(row.meta && row.meta.archived); rec.updatedAt = row.client_ts;
+        rec.title = row.title || rec.title; rec.messages = keepAtts(rec.messages, row.messages); rec.pinned = !!(row.meta && row.meta.pinned); rec.archived = !!(row.meta && row.meta.archived); rec.updatedAt = row.client_ts;
         if(old) arr[i] = rec; else arr.push(rec);
         s._saveAll(all);
       },
@@ -42523,7 +42536,7 @@
       put:function(row){
         var H = hh(), a = H.load(), c = a.filter(function(x){ return x.id === row.conv_id; })[0];
         if(!c){ c = { id:row.conv_id }; a.push(c); }
-        c.title = row.title || c.title || 'Conversation'; c.messages = row.messages; c.pinned = !!(row.meta && row.meta.pinned); c.archived = !!(row.meta && row.meta.archived); c.updated = row.client_ts;
+        c.title = row.title || c.title || 'Conversation'; c.messages = keepAtts(c.messages, row.messages); c.pinned = !!(row.meta && row.meta.pinned); c.archived = !!(row.meta && row.meta.archived); c.updated = row.client_ts;
         if(row.meta && row.meta.domain) c.domain = row.meta.domain;
         a.sort(function(x, y){ return (y.updated || 0) - (x.updated || 0); });
         H.save(a.slice(0, 60)); H.render();
@@ -42549,7 +42562,7 @@
     var st = loadSt(); if(!st || !st.on || jobBusy || document.hidden || window.__hnIncognito) return;
     var todo = [];
     ['chat', 'cowork'].forEach(function(space){ var ad = AD[space], id = ad && ad.ok() ? ad.open() : null; if(id) todo.push([space, id]); });
-    if(!todo.length) return;
+    if(!todo.length){ return; }
     jobBusy = true;
     token().then(function(tok){
       if(!tok) return;
