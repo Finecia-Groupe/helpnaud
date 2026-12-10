@@ -42555,14 +42555,14 @@
      (sans rien écraser : le brouillon en cours de saisie est conservé, et si cet appareil génère lui-même une réponse on garde l'ancien mécanisme de protection). */
   var FORM_OF = { chat:'chat-form', cowork:'cowork-discuss-form', consult:'hstat-form' }, remoteGen = {}, autoQ = [];
   function genNow(space){ var f = document.getElementById(FORM_OF[space]); return !!(f && f.classList.contains('is-generating')); }
-  var remoteJob = {}, jobBusy = false;
+  var remoteJob = {}, jobBusy = false, watchDiag = { at:0, txt:'pas encore vérifié' };
   function localJobIds(){ try{ return (JSON.parse(localStorage.getItem('hn_ai_jobs') || '[]') || []).map(function(r){ return r && r.id; }); }catch(e){ return []; } }
   /* Tâche IA enregistrée côté serveur pour la conversation ouverte : affichée ici même si elle tourne sur un autre appareil (ou si son onglet est fermé). */
   function watchJobs(){
     var st = loadSt(); if(!st || !st.on || jobBusy || document.hidden || window.__hnIncognito) return;
     var todo = [];
     ['chat', 'cowork'].forEach(function(space){ var ad = AD[space], id = ad && ad.ok() ? ad.open() : null; if(id) todo.push([space, id]); });
-    if(!todo.length){ return; }
+    if(!todo.length){ watchDiag = { at:Date.now(), txt:'aucune conversation Chat/Co-work ouverte sur cet appareil' }; return; }
     jobBusy = true;
     token().then(function(tok){
       if(!tok) return;
@@ -42570,9 +42570,10 @@
       return Promise.all(todo.map(function(t){
         return api(tok, 'GET', 'ai_jobs?select=id,status,partial,created_at&status=in.(queued,running)&ctx-%3E%3EconvId=eq.' + encodeURIComponent(t[1]) + '&order=created_at.desc&limit=1').then(function(rows){
           var j = rows && rows[0], prev = remoteJob[t[0]];
+          watchDiag = { at:Date.now(), txt:(rows && rows.length ? 'tâche active trouvée (' + String(j.status) + (j.partial ? ', texte partiel ' + j.partial.length + ' car.' : ', pas encore de texte') + ')' : 'aucune tâche active pour la conversation ouverte') + (j && mine.indexOf(j.id) >= 0 ? ' — lancée depuis cet appareil' : '') };
           if(j && mine.indexOf(j.id) < 0 && !genNow(t[0]) && Date.now() - new Date(j.created_at).getTime() < 17 * 60000){ if(!prev) setTimeout(run, 200); remoteJob[t[0]] = { id:j.id, conv:t[1], partial:j.partial || '' }; }
           else { if(prev){ delete remoteJob[t[0]]; setTimeout(run, 300); setTimeout(run, 4000); } }
-        }).catch(function(){});
+        }).catch(function(e){ watchDiag = { at:Date.now(), txt:'ERREUR HTTP ' + ((e && e.status) || '?') + ' ' + String((e && e.detail) || (e && e.message) || '').slice(0, 140) }; });
       }));
     }).catch(function(){}).then(function(){ jobBusy = false; paintRemote(); });
   }
@@ -42759,6 +42760,7 @@
       else if(st.err === 'account') t += '<br><span class="hs-bad">Cet appareil est connecté à un autre compte que celui qui a activé la synchronisation. Désactivez-la, puis réactivez-la avec le compte actuel.</span>';
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
+      t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
       else if(st.err === 'wslimit') t += '<br><span class="hs-bad">Limite atteinte : trop d’éléments de travail synchronisés (1 500 au plus).</span>';
