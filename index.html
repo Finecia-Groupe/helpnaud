@@ -49218,7 +49218,7 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
         try{ im.src = URL.createObjectURL(a.file); (row.__urls = row.__urls || []).push(im.src); }catch(x){}
         sp.appendChild(im);
       }
-      sp.appendChild(document.createTextNode((a.kind === 'image' ? (a.file ? '' : '🖼️') : docIcon(a)) + ' ' + a.name + (a.truncated ? ' (contenu tronqué)' : '')));
+      var nmS = document.createElement('span'); nmS.className = 'hn-att-nm'; nmS.title = a.name; nmS.textContent = (a.kind === 'image' ? (a.file ? '' : '🖼️') : docIcon(a)) + ' ' + a.name + (a.truncated ? ' (contenu tronqué)' : ''); sp.appendChild(nmS);
       var b = document.createElement('button'); b.type = 'button'; b.title = 'Retirer ce fichier'; b.setAttribute('aria-label', 'Retirer ' + a.name); b.textContent = '✕';
       b.addEventListener('click', function(){ arr.splice(i, 1); onChange(); });
       sp.appendChild(b); row.appendChild(sp);
@@ -49678,6 +49678,13 @@ html body #fghlab-panel-hstatis .chat-shell, html body #hstatis-panel-chat .chat
 .hn-lb img{ max-width:94vw; max-height:88vh; object-fit:contain; border-radius:8px; background:#fff; }
 .hn-lb button{ position:absolute; top:14px; right:14px; font-size:15px; padding:10px 14px; border-radius:10px; border:0; background:#fff; color:#111; cursor:pointer; }
 /* Aperçu des images dans le brouillon */
+/* Beaucoup de pièces jointes (jusqu'à 25) : rangée compacte et défilante, pour que la zone de saisie reste toujours visible */
+.attach-chip-row{ max-height:min(30vh,170px); overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; align-content:flex-start; }
+.attach-chip-row .attach-chip{ max-width:calc(50% - 4px); min-width:0; padding-top:4px; padding-bottom:4px; }
+.attach-chip-row .attach-chip .hn-att-nm{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; }
+.attach-chip-row .attach-chip .hn-att-thumb{ width:32px; height:32px; }
+.attach-chip-row .hn-att-meter{ order:-1; flex:1 0 100%; font-size:11.5px; line-height:1.3; padding:0 2px 2px; margin:0; }
+@media (min-width:900px){ .attach-chip-row .attach-chip{ max-width:260px; } }
 .attach-chip-row .attach-chip .hn-att-thumb{ width:40px; height:40px; object-fit:cover; border-radius:7px; vertical-align:middle; margin-right:6px; border:1px solid var(--line); background:var(--surface); }
 @media (max-width:860px){
   html body #view-assistant .chat-shell, html body #cowork-panel-discuss .chat-shell, html body #hstat-tab-consult .chat-shell, html body #fghlab-panel-hstatis .chat-shell, html body #hstatis-panel-chat .chat-shell{ height:calc(100dvh - 170px) !important; min-height:360px; }
