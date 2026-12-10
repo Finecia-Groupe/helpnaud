@@ -16016,7 +16016,7 @@
     });
     custRender();
     var q = ''; try{ q = new URLSearchParams(location.search).get('account') || ''; }catch(e){}
-    if(q === 'confirmed'){ setTimeout(function(){ try{ showView('settings'); }catch(e){} custMsg('ok', 'Courriel confirmé : vous pouvez vous connecter.'); }, 600); }
+    if(q === 'confirmed'){ try{ var cu = new URL(location.href); cu.searchParams.delete('account'); history.replaceState(null, '', cu.pathname + (cu.search || '') + cu.hash); }catch(e){} setTimeout(function(){ try{ showView('settings'); }catch(e){} custMsg('ok', 'Courriel confirmé : vous pouvez vous connecter.'); }, 600); }
     if(q === 'reset'){
       /* Réinitialisation : page d'entrée uniquement. Le formulaire n'apparaît QUE si le lien a réellement ouvert une session de réinitialisation sur cet appareil
          (événement PASSWORD_RECOVERY) ; une session déjà ouverte (ex. propriétaire) n'est jamais utilisée pour ça. */
