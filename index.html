@@ -42512,7 +42512,7 @@
       if(m.jid) o.jid = String(m.jid).slice(0, 40);
       /* Pièces jointes : nom + miniature (le fichier lui-même reste sur l'appareil d'origine) */
       if(m.role === 'user' && Array.isArray(m.atts) && m.atts.length){
-        try{ var tot = 0, ar = JSON.parse(JSON.stringify(m.atts)).slice(0, 25).map(function(a){ var x = { kind:String(a.kind || '').slice(0, 12), name:String(a.name || '').slice(0, 120), size:+a.size || 0, lost:true }; if(a.fid && /^[A-Za-z0-9_-]{4,40}$/.test(String(a.fid))) x.fid = String(a.fid); if(a.mime) x.mime = String(a.mime).slice(0, 60); if(typeof a.thumb === 'string' && a.thumb.length <= 9000 && tot + a.thumb.length <= 45000){ x.thumb = a.thumb; tot += a.thumb.length; } return x; }); if(ar.length) o.atts = ar; }catch(e){}
+        try{ var tot = 0, ar = JSON.parse(JSON.stringify(m.atts)).slice(0, 25).map(function(a){ var x = { kind:String(a.kind || '').slice(0, 12), name:String(a.name || '').slice(0, 120), size:+a.size || 0, lost:true }; if(a.fid && /^[A-Za-z0-9_-]{4,40}$/.test(String(a.fid))) x.fid = String(a.fid); if(a.mime) x.mime = String(a.mime).slice(0, 60); if(typeof a.thumb === 'string' && a.thumb.length <= 16000 && tot + a.thumb.length <= 90000){ x.thumb = a.thumb; tot += a.thumb.length; } return x; }); if(ar.length) o.atts = ar; }catch(e){}
       }
       out.push(o);
     } });
@@ -49786,6 +49786,10 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
         var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'hn-att-th'; btn.setAttribute('aria-label', 'Agrandir l’image ' + a.name);
         var im = document.createElement('img'); im.alt = 'Image jointe : ' + a.name; if(src) im.src = src;
         if(!a.thumb && a.file){ makeThumb(a.file).then(function(t){ if(t){ a.thumb = t; im.src = t; } }); }
+        /* Miniature absente ou illisible (ex. message reçu d'un autre appareil) : on la reconstruit depuis le fichier du compte ; sinon une icône, jamais une image cassée. */
+        var fillThumb = function(){ window.hnAttFile(a).then(function(f){ if(!f){ btn.classList.add('hn-att-ph'); return; } return makeThumb(f).then(function(t){ if(t){ a.thumb = t; im.src = t; btn.classList.remove('hn-att-ph'); } else btn.classList.add('hn-att-ph'); }); }).catch(function(){ btn.classList.add('hn-att-ph'); }); };
+        im.onerror = function(){ im.onerror = null; im.removeAttribute('src'); delete a.thumb; fillThumb(); };
+        if(!src && !a.file) fillThumb();
         btn.appendChild(im);
         btn.addEventListener('click', function(){
           window.hnAttFile(a).then(function(f){ if(f) lightbox(URL.createObjectURL(f), a.name, f); else if(a.thumb) lightbox(a.thumb, a.name, null); else toast('Cette image n’est plus disponible (supprimée ou navigation privée).'); });
@@ -50082,6 +50086,9 @@ html body #fghlab-panel-hstatis .chat-shell, html body #hstatis-panel-chat .chat
 .hn-att-strip{ display:flex; flex-wrap:wrap; gap:8px; margin:0 0 8px; }
 .hn-att-th{ padding:0; border:2px solid rgba(255,255,255,.55); border-radius:12px; background:none; cursor:zoom-in; overflow:hidden; line-height:0; }
 .hn-att-th img{ width:92px; height:92px; object-fit:cover; display:block; }
+.hn-att-th.hn-att-ph{ width:92px; height:92px; position:relative; background:rgba(255,255,255,.18); }
+.hn-att-th.hn-att-ph img{ display:none; }
+.hn-att-th.hn-att-ph::before{ content:'🖼️'; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:30px; line-height:1; }
 .hn-att-th:focus-visible{ outline:3px solid #fff; outline-offset:2px; }
 .hn-att-doc{ display:inline-flex; align-items:center; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.2); font-size:13px; line-height:1.3; max-width:100%; word-break:break-word; }
 .hn-lb{ position:fixed; inset:0; z-index:99999; background:rgba(0,0,0,.86); display:flex; align-items:center; justify-content:center; cursor:zoom-out; }
