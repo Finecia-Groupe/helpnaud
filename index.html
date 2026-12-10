@@ -14567,7 +14567,7 @@
     try{ FS.ready().then(function(){ FS.list(); [2500, 9000, 25000].forEach(function(t){ setTimeout(function(){ if(cloud() && !FS._synced){ FS._synced = true; FS.sync(); } }, t); }); }); }catch(e){}
   })();
   /* Ajoute la réponse à la conversation d'origine (ouverte à l'écran ou seulement enregistrée). */
-  function hnJobDeliver(ctx, text){
+  function hnJobDeliver(ctx, text, jid){
     try{
       if(ctx && ctx.scope === 'hstatis') return !!(window.__hnFs && window.__hnFs.deliver(ctx.convId, text));
       if(!ctx || !ctx.scope || !ctx.convId) return false;
@@ -14576,11 +14576,13 @@
       if(String(cfg.getConvId()) === String(ctx.convId)){
         var h = cfg.getHistory() || [], last = h[h.length - 1];
         if(last && last.role === 'assistant' && last.content === text) return true;
-        h.push({ role:'assistant', content:text }); cfg.setHistory(h); api.persist(); try{ cfg.renderLog(h); }catch(e){} return true;
+        if(jid && h.some(function(m){ return m && m.jid === jid; })) return true;
+        h.push(jid ? { role:'assistant', content:text, jid:jid } : { role:'assistant', content:text }); cfg.setHistory(h); api.persist(); try{ cfg.renderLog(h); }catch(e){} return true;
       }
       var rec = api.store.get(ctx.scope, ctx.convId); if(!rec || !Array.isArray(rec.messages)) return false;
       var lm = rec.messages[rec.messages.length - 1]; if(lm && lm.role === 'assistant' && lm.content === text) return true;
-      rec.messages.push({ role:'assistant', content:text }); api.store.save(ctx.scope, rec); return true;
+      if(jid && rec.messages.some(function(m){ return m && m.jid === jid; })) return true;
+      rec.messages.push(jid ? { role:'assistant', content:text, jid:jid } : { role:'assistant', content:text }); api.store.save(ctx.scope, rec); return true;
     }catch(e){ return false; }
   }
   function hnJobWait(jobId, opts, input, wantJson){
@@ -14629,7 +14631,7 @@
       hnJobLive[rec.id] = true; hnJobUI(rec.id, { state:'run', t0:rec.t || Date.now(), tot:hnJobTot(rec.input) });
       hnJobPoll(rec.id, rec.t || Date.now(), function(res){
         delete hnJobLive[rec.id]; hnJobUI(rec.id, null); hnJobDel(rec.id); try{ aiServerSync(res.credits); }catch(e){}
-        if(hnJobDeliver(rec.ctx, res.text)){ try{ window.hnNote('Votre analyse est prête : la réponse a été ajoutée à la conversation.'); }catch(e){} }
+        if(hnJobDeliver(rec.ctx, res.text, rec.id)){ try{ window.hnNote('Votre analyse est prête : la réponse a été ajoutée à la conversation.'); }catch(e){} }
         else { hnJobUI(rec.id, { state:'ready', msg:'Votre analyse est prête.' }); hnJobShow(res.text); setTimeout(function(){ hnJobUI(rec.id, null); }, 4000); }
         setTimeout(function(){ hnJobAck(rec.id); }, 3000);
       }, function(er){
@@ -14664,7 +14666,7 @@
       try{ var pf = JSON.parse(localStorage.getItem('helpnaud_prof_prefs') || 'null') || {}, pe = JSON.parse(localStorage.getItem('helpnaud_perso') || 'null') || {}, pr = { nick:String(pf.nick || '').slice(0, 40), how:String(pf.how || '').slice(0, 600) }; ['style','warm','enth','emoji','visual','heads'].forEach(function(k2){ if(pe[k2]) pr[k2] = String(pe[k2]).slice(0, 20); }); if(pe.mystyle) pr.mystyle = true; if(pf.role) pr.role = String(pf.role === 'Autre' && pf.roleOther ? pf.roleOther : pf.role).slice(0, 60); if(pf.org) pr.org = String(pf.org === 'Autre' && pf.orgOther ? pf.orgOther : pf.org).slice(0, 60); try{ var PL = window.__hnPerso; if(PL && PL.on('loc')){ var rg = document.getElementById('hp-region'), ct = document.getElementById('hp-country'), cy = document.getElementById('hp-city'), lc = [cy && cy.value, rg && rg.value, ct && ct.value].filter(Boolean).join(', '); if(lc) pr.loc = lc.slice(0, 80); } }catch(e6){} if(pe.hcode) pr.hcode = String(pe.hcode).slice(0, 500); try{ var PO = window.__hnPerso; if(PO){ if(PO.on('quick')) pr.quick = true; if(PO.on('hist')) pr.hist = true; if(PO.on('conn')) pr.conn = true; if(PO.on('lib') && window.__hnLibSearch){ var ms = Array.isArray(body.messages) ? body.messages : [{ role:'user', content:body.prompt }], lu = ''; for(var q = ms.length - 1; q >= 0; q--){ if(ms[q] && ms[q].role !== 'assistant'){ lu = String(ms[q].content || ''); break; } } var lb = window.__hnLibSearch(lu); if(lb.length) pr.lib = lb; } } }catch(e5){} if(pe.mem !== false && Array.isArray(pe.notes) && pe.notes.length) pr.mem = pe.notes.slice(0, 30).map(function(n){ return String(n.t || '').slice(0, 300); }); if(Object.keys(pr).some(function(k3){ return pr[k3]; })) body.prefs = pr; }catch(e){}
       try{ if(opts.researchView && window.__hnResearch){ var rp = window.__hnResearch.payload(opts.researchView); var wOff = false; try{ wOff = localStorage.getItem('helpnaud_web_auto') === '0'; }catch(e){} if(window.__hnWebOnce && !wantJson){ rp.web = true; window.__hnWebOnce = false; } if(wOff) rp.auto = false; if(rp.web || rp.public || rp.adapted !== 'general' || rp.deep || rp.multi || rp.mode || wOff) body.research = rp; } }catch(e){}
       if(a[1] && a[1].length){ body.image = a[1][0]; if(a[1].length > 1) body.images = a[1]; }
-      if(opts.jobCtx && opts.jobCtx.scope) body.jobctx = opts.jobCtx;
+      if(opts.jobCtx && opts.jobCtx.scope){ body.jobctx = opts.jobCtx; if(!body.voice && !wantJson && !opts.__cont && opts.jobCtx.scope !== 'hstatis') body.mode = 'long'; }   /* demande enregistrée côté serveur dès l'envoi : continue si l'onglet se ferme, visible sur les autres appareils */
       return fetch(AI_SERVER_FN, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + a[0] }, body: JSON.stringify(body) })
         .catch(function(){ throw Object.assign(new Error('Impossible de joindre le serveur IA (réseau ou déploiement).'), { code:'network' }); });
     }).then(function(res){
@@ -42489,7 +42491,7 @@
   function hh(){ return window.__hnHH || null; }
   function cleanMsgs(ms){
     var out = [];
-    (ms || []).forEach(function(m){ if(m && typeof m.content === 'string' && (m.role === 'user' || m.role === 'assistant')) out.push({ role:m.role, content:m.content.slice(0, MAX_CHARS) }); });
+    (ms || []).forEach(function(m){ if(m && typeof m.content === 'string' && (m.role === 'user' || m.role === 'assistant')) out.push(m.jid ? { role:m.role, content:m.content.slice(0, MAX_CHARS), jid:String(m.jid).slice(0, 40) } : { role:m.role, content:m.content.slice(0, MAX_CHARS) }); });
     out = out.slice(-MAX_MSGS);
     while(out.length > 1 && JSON.stringify(out).length > MAX_BYTES) out.shift();
     return out;
@@ -42534,6 +42536,54 @@
   };
   function key(space, id){ return space + ':' + id; }
 
+  /* ---------- Travail « en direct » entre appareils ----------
+     Comme Claude ou ChatGPT : une conversation en cours de réponse sur le mobile apparaît sur l'ordinateur (question + « réfléchit… »), puis la réponse s'affiche
+     d'elle-même. Le mobile signale « en cours » (meta.pending) pendant qu'il génère ; l'autre appareil recharge la conversation ouverte dès qu'elle change
+     (sans rien écraser : le brouillon en cours de saisie est conservé, et si cet appareil génère lui-même une réponse on garde l'ancien mécanisme de protection). */
+  var FORM_OF = { chat:'chat-form', cowork:'cowork-discuss-form', consult:'hstat-form' }, remoteGen = {}, autoQ = [];
+  function genNow(space){ var f = document.getElementById(FORM_OF[space]); return !!(f && f.classList.contains('is-generating')); }
+  var remoteJob = {}, jobBusy = false;
+  function localJobIds(){ try{ return (JSON.parse(localStorage.getItem('hn_ai_jobs') || '[]') || []).map(function(r){ return r && r.id; }); }catch(e){ return []; } }
+  /* Tâche IA enregistrée côté serveur pour la conversation ouverte : affichée ici même si elle tourne sur un autre appareil (ou si son onglet est fermé). */
+  function watchJobs(){
+    var st = loadSt(); if(!st || !st.on || jobBusy || document.hidden || window.__hnIncognito) return;
+    var todo = [];
+    ['chat', 'cowork'].forEach(function(space){ var ad = AD[space], id = ad && ad.ok() ? ad.open() : null; if(id) todo.push([space, id]); });
+    if(!todo.length) return;
+    jobBusy = true;
+    token().then(function(tok){
+      if(!tok) return;
+      var mine = localJobIds();
+      return Promise.all(todo.map(function(t){
+        return api(tok, 'GET', 'ai_jobs?select=id,status,partial,created_at&status=in.(queued,running)&ctx-%3E%3EconvId=eq.' + encodeURIComponent(t[1]) + '&order=created_at.desc&limit=1').then(function(rows){
+          var j = rows && rows[0], prev = remoteJob[t[0]];
+          if(j && mine.indexOf(j.id) < 0 && !genNow(t[0]) && Date.now() - new Date(j.created_at).getTime() < 17 * 60000){ if(!prev) setTimeout(run, 200); remoteJob[t[0]] = { id:j.id, conv:t[1], partial:j.partial || '' }; }
+          else { if(prev){ delete remoteJob[t[0]]; setTimeout(run, 300); setTimeout(run, 4000); } }
+        }).catch(function(){});
+      }));
+    }).catch(function(){}).then(function(){ jobBusy = false; paintRemote(); });
+  }
+  setInterval(watchJobs, 3000);
+  function paintRemote(){
+    Object.keys(FORM_OF).forEach(function(space){
+      var f = document.getElementById(FORM_OF[space]); if(!f || !f.parentNode) return;
+      var ad = AD[space], id = ad && ad.ok() ? ad.open() : null, at = id ? (remoteGen[key(space, id)] || 0) : 0;
+      var rj = remoteJob[space]; if(rj && rj.conv !== id){ delete remoteJob[space]; rj = null; }
+      if(rj){ at = Date.now(); }
+      var on = at && Date.now() - at < 240000 && !genNow(space), el = document.getElementById('hn-rg-' + space);
+      if(on){
+        if(!el){ el = document.createElement('div'); el.id = 'hn-rg-' + space; el.setAttribute('role', 'status'); el.style.cssText = 'margin:6px auto;max-width:840px;width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2,#f4f6f9);font-size:13px'; el.textContent = '⏳ HelpNaud réfléchit sur un autre appareil (même compte) : la réponse s’affichera ici dès qu’elle sera prête.'; f.parentNode.insertBefore(el, f); }
+        if(rj){ var tail = String(rj.partial || '').slice(-700); el.textContent = ''; var b1 = document.createElement('b'); b1.textContent = '⏳ Synthèse en cours'; el.appendChild(b1); el.appendChild(document.createTextNode(' — sur un autre appareil (même compte). La réponse s’ajoutera ici dès qu’elle sera prête.')); if(tail){ var pp = document.createElement('div'); pp.setAttribute('data-hn-partial', '1'); pp.style.cssText = 'margin-top:6px;white-space:pre-wrap;max-height:180px;overflow:auto;opacity:.85'; pp.textContent = (rj.partial.length > 700 ? '… ' : '') + tail + ' ▍'; el.appendChild(pp); } }
+      } else if(el && el.parentNode){ el.parentNode.removeChild(el); }
+    });
+  }
+  function autoReload(){
+    var q = autoQ; autoQ = [];
+    q.forEach(function(x){ if(genNow(x[0])){ conflicts[key(x[0], x[1])] = true; var st = loadSt(); if(st){ st.notice = (SPACES[x[0]] || '') + ' : la conversation ouverte a été modifiée sur un autre appareil. À votre prochain envoi, HelpNaud vous proposera de la recharger (rien n’est écrasé).'; saveSt(st); } } else { try{ reloadConv(x[0], x[1]); }catch(e){} } });
+    paintRemote();
+  }
+  setInterval(paintRemote, 5000);
+
   /* ---------- Moteur : lire, appliquer, envoyer ---------- */
   function applyRow(st, row){
     var ad = AD[row.space]; if(!ad || !ad.ok()) return false;
@@ -42543,10 +42593,10 @@
       delete st.pushed[k]; return changed;
     }
     if(lt < 0 || row.client_ts > lt){
-      ad.put(row); st.pushed[k] = row.client_ts; changed = true;
+      ad.put(row); st.pushed[k] = row.client_ts; changed = true; remoteGen[k] = (row.meta && row.meta.pending) || 0;
       var open = ad.open && ad.open();
-      if(open && open === row.conv_id){ conflicts[key(row.space, row.conv_id)] = true; st.notice = (SPACES[row.space] || '') + ' : la conversation ouverte a été modifiée sur un autre appareil. À votre prochain envoi, HelpNaud vous proposera de la recharger ; votre message sera conservé.'; }
-    } else if(row.client_ts === lt){ st.pushed[k] = row.client_ts; }
+      if(open && open === row.conv_id){ autoQ.push([row.space, row.conv_id]); } else if(false){ conflicts[key(row.space, row.conv_id)] = true; st.notice = (SPACES[row.space] || '') + ' : la conversation ouverte a été modifiée sur un autre appareil. À votre prochain envoi, HelpNaud vous proposera de la recharger ; votre message sera conservé.'; }
+    } else if(row.client_ts === lt){ st.pushed[k] = row.client_ts; remoteGen[k] = (row.meta && row.meta.pending) || 0; }
     return changed;
   }
   function pull(st, tok){
@@ -42571,7 +42621,7 @@
         var k = key(space, r.id);
         if(!(r.ts > (st.pushed[k] || 0))) return;
         jobs.push(function(){
-          return rpc(tok, 'sync_put', { p_space:space, p_conv:r.id, p_title:String(r.title || '').slice(0, 200), p_messages:cleanMsgs(r.messages), p_meta:r.meta, p_ts:r.ts }).then(function(){ st.pushed[k] = r.ts; })
+          return rpc(tok, 'sync_put', { p_space:space, p_conv:r.id, p_title:String(r.title || '').slice(0, 200), p_messages:cleanMsgs(r.messages), p_meta:(function(){ var m = {}; Object.keys(r.meta || {}).forEach(function(x){ m[x] = r.meta[x]; }); try{ if(genNow(space) && ad.open && ad.open() === r.id) m.pending = Date.now(); }catch(e){} return m; })(), p_ts:r.ts }).then(function(){ st.pushed[k] = r.ts; })
             .catch(function(e){ if(e && e.status === 400 && /limit/.test(e.detail || '')){ errCode = 'limit'; } else throw e; });
         });
       });
@@ -42592,7 +42642,7 @@
       return rpc(tok, 'sync_epoch').then(function(e){
         if(st.epoch != null && e > st.epoch){ st.on = false; st.err = null; st.wiped = true; return; }
         st.epoch = e;
-        return pull(st, tok).then(function(){ return push(st, tok); }).then(function(code){ return (window.__hnWs ? window.__hnWs.cycle(st, tok, rpc, api).catch(function(e){ return (e && e.wsCode) || null; }) : Promise.resolve(null)).then(function(w){ return code || w; }); }).then(function(code){
+        return pull(st, tok).then(function(){ try{ autoReload(); }catch(e){} return push(st, tok); }).then(function(code){ return (window.__hnWs ? window.__hnWs.cycle(st, tok, rpc, api).catch(function(e){ return (e && e.wsCode) || null; }) : Promise.resolve(null)).then(function(w){ return code || w; }); }).then(function(code){
           st.err = code || null; st.errDetail = ''; st.last = Date.now();
           if(!st.purged || Date.now() - st.purged > 86400000){ st.purged = Date.now(); rpc(tok, 'sync_purge').catch(function(){}); }
         });
@@ -42606,13 +42656,13 @@
       if(again){ again = false; return run(); }
     });
   }
-  function touch(){ var st = loadSt(); if(!st || !st.on) return; clearTimeout(timer); timer = setTimeout(run, 3000); }
+  function touch(){ var st = loadSt(); if(!st || !st.on) return; clearTimeout(timer); timer = setTimeout(run, 1200); }
   function deleted(space, id){
     var st = loadSt(); if(!st || !st.on || !id) return;
     st.dels = st.dels || []; st.dels.push({ s:space, id:id, ts:Date.now() }); delete st.pushed[key(space, id)]; saveSt(st); touch();
   }
   function startPolling(){
-    clearInterval(poll); poll = setInterval(function(){ if(!document.hidden) run(); }, 30000);
+    clearInterval(poll); poll = setInterval(function(){ if(!document.hidden) run(); }, 10000);
   }
 
   /* ---------- Activation, désactivation, suppression ---------- */
