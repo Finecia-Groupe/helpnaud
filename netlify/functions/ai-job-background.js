@@ -13,6 +13,13 @@ async function patch(id, filter, data) {
   if (!r.ok) throw new Error('patch ' + r.status);
   return r.json();
 }
+const SPACE_OF = { assistant: 'chat', 'cowork-discuss': 'cowork' };
+async function appendConv(job, id, text) {
+  const c = job.ctx, space = c && SPACE_OF[c.scope];
+  if (!space || !c.convId || !text) return false;
+  const r = await fetch(SB_URL + '/rest/v1/rpc/svc_sync_append', { method: 'POST', headers: hdr(), body: JSON.stringify({ p_uid: job.user_id, p_space: space, p_conv: String(c.convId), p_jid: id, p_text: text }) });
+  return r.ok;
+}
 exports.handler = async function (event) {
   const secret = process.env.AI_TASK_SECRET || '', h = (event && event.headers) || {};
   if (!secret || (h['x-task-secret'] || '') !== secret) return { statusCode: 403, body: '' };
@@ -30,6 +37,8 @@ exports.handler = async function (event) {
     const res = await ai.run({ httpMethod: 'POST', headers: {}, body: '' }, { bg: true, uid: job.user_id, body: job.body, onPartial });
     let out = null; try { out = JSON.parse(res.body || '{}'); } catch (e) { out = {}; }
     const ok = res.statusCode === 200 && out && typeof out.text === 'string';
+    /* La réponse rejoint la conversation côté serveur AVANT « done » : tous les appareils du compte la reçoivent, même si l'onglet d'origine est fermé. */
+    if (ok) { try { await appendConv(job, id, out.text); } catch (e) { console.log('ai-job append', String(e && e.message || '').slice(0, 80)); } }
     await patch(id, '', ok ? { status: 'done', result: out, body: null, partial: null, finished_at: new Date().toISOString() }
       : { status: 'error', error: { error: out.error || ('http_' + res.statusCode), message: out.message || 'L’analyse n’a pas abouti.', credits: out.credits || null }, body: null, partial: null, finished_at: new Date().toISOString() });
     console.log('ai-job', id, ok ? 'ok' : 'erreur ' + (out && out.error), 'ms=' + (Date.now() - new Date(job.started_at).getTime()));
