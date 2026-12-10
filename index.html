@@ -16247,7 +16247,7 @@
       });
     } else if(/\.pdf$/i.test(lower)){
       extractPdfText(file).then(function(res){
-        if(!window.hnAttAdd(pendingAttachment, { kind:'pdf', name:name, text:res.text, truncated:res.truncated })) return;
+        if(!window.hnAttAdd(pendingAttachment, { kind:'pdf', name:name, orig:file, text:res.text, truncated:res.truncated })) return;
         renderAttachChip();
         fillSuggestRow(ATTACH_SUGGESTIONS);
       }).catch(function(){
@@ -16255,7 +16255,7 @@
       });
     } else if(/\.(xlsx|xls|csv|docx|pptx)$/i.test(lower)){
       extractSheetText(file).then(function(res){
-        if(!window.hnAttAdd(pendingAttachment, { kind:'sheet', name:name, text:res.text, truncated:res.truncated })) return;
+        if(!window.hnAttAdd(pendingAttachment, { kind:'sheet', name:name, orig:file, text:res.text, truncated:res.truncated })) return;
         renderAttachChip();
         fillSuggestRow(ATTACH_SUGGESTIONS);
       }).catch(function(){
@@ -30602,13 +30602,13 @@
           });
         } else if(/\.pdf$/i.test(lower)){
           extractPdfText(file).then(function(res){
-            if(!window.hnAttAdd(hstatisPending, { kind:'pdf', name:name, text:res.text, truncated:res.truncated })) return;
+            if(!window.hnAttAdd(hstatisPending, { kind:'pdf', name:name, orig:file, text:res.text, truncated:res.truncated })) return;
             renderHstatisChips();
             fillHstatisSuggestRow(HSTATIS_ATTACH_SUGGESTIONS);
           }).catch(function(){ addHstatisMsg("Ce PDF n'a pas pu être lu (peut-être un scan sans texte, ou un fichier protégé).", 'bot'); });
         } else if(/\.(xlsx|xls|csv|docx|pptx)$/i.test(lower)){
           extractSheetText(file).then(function(res){
-            if(!window.hnAttAdd(hstatisPending, { kind:'sheet', name:name, text:res.text, truncated:res.truncated })) return;
+            if(!window.hnAttAdd(hstatisPending, { kind:'sheet', name:name, orig:file, text:res.text, truncated:res.truncated })) return;
             renderHstatisChips();
             fillHstatisSuggestRow(HSTATIS_ATTACH_SUGGESTIONS);
           }).catch(function(){ addHstatisMsg("Ce fichier n'a pas pu être lu.", 'bot'); });
@@ -34911,7 +34911,7 @@
   // Limites d'usage propres à Co-work > Discussion (espace de travail approfondi — plus large que
   // l'Assistant, voir plus haut). Constantes nommées ici pour rester faciles à ajuster plus tard.
   var COWORK_DISCUSS_MAX_MESSAGES = 80; // messages utilisateur max par conversation
-  var COWORK_DISCUSS_MAX_FILES = 10;    // pièces jointes max par conversation
+  var COWORK_DISCUSS_MAX_FILES = 100;    // pièces jointes max par conversation
   var COWORK_DISCUSS_MAX_CHARS = 8000;  // caractères max par message envoyé
   var coworkDiscussCharCounterEl = document.getElementById('cowork-discuss-char-counter');
   function updateCoworkDiscussCharCounter(){
@@ -35354,7 +35354,7 @@
       });
     } else if(/\.pdf$/i.test(lower)){
       extractPdfText(file).then(function(res){
-        if(!window.hnAttAdd(coworkDiscussPendingAttachment, { kind:'pdf', name:name, text:res.text, truncated:res.truncated })) return;
+        if(!window.hnAttAdd(coworkDiscussPendingAttachment, { kind:'pdf', name:name, orig:file, text:res.text, truncated:res.truncated })) return;
         renderCoworkDiscussAttachChip();
         incCoworkDiscussFileCount();
         fillCoworkDiscussSuggestRow(COWORK_DISCUSS_ATTACH_SUGGESTIONS);
@@ -35363,7 +35363,7 @@
       });
     } else if(/\.(xlsx|xls|csv|docx|pptx)$/i.test(lower)){
       extractSheetText(file).then(function(res){
-        if(!window.hnAttAdd(coworkDiscussPendingAttachment, { kind:'sheet', name:name, text:res.text, truncated:res.truncated })) return;
+        if(!window.hnAttAdd(coworkDiscussPendingAttachment, { kind:'sheet', name:name, orig:file, text:res.text, truncated:res.truncated })) return;
         renderCoworkDiscussAttachChip();
         incCoworkDiscussFileCount();
         fillCoworkDiscussSuggestRow(COWORK_DISCUSS_ATTACH_SUGGESTIONS);
@@ -39142,7 +39142,7 @@
       });
     } else if(/\.pdf$/i.test(lower)){
       extractPdfText(file).then(function(res){
-        if(!window.hnAttAdd(hstatPendingAttachment, { kind:'pdf', name:name, text:res.text, truncated:res.truncated })) return;
+        if(!window.hnAttAdd(hstatPendingAttachment, { kind:'pdf', name:name, orig:file, text:res.text, truncated:res.truncated })) return;
         renderHstatAttachChip();
         fillHstatSuggestRow(HSTAT_ATTACH_SUGGESTIONS);
       }).catch(function(){
@@ -39150,7 +39150,7 @@
       });
     } else if(/\.(xlsx|xls|csv|docx|pptx)$/i.test(lower)){
       extractSheetText(file).then(function(res){
-        if(!window.hnAttAdd(hstatPendingAttachment, { kind:'sheet', name:name, text:res.text, truncated:res.truncated })) return;
+        if(!window.hnAttAdd(hstatPendingAttachment, { kind:'sheet', name:name, orig:file, text:res.text, truncated:res.truncated })) return;
         renderHstatAttachChip();
         fillHstatSuggestRow(HSTAT_ATTACH_SUGGESTIONS);
       }).catch(function(){
@@ -48931,11 +48931,11 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
      - Glisser-déposer un fichier sur Assistant ou Consult (Co-work Discussion le faisait déjà).
      - Grandes images : réduites automatiquement (le serveur refuse les images trop lourdes).
      - PDF scanné (sans texte) : les 3 premières pages sont jointes comme une image, lue visuellement par l'IA (pas une vraie reconnaissance OCR).
-     Jusqu'à 4 fichiers par message, chacun retirable séparément (✕). Tout passe par les champs fichier existants : mêmes règles, mêmes messages. */
+     Jusqu'à 25 fichiers (dont 25 captures/images) par message, chacun retirable séparément (✕). Tout passe par les champs fichier existants : mêmes règles, mêmes messages. */
   var INPUT_BY_FORM = { 'hstatis-form':'hstatis-file-input', 'chat-form':'attach-file-input', 'cowork-discuss-form':'cowork-discuss-file-input', 'hstat-form':'hstat-file-input' };
   var INPUT_IDS = { 'hstatis-file-input':1, 'attach-file-input':1, 'cowork-discuss-file-input':1, 'hstat-file-input':1, 'cowork-query-file-input':1 };
   var VIEW_INPUT = { assistant:'attach-file-input', hstat:'hstat-file-input' };   // glisser-déposer (Co-work Discussion a déjà le sien)
-  var MAX_BYTES = 1000000, MAX_SIDE = 2000, MAX_FILES = 8, MAX_IMAGES = 8, REQ_BUDGET = 5400000, IMG_B64_CAP = 5000000, TEXT_LIMIT = 60000, TEXT_RESERVE = 6000;
+  var MAX_BYTES = 1000000, MAX_SIDE = 2000, MAX_FILES = 25, MAX_IMAGES = 25, REQ_BUDGET = 5400000, IMG_B64_CAP = 5000000, TEXT_LIMIT = 60000, TEXT_RESERVE = 6000;
   function $(id){ return document.getElementById(id); }
   function toast(t){
     var d = document.createElement('div'); d.className = 'hn-att-toast'; d.setAttribute('role', 'status'); d.setAttribute('aria-live', 'polite'); d.textContent = t;
@@ -49118,9 +49118,77 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
   window.hnAttAdd = function(arr, item){
     if(arr.length >= MAX_FILES){ toast('Maximum ' + MAX_FILES + ' fichiers par message : retirez-en un (✕) pour en ajouter un autre, ou envoyez-les en deux messages.'); return false; }
     if(item.kind === 'image' && arr.filter(function(a){ return a.kind === 'image'; }).length >= MAX_IMAGES){ toast('Maximum ' + MAX_IMAGES + ' images par message : retirez-en une (✕), ou envoyez-les en deux messages.'); return false; }
-    item.toJSON = function(){ return { kind:this.kind, name:this.name, truncated:!!this.truncated, thumb:this.thumb || null, lost:true }; };
+    item.toJSON = function(){ return { kind:this.kind, name:this.name, truncated:!!this.truncated, thumb:this.thumb || null, fid:this.fid || null, mime:this.mime || null, size:this.size || 0, lost:true }; };
+    var src0 = item.file || item.orig; if(src0 && !item.mime){ item.mime = src0.type || ''; item.size = src0.size || 0; }
     if(item.kind === 'image' && item.file) makeThumb(item.file).then(function(t){ item.thumb = t; });
     arr.push(item); return true;
+  };
+
+  /* ===== Coffre des fichiers du chat (IndexedDB, sur cet appareil) =====
+     Comme Claude ou ChatGPT : les fichiers et captures envoyés avec un message restent dans le fil de l'utilisateur. Il peut les revoir,
+     les agrandir, les retélécharger, les remettre dans un autre message, ou les supprimer volontairement. Rien ne quitte l'appareil
+     (sauf ce qui est envoyé à l'IA avec le message). Navigation privée : rien n'est conservé. Plafond 250 Mo : les plus anciens sont retirés (la miniature reste). */
+  var VDB = 'helpnaud_chatfiles', VCAP = 250 * 1024 * 1024, vdbP = null;
+  function vOpen(){
+    if(window.__hnIncognito || !window.indexedDB) return Promise.resolve(null);
+    if(vdbP) return vdbP;
+    vdbP = new Promise(function(res){
+      var done = false, to = setTimeout(function(){ if(!done){ done = true; res(null); } }, 4000);
+      try{
+        var r = indexedDB.open(VDB, 1);
+        r.onupgradeneeded = function(){ var d = r.result; if(!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath:'id' }); if(!d.objectStoreNames.contains('blobs')) d.createObjectStore('blobs', { keyPath:'id' }); };
+        r.onsuccess = function(){ if(done) return; done = true; clearTimeout(to); res(r.result); };
+        r.onerror = r.onblocked = function(){ if(done) return; done = true; clearTimeout(to); res(null); };
+      }catch(e){ if(!done){ done = true; clearTimeout(to); res(null); } }
+    });
+    return vdbP;
+  }
+  function vRun(stores, rw, fn){
+    return vOpen().then(function(db){
+      if(!db) return null;
+      return new Promise(function(res, rej){
+        var t = db.transaction(stores, rw ? 'readwrite' : 'readonly'), out = fn(t);
+        t.oncomplete = function(){ res(out && out.result !== undefined ? out.result : undefined); };
+        t.onerror = t.onabort = function(){ rej(t.error || new Error('idb')); };
+      });
+    }).catch(function(){ return null; });
+  }
+  function vUid(){ return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function vList(){ return vRun(['meta'], false, function(t){ return t.objectStore('meta').getAll(); }).then(function(r){ return (r || []).sort(function(a, b){ return b.ts - a.ts; }); }); }
+  function vDel(ids){
+    ids = (ids || []).filter(Boolean); if(!ids.length) return Promise.resolve();
+    return vRun(['meta', 'blobs'], true, function(t){ ids.forEach(function(id){ t.objectStore('meta').delete(id); t.objectStore('blobs').delete(id); }); return null; });
+  }
+  function vTrim(){
+    return vList().then(function(list){
+      var tot = list.reduce(function(n, m){ return n + (m.size || 0); }, 0); if(tot <= VCAP) return;
+      var kill = [], i = list.length - 1; while(tot > VCAP * 0.9 && i >= 0){ tot -= list[i].size || 0; kill.push(list[i].id); i--; }
+      return vDel(kill);
+    });
+  }
+  function vSave(a){
+    var f = a.file || a.orig; if(!f || !a.fid || window.__hnIncognito) return Promise.resolve();
+    var meta = { id:a.fid, name:a.name, type:f.type || a.mime || '', size:f.size || 0, kind:a.kind, ts:Date.now() };
+    return vRun(['meta', 'blobs'], true, function(t){ t.objectStore('meta').put(meta); return t.objectStore('blobs').put({ id:a.fid, blob:f }); }).then(vTrim);
+  }
+  window.hnVault = { list:vList, del:vDel };
+  /* Rend le fichier d'une pièce jointe : en mémoire, sinon relu dans le coffre (après rechargement de la page). */
+  window.hnAttFile = function(a){
+    if(!a) return Promise.resolve(null);
+    if(a.file) return Promise.resolve(a.file);
+    if(a.orig) return Promise.resolve(a.orig);
+    if(!a.fid) return Promise.resolve(null);
+    return vRun(['blobs'], false, function(t){ return t.objectStore('blobs').get(a.fid); }).then(function(r){
+      if(!r || !r.blob) return null;
+      var f; try{ f = new File([r.blob], a.name || 'fichier', { type:r.blob.type || a.mime || '' }); }catch(e){ f = r.blob; }
+      if(a.kind === 'image') a.file = f; else a.orig = f;
+      return f;
+    });
+  };
+  /* Remet un fichier dans le brouillon d'une vue (même traitement qu'un fichier choisi avec « Joindre »). */
+  window.hnAttReuse = function(formId, files){
+    var input = $(INPUT_BY_FORM[formId]); if(!input) return false;
+    deliver(input, files, false); return true;
   };
   function docIcon(a){ var n = String(a.name || ''); return a.kind === 'pdf' ? '📄' : /\.docx$/i.test(n) ? '📝' : /\.pptx$/i.test(n) ? '📽️' : '📊'; }
   function mo(n){ return (n / 1048576).toLocaleString('fr-CA', { maximumFractionDigits:1, minimumFractionDigits:1 }) + ' Mo'; }
@@ -49289,48 +49357,66 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
     return "⚠ " + why + " Vos fichiers sont conservés : cliquez sur ✎ sous votre message pour les remettre dans le brouillon, puis réessayez.";
   };
   /* Miniatures dans le message envoyé + agrandissement */
-  function lightbox(src, alt){
+  function lightbox(src, alt, file){
     var d = document.createElement('div'); d.className = 'hn-lb'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', alt);
     var im = document.createElement('img'); im.src = src; im.alt = alt; d.appendChild(im);
     var b = document.createElement('button'); b.type = 'button'; b.textContent = '✕ Fermer'; d.appendChild(b);
-    function close(){ document.removeEventListener('keydown', esc, true); if(d.parentNode) d.parentNode.removeChild(d); }
+    if(file){ var dl = document.createElement('button'); dl.type = 'button'; dl.textContent = '⬇ Télécharger'; dl.style.right = '130px'; dl.addEventListener('click', function(ev){ ev.stopPropagation(); dlFile(file, alt); }); d.appendChild(dl); }
+    function close(){ document.removeEventListener('keydown', esc, true); if(file){ try{ URL.revokeObjectURL(src); }catch(e){} } if(d.parentNode) d.parentNode.removeChild(d); }
     function esc(ev){ if(ev.key === 'Escape'){ ev.stopPropagation(); close(); } }
     d.addEventListener('click', close); document.addEventListener('keydown', esc, true);
     document.body.appendChild(d); b.focus();
   }
-  window.hnAttShow = function(log, atts){
-    if(!log || !atts || !atts.length) return;
-    var bubs = log.querySelectorAll('.msg.user'); var bub = bubs[bubs.length - 1]; if(!bub) return;
+  function dlFile(f, name){
+    var u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = name || f.name || 'fichier'; a.style.display = 'none'; document.body.appendChild(a); a.click();
+    setTimeout(function(){ try{ URL.revokeObjectURL(u); }catch(e){} if(a.parentNode) a.parentNode.removeChild(a); }, 1500);
+  }
+  window.hnAttStrip = function(bub, atts){
+    if(!bub || !atts || !atts.length || bub.querySelector('.hn-att-strip')) return;
     bub.__hnAtts = atts;
     var strip = document.createElement('div'); strip.className = 'hn-att-strip';
     atts.forEach(function(a){
       if(a.kind === 'image'){
         var src = a.thumb || (a.file && URL.createObjectURL(a.file));
-        var full = a.file ? URL.createObjectURL(a.file) : a.thumb;
         var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'hn-att-th'; btn.setAttribute('aria-label', 'Agrandir l’image ' + a.name);
         var im = document.createElement('img'); im.alt = 'Image jointe : ' + a.name; if(src) im.src = src;
         if(!a.thumb && a.file){ makeThumb(a.file).then(function(t){ if(t){ a.thumb = t; im.src = t; } }); }
-        btn.appendChild(im); btn.addEventListener('click', function(){ if(full) lightbox(full, a.name); });
+        btn.appendChild(im);
+        btn.addEventListener('click', function(){
+          window.hnAttFile(a).then(function(f){ if(f) lightbox(URL.createObjectURL(f), a.name, f); else if(a.thumb) lightbox(a.thumb, a.name, null); else toast('Cette image n’est plus disponible (supprimée ou navigation privée).'); });
+        });
         strip.appendChild(btn);
       } else {
-        var c = document.createElement('span'); c.className = 'hn-att-doc'; c.textContent = docIcon(a) + ' ' + a.name; strip.appendChild(c);
+        var c = document.createElement('button'); c.type = 'button'; c.className = 'hn-att-doc'; c.style.cssText = 'border:0;color:inherit;cursor:pointer;font:inherit'; c.textContent = docIcon(a) + ' ' + a.name; c.title = 'Télécharger ce fichier';
+        c.addEventListener('click', function(){ window.hnAttFile(a).then(function(f){ if(f) dlFile(f, a.name); else toast('Le fichier d’origine n’est plus disponible (supprimé ou navigation privée).'); }); });
+        strip.appendChild(c);
       }
     });
     bub.insertBefore(strip, bub.firstChild);
+  };
+  window.hnAttShow = function(log, atts){
+    if(!log || !atts || !atts.length) return;
+    var bubs = log.querySelectorAll('.msg.user'); var bub = bubs[bubs.length - 1]; if(!bub) return;
+    atts.forEach(function(a){ if(!a.fid){ a.fid = vUid(); vSave(a); } });
+    window.hnAttStrip(bub, atts);
   };
   var LOG_FORM = { 'chat-log':'chat-form', 'cowork-discuss-log':'cowork-discuss-form', 'hstat-log':'hstat-form', 'hstatis-log':'hstatis-form' };
   window.hnAttRestore = function(msgEl){
     var atts = msgEl && msgEl.__hnAtts; if(!atts || !atts.length) return;
     var log = msgEl.closest('.chat-log'), entry = log && window.__hnAttReg && window.__hnAttReg[LOG_FORM[log.id]]; if(!entry) return;
-    var draft = entry.list(), moved = 0, skipped = 0;
+    var draft = entry.list(), moved = 0, skipped = 0, jobs = [];
     atts.slice().forEach(function(a){
-      if((a.kind === 'image' && !a.file) || (a.kind !== 'image' && !a.text)){ skipped++; return; }
       if(draft.indexOf(a) >= 0) return;
-      if(window.hnAttAdd(draft, a)) moved++; else skipped++;
+      var ready = (a.kind === 'image' && a.file) || (a.kind !== 'image' && a.text);
+      if(ready){ if(window.hnAttAdd(draft, a)) moved++; else skipped++; return; }
+      if(a.fid) jobs.push(window.hnAttFile(a).then(function(f){ if(f && window.hnAttReuse(LOG_FORM[log.id], f)) moved++; else skipped++; }));   // après rechargement : relu dans le coffre de l'appareil
+      else skipped++;
     });
     atts.length = 0;                                   // les fichiers appartiennent désormais au brouillon : le retirer (✕) les retire vraiment
     if(entry.render) entry.render();
-    toast(moved ? (moved + ' fichier' + (moved > 1 ? 's remis' : ' remis') + ' dans le brouillon : retirez-les avec ✕ si vous n’en voulez plus.') + (skipped ? ' ' + skipped + ' non récupérable(s) (conversation rechargée).' : '') : 'Les fichiers de ce message ne sont plus disponibles (conversation rechargée) : joignez-les à nouveau.');
+    Promise.all(jobs).then(function(){
+      toast(moved ? (moved + ' fichier' + (moved > 1 ? 's remis' : ' remis') + ' dans le brouillon : retirez-les avec ✕ si vous n’en voulez plus.') + (skipped ? ' ' + skipped + ' non récupérable(s).' : '') : 'Les fichiers de ce message ne sont plus disponibles (supprimés ou navigation privée) : joignez-les à nouveau.');
+    });
   };
   window.hnAttText = function(list){
     var out = '';
@@ -49350,7 +49436,7 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
   function recompressTo(file, targetBytes){
     return loadImg(file).then(function(im){
       var w = im.naturalWidth, h = im.naturalHeight, L0 = Math.max(w, h);
-      var sides = [2000, 1700, 1450, 1250, 1100], qs = [0.82, 0.72, 0.62], plan = [];
+      var sides = [2000, 1700, 1450, 1250, 1100, 900, 760], qs = [0.82, 0.72, 0.62, 0.5], plan = [];
       sides.forEach(function(sd){ qs.forEach(function(q){ plan.push([Math.min(sd, L0), q]); }); });
       var i = 0;
       function next(){
@@ -50050,6 +50136,27 @@ html.hn-private-tab .hn-side-btn, html.hn-private-tab #hn-side-open{ display:non
   document.addEventListener('mousedown', function(e){ if(openM && !openM.el.contains(e.target) && !openM.btn.contains(e.target)) closeMenu(); }, true);
   window.addEventListener('resize', function(){ closeMenu(); });
 
+  /* Réaffiche les miniatures et fichiers dans le fil d'une conversation rechargée */
+  function paintLog(log){
+    try{
+      var key = VIEWS[log.id], ad = key && AD[key]; if(!ad) return;
+      var users = [].slice.call(log.querySelectorAll('.msg.user')), hist = (ad.history() || []).filter(function(m){ return m && m.role === 'user'; });
+      if(users.length !== hist.length) return;
+      users.forEach(function(b, i){ var at = hist[i].atts; if(at && at.length && !b.querySelector('.hn-att-strip') && window.hnAttStrip) window.hnAttStrip(b, at); });
+    }catch(e){}
+  }
+  function repaint(){
+    Object.keys(VIEWS).forEach(function(id){ var log = document.getElementById(id); if(!log) return; [].forEach.call(log.querySelectorAll('.hn-att-strip'), function(x){ x.remove(); }); [].forEach.call(log.querySelectorAll('.msg.user'), function(b){ b.__hnAtts = null; }); paintLog(log); });
+  }
+  (function(){
+    var timers = {};
+    Object.keys(VIEWS).forEach(function(id){
+      var log = document.getElementById(id); if(!log || !window.MutationObserver) return;
+      new MutationObserver(function(){ clearTimeout(timers[id]); timers[id] = setTimeout(function(){ paintLog(log); }, 200); }).observe(log, { childList:true });
+      paintLog(log);
+    });
+  })();
+
   /* ---------- Visionneuse de fichiers du chat ---------- */
   var FV = null;
   function collect(hist){
@@ -50058,24 +50165,27 @@ html.hn-private-tab .hn-side-btn, html.hn-private-tab #hn-side-open{ display:non
       if(!a || seen.indexOf(a) >= 0) return; seen.push(a);
       var key = (a.name || '') + '|' + (a.file ? a.file.size : '') + '|' + (a.text ? a.text.length : 0) + '|' + (a.thumb ? a.thumb.length : 0);
       if(out.some(function(o){ return o.key === key; })) return;
-      out.push({ key:key, a:a, name:a.name || 'Fichier', image:a.kind === 'image', file:a.file || null, thumb:a.thumb || null, text:a.text || '', trunc:!!a.truncated, lost:!!a.lost });
+      out.push({ key:key, a:a, fid:a.fid || '', name:a.name || 'Fichier', image:a.kind === 'image', file:a.file || a.orig || null, thumb:a.thumb || null, text:a.text || '', trunc:!!a.truncated, lost:!!a.lost });
     }); });
     return out;
   }
   function openViewer(key){
     closeViewer();
-    var items = collect(AD[key].history());
+    var convItems = collect(AD[key].history()), devItems = [], items = convItems, scope = 'conv';
     var urls = [], sel = 0, zoom = 'fit', filt = 'all', docked = false;
     var ov = mk('div'); ov.id = 'hn-fv'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Fichiers du chat');
     var box = mk('div', 'hn-fv-box'); ov.appendChild(box);
     var bar = mk('div', 'hn-fv-bar');
     var fsel = mk('select', '', '<option value="all">Tous les fichiers</option><option value="img">Images</option><option value="doc">Documents</option>'); fsel.setAttribute('aria-label', 'Type de fichier');
+    var ssel = mk('select', '', '<option value="conv">Cette conversation</option><option value="dev">Tous mes fichiers (cet appareil)</option>'); ssel.setAttribute('aria-label', 'Portée');
     var nm = mk('div', 'hn-fv-name');
     var zsel = mk('select', '', '<option value="fit">Ajuster</option>' + [25, 50, 70, 100, 150, 200, 300].map(function(z){ return '<option value="' + z + '">' + z + ' %</option>'; }).join('')); setTip(zsel, 'Zoom'); zsel.setAttribute('aria-label', 'Zoom');
     var dl = mk('button', '', IC.dl); dl.type = 'button'; setTip(dl, 'Télécharger');
     var dk = mk('button', 'hn-fv-dockbtn', IC.dock + '<span class="hn-fv-docklbl">Ouvrir dans le panneau latéral</span>'); dk.type = 'button'; dk.setAttribute('aria-pressed', 'false');
     var cl = mk('button', '', IC.x); cl.type = 'button'; setTip(cl, 'Fermer'); cl.setAttribute('aria-label', 'Fermer');
-    [fsel, nm, zsel, dl, dk, cl].forEach(function(e){ bar.appendChild(e); });
+    var ua = mk('button', '', '➕'); ua.type = 'button'; setTip(ua, 'Joindre au message en cours'); ua.setAttribute('aria-label', 'Joindre ce fichier au message en cours');
+    var rm = mk('button', '', '🗑'); rm.type = 'button'; setTip(rm, 'Supprimer ce fichier'); rm.setAttribute('aria-label', 'Supprimer ce fichier');
+    [fsel, ssel, nm, zsel, dl, ua, rm, dk, cl].forEach(function(e){ bar.appendChild(e); });
     var body = mk('div', 'hn-fv-body'), list = mk('div', 'hn-fv-list'), stage = mk('div', 'hn-fv-stage'); body.appendChild(list); body.appendChild(stage);
     box.appendChild(bar); box.appendChild(body); document.body.appendChild(ov);
     FV = { ov:ov, urls:urls, prevFocus:document.activeElement };
@@ -50094,8 +50204,9 @@ html.hn-private-tab .hn-side-btn, html.hn-private-tab #hn-side-open{ display:non
       renderList(); stage.innerHTML = '';
       var o = items[sel];
       if(!o || visible().indexOf(o) < 0){ o = visible()[0]; sel = o ? items.indexOf(o) : 0; if(o) renderList(); }
-      if(!o){ nm.textContent = ''; stage.appendChild(mk('div', 'hn-fv-empty', items.length ? 'Aucun fichier de ce type.' : 'Aucun fichier joint dans cette conversation.<br><small>Les fichiers apparaissent ici une fois envoyés dans un message.</small>')); dl.disabled = true; zsel.disabled = true; return; }
-      dl.disabled = false; zsel.disabled = false; nm.textContent = o.name;
+      if(!o){ nm.textContent = ''; stage.appendChild(mk('div', 'hn-fv-empty', items.length ? 'Aucun fichier de ce type.' : 'Aucun fichier joint dans cette conversation.<br><small>Les fichiers apparaissent ici une fois envoyés dans un message.</small>')); dl.disabled = true; zsel.disabled = true; ua.disabled = true; rm.disabled = true; return; }
+      dl.disabled = false; zsel.disabled = false; ua.disabled = false; rm.disabled = false; nm.textContent = o.name;
+      if(!o.file && o.a && o.a.fid && !o.tried){ o.tried = true; window.hnAttFile(o.a).then(function(f){ o.loaded = true; if(FV && FV.ov === ov){ if(f) o.file = f; show(); } }); }
       if(o.image){
         var s = srcOf(o); if(!s){ stage.appendChild(mk('div', 'hn-fv-empty', 'Aperçu indisponible.')); return; }
         var im = new Image(); im.alt = o.name; im.src = s;
@@ -50103,10 +50214,13 @@ html.hn-private-tab .hn-side-btn, html.hn-private-tab #hn-side-open{ display:non
         im.addEventListener('load', applyZ); applyZ(); stage.appendChild(im);
         if(!o.file){ var n = mk('div', 'hn-fv-empty', ''); n.style.cssText = 'position:absolute;margin:0;padding:0'; }
       } else {
-        var d = mk('div', 'hn-fv-doc'); var p = mk('p'); p.textContent = o.text ? ('Texte extrait du fichier' + (o.trunc ? ' (tronqué : le début seulement a été conservé)' : '') + '.') : 'Le contenu de ce fichier n’est plus disponible (il n’est conservé que tant que la page reste ouverte).';
-        d.appendChild(p); if(o.text){ var pre = mk('pre'); pre.textContent = o.text; pre.style.fontSize = (zoom === 'fit' ? 100 : zoom) + '%'; d.appendChild(pre); } stage.appendChild(d);
+        var d = mk('div', 'hn-fv-doc'); var p = mk('p'); p.textContent = o.text ? ('Texte extrait du fichier' + (o.trunc ? ' (tronqué : le début seulement a été conservé)' : '') + '.') : 'Le fichier n’est plus disponible (supprimé, ou envoyé en navigation privée).';
+        if(!o.text && o.file){ p.textContent = 'Fichier d’origine conservé sur cet appareil : utilisez « Télécharger » pour l’ouvrir.'; }
+        d.appendChild(p);
+        if(o.file && (o.file.type === 'application/pdf' || /\.pdf$/i.test(o.name))){ var emb = mk('embed'); emb.src = srcOf(o); emb.type = 'application/pdf'; emb.style.cssText = 'width:100%;height:62vh;border:1px solid var(--line);border-radius:8px;margin-top:8px'; d.appendChild(emb); }
+        if(o.text){ var pre = mk('pre'); pre.textContent = o.text; pre.style.fontSize = (zoom === 'fit' ? 100 : zoom) + '%'; d.appendChild(pre); } stage.appendChild(d);
       }
-      if(o.image && !o.file) { var hint = mk('div', 'hn-fv-empty'); hint.style.cssText = 'position:absolute;bottom:10px;left:50%;transform:translateX(-50%);font-size:12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px 10px'; hint.textContent = 'Aperçu basse résolution (l’original n’est plus en mémoire).'; stage.style.position = 'relative'; stage.appendChild(hint); }
+      if(o.image && !o.file && o.loaded) { var hint = mk('div', 'hn-fv-empty'); hint.style.cssText = 'position:absolute;bottom:10px;left:50%;transform:translateX(-50%);font-size:12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px 10px'; hint.textContent = 'Aperçu basse résolution : l’original n’est plus conservé (supprimé, ou navigation privée).'; stage.style.position = 'relative'; stage.appendChild(hint); }
     }
     fsel.addEventListener('change', function(){ filt = fsel.value; show(); });
     zsel.addEventListener('change', function(){ zoom = zsel.value === 'fit' ? 'fit' : +zsel.value; show(); });
@@ -50119,6 +50233,43 @@ html.hn-private-tab .hn-side-btn, html.hn-private-tab #hn-side-open{ display:non
       var a = document.createElement('a'); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove();
     });
     dk.addEventListener('click', function(){ docked = !docked; ov.classList.toggle('docked', docked); dk.setAttribute('aria-pressed', docked ? 'true' : 'false'); ov.setAttribute('aria-modal', docked ? 'false' : 'true'); dk.querySelector('.hn-fv-docklbl').textContent = docked ? 'Agrandir au centre' : 'Ouvrir dans le panneau latéral'; });
+    ssel.addEventListener('change', function(){
+      scope = ssel.value; sel = 0;
+      if(scope === 'dev'){
+        items = devItems; stage.innerHTML = ''; stage.appendChild(mk('div', 'hn-fv-empty', 'Chargement…'));
+        window.hnVault.list().then(function(L){
+          if(!FV || FV.ov !== ov) return;
+          devItems = (L || []).map(function(m){ return { key:m.id, a:{ fid:m.id, name:m.name, kind:m.kind, mime:m.type }, fid:m.id, name:m.name, image:/^image\//.test(m.type || '') || m.kind === 'image', file:null, thumb:null, text:'', trunc:false, lost:true }; });
+          if(scope === 'dev'){ items = devItems; show(); }
+        });
+      } else { items = convItems; show(); }
+    });
+    function removeFid(fid){
+      var ad = AD[key];
+      (ad.history() || []).forEach(function(m){ if(m && m.atts && m.atts.length){ var keep = m.atts.filter(function(a){ return !(fid && a.fid === fid); }); if(keep.length !== m.atts.length) m.atts = keep; } });
+      [convItems, devItems].forEach(function(arr){ for(var i = arr.length - 1; i >= 0; i--){ if(fid && arr[i].fid === fid) arr.splice(i, 1); } });
+      try{ var api = window.__hnConvAPI || {}, a2 = key === 'chat' ? api.assistant : key === 'cowork' ? api['cowork-discuss'] : null; if(a2 && a2.persist) a2.persist(); }catch(e){}
+      try{ repaint(); }catch(e){}
+    }
+    rm.addEventListener('click', function(){
+      var o = items[sel]; if(!o) return;
+      if(!window.confirm('Supprimer « ' + o.name + ' » ? Le fichier sera retiré de cette conversation et de la mémoire de cet appareil. Cette action est définitive.')) return;
+      var fid = o.fid || (o.a && o.a.fid) || '';
+      if(!fid){ // ancien fichier sans copie conservée : on retire seulement l’aperçu de la conversation
+        (AD[key].history() || []).forEach(function(m){ if(m && m.atts) m.atts = m.atts.filter(function(a){ return a !== o.a; }); });
+        var ix = items.indexOf(o); if(ix >= 0) items.splice(ix, 1); try{ repaint(); }catch(e){}
+      } else { window.hnVault.del([fid]); removeFid(fid); }
+      sel = 0; show(); toast('Fichier supprimé.');
+    });
+    ua.addEventListener('click', function(){
+      var o = items[sel]; if(!o) return;
+      var form = { chat:'chat-form', cowork:'cowork-discuss-form', hstat:'hstat-form', hstatis:'hstatis-form' }[key];
+      var go = function(f){
+        if(!f){ toast('Le fichier n’est plus disponible : joignez-le à nouveau depuis votre appareil.'); return; }
+        if(window.hnAttReuse && window.hnAttReuse(form, f)){ closeViewer(); toast('Fichier joint au message en cours : écrivez votre question, puis Envoyer.'); } else toast('Impossible de joindre le fichier ici.');
+      };
+      if(o.file) go(o.file); else window.hnAttFile(o.a).then(go);
+    });
     cl.addEventListener('click', closeViewer);
     ov.addEventListener('mousedown', function(e){ if(e.target === ov && !docked) closeViewer(); });
     stage.addEventListener('wheel', function(e){ if(!e.ctrlKey) return; e.preventDefault(); var zs = [25, 50, 70, 100, 150, 200, 300], c = zoom === 'fit' ? 100 : zoom, i = zs.indexOf(c); if(i < 0) i = 3; i = Math.max(0, Math.min(zs.length - 1, i + (e.deltaY < 0 ? 1 : -1))); zoom = zs[i]; zsel.value = String(zoom); show(); }, { passive:false });
