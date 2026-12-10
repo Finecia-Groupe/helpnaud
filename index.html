@@ -13942,6 +13942,19 @@
       if(window.__hnIncognito) return; // navigation privée : rien n'est enregistré
       var history = cfg.getHistory();
       if(!history || !history.length) return; // rien à sauvegarder tant qu'aucun message n'existe
+      try{   /* « default » = fil d'attente propre à CHAQUE appareil : avec la synchronisation, deux appareils s'écrasaient mutuellement ce même fil.
+                Dès qu'il contient un message, il reçoit un identifiant unique (le fil devient une vraie conversation du compte, visible sur les autres appareils). */
+        if(cfg.getConvId() === 'default' && window.__hnSync && window.__hnSync.state){
+          var sst = window.__hnSync.state();
+          if(sst && sst.on){
+            var o2 = currentRecord(), nid2 = newConvId(), all2 = ConversationStore._loadAll();
+            var cp2 = { id:nid2, title:(o2 && o2.title) || null, projectId:(o2 && o2.projectId) || null, fileCount:(o2 && o2.fileCount) || 0 };
+            cfg.setConvId(nid2);
+            ConversationStore.save(cfg.scope, cp2);
+            if(all2[cfg.scope]){ all2 = ConversationStore._loadAll(); all2[cfg.scope] = (all2[cfg.scope] || []).filter(function(r){ return r.id !== 'default'; }); ConversationStore._saveAll(all2); }   // sans pierre tombale : n'efface rien sur les autres appareils
+          }
+        }
+      }catch(e){}
       try{   // conversation modifiée sur un autre appareil entre-temps : ne rien écraser, garder la version de cet appareil comme COPIE
         var spc = cfg.scope === 'assistant' ? 'chat' : 'cowork';
         if(window.__hnSync && window.__hnSync.hasConflict(spc, cfg.getConvId())){
@@ -13961,6 +13974,7 @@
       rec.messages = history.slice();
       if(!rec.title) rec.title = deriveConvTitle(history, cfg.defaultTitle);
       ConversationStore.save(cfg.scope, rec);
+      try{ localStorage.setItem('hn_curconv_' + cfg.scope, rec.id); }catch(e){}   // fil à rouvrir après actualisation
       refreshTitleUI();
     }
     cfg.projectSelect.addEventListener('change', function(){
@@ -14269,6 +14283,7 @@
     // Reprend la conversation "default" sauvegardée d'une session précédente si elle existe, pour
     // que l'utilisateur qui n'a jamais touché au nouveau système multi-conversations retrouve quand
     // même son fil en cours au lieu de repartir de zéro à chaque rechargement de page.
+    try{ var cur0 = localStorage.getItem('hn_curconv_assistant'); if(cur0 && cur0 !== assistantConvId && ConversationStore.get('assistant', cur0)) assistantConvId = cur0; }catch(e){}
     var savedDefault = ConversationStore.get('assistant', assistantConvId);
     if(savedDefault && savedDefault.messages && savedDefault.messages.length){
       chatHistory = savedDefault.messages.slice();
@@ -35136,6 +35151,7 @@
     if(coworkDiscussLog.dataset.ready) return;
     // Reprend la discussion "default" sauvegardée d'une session précédente si elle existe (voir la
     // même logique dans renderAssistantIntro plus haut).
+    try{ var cur1 = localStorage.getItem('hn_curconv_cowork-discuss'); if(cur1 && cur1 !== coworkDiscussConvId && ConversationStore.get('cowork-discuss', cur1)) coworkDiscussConvId = cur1; }catch(e){}
     var savedDefault = ConversationStore.get('cowork-discuss', coworkDiscussConvId);
     if(savedDefault && savedDefault.messages && savedDefault.messages.length){
       coworkDiscussHistory = savedDefault.messages.slice();
@@ -39063,7 +39079,7 @@
     domainId: function(){ return hstatDomain ? hstatDomain.id : null; },
     restore: function(items, tsl){
       hstatHistory.length = 0;
-      (items || []).forEach(function(x){ hstatHistory.push({ role:x.role, content:x.content }); });
+      (items || []).forEach(function(x){ var hm = { role:x.role, content:x.content }; if(x.atts && x.atts.length) hm.atts = x.atts; hstatHistory.push(hm); });
       hstatLog.innerHTML = '';
       hstatUserMsgCount = hstatHistory.filter(function(x){ return x.role === 'user'; }).length;
       hstatHistory.forEach(function(x, i){ window.__hnBubbleTs = (tsl || [])[i] || 0; addHstatMsg(x.content, x.role === 'user' ? 'user' : 'bot'); window.__hnBubbleTs = 0; });
@@ -42755,12 +42771,12 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-10b'];
+    var out = ['Version : fichiers-2026-12-10c'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
-      [['chat', 'assistant'], ['cowork', 'cowork-discuss']].forEach(function(sp){
-        var ap = window.__hnConvAPI && window.__hnConvAPI[sp[1]], id = ap && ap.cfg.getConvId(); if(!id) return;
+      [['chat', 'assistant'], ['cowork', 'cowork-discuss'], ['consult', 'consult']].forEach(function(sp){
+        var ap = sp[1] === 'consult' ? { cfg:{ getConvId:function(){ return window.__hnHH && window.__hnHH.cur(); }, getHistory:function(){ return window.__hnHstat ? window.__hnHstat.history() : []; } } } : window.__hnConvAPI && window.__hnConvAPI[sp[1]], id = ap && ap.cfg.getConvId(); if(!id) return;
         var loc = (ap.cfg.getHistory() || []).filter(function(m){ return m && m.role === 'user'; }), la = [];
         loc.forEach(function(m){ (m.atts || []).forEach(function(a){ la.push(a); }); });
         out.push('[' + sp[0] + ' · ' + id + '] 1) Cet appareil : ' + la.length + ' pièce(s) jointe(s) · avec identifiant : ' + la.filter(function(a){ return a.fid; }).length + ' · avec miniature : ' + la.filter(function(a){ return a.thumb; }).length);
@@ -42789,7 +42805,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-10b · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-10c · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
@@ -49788,9 +49804,10 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
     var bubs = log.querySelectorAll('.msg.user'); var bub = bubs[bubs.length - 1]; if(!bub) return;
     var pend = []; atts.forEach(function(a){ if(!a.fid){ a.fid = vUid(); pend.push(vSave(a)); } });
     window.hnAttStrip(bub, atts);
-    if(pend.length){ try{ var sc = { 'chat-log':'assistant', 'cowork-discuss-log':'cowork-discuss' }[log.id], ap = sc && window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap && ap.persist) ap.persist(); if(window.__hnSync) window.__hnSync.touch(); }catch(e){} }   /* l'identifiant du fichier rejoint la conversation synchronisée */
+    function saveNow(){ try{ if(log.id === 'hstat-log'){ if(window.__hnHstatChanged) window.__hnHstatChanged(); } else { var sc = { 'chat-log':'assistant', 'cowork-discuss-log':'cowork-discuss' }[log.id], ap = sc && window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap && ap.persist) ap.persist(); } if(window.__hnSync) window.__hnSync.touch(); }catch(e){} }
+    if(pend.length) saveNow();   /* l'identifiant du fichier rejoint la conversation synchronisée */
     /* Le message a été enregistré AVANT que les pièces jointes y soient rattachées : on l'enregistre de nouveau (miniatures comprises) pour qu'une actualisation ou un autre appareil les retrouve. */
-    Promise.all(atts.map(function(a){ return a.thumbP || null; })).then(function(){ try{ var sc2 = { 'chat-log':'assistant', 'cowork-discuss-log':'cowork-discuss' }[log.id], ap2 = sc2 && window.__hnConvAPI && window.__hnConvAPI[sc2]; if(ap2 && ap2.persist) ap2.persist(); if(window.__hnSync) window.__hnSync.touch(); }catch(e){} });
+    Promise.all(atts.map(function(a){ return a.thumbP || null; })).then(saveNow);
     Promise.all(pend).then(function(){ cUpload(); });
   };
   var LOG_FORM = { 'chat-log':'chat-form', 'cowork-discuss-log':'cowork-discuss-form', 'hstat-log':'hstat-form', 'hstatis-log':'hstatis-form' };
