@@ -49285,9 +49285,32 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
     if(t.__hnSkip){ t.__hnSkip = false; return; }
     var list = Array.prototype.slice.call(t.files || []); if(!list.length) return;
     var needs = list.some(function(f){ return f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '') || (/^image\/(png|jpeg|webp)$/.test(f.type || '') && f.size > MAX_BYTES); });
+    /* Place restante dans le message : on ne traite pas des fichiers qui seraient refusés ensuite (25 fichiers au plus par message). */
+    var formId = null; for(var fk in INPUT_BY_FORM){ if(INPUT_BY_FORM[fk] === t.id) formId = fk; }
+    var entry = formId && window.__hnAttReg && window.__hnAttReg[formId], room = entry ? MAX_FILES - entry.list().length : MAX_FILES;
+    if(list.length > room){
+      t.value = '';
+      if(room <= 0){ e.stopImmediatePropagation(); e.stopPropagation(); toast('Ce message contient déjà ' + MAX_FILES + ' fichiers (maximum). Retirez-en un (✕) ou envoyez d’abord ce message.'); return; }
+      toast('Maximum ' + MAX_FILES + ' fichiers par message : les ' + room + ' premiers sont ajoutés, ' + (list.length - room) + ' ignoré' + (list.length - room > 1 ? 's' : '') + '. Envoyez le reste dans un second message.');
+      list = list.slice(0, room); needs = true;
+    }
     if(list.length <= 1 && !needs) return;
     e.stopImmediatePropagation(); e.stopPropagation();
-    Promise.all(list.map(processOne)).then(function(out){ deliver(t, out, true); });
+    /* Préparation (réduction des grandes images) 2 à la fois, avec un compteur : 25 captures d'iPhone en parallèle saturent la mémoire du navigateur. */
+    var prog = document.createElement('div'); prog.className = 'hn-att-toast'; prog.setAttribute('role', 'status'); document.body.appendChild(prog);
+    var done = 0, out = new Array(list.length), next = 0;
+    function show(){ prog.textContent = 'Préparation des fichiers… ' + done + '/' + list.length; }
+    show();
+    function worker(){
+      if(next >= list.length) return Promise.resolve();
+      var i = next++;
+      return processOne(list[i]).catch(function(){ return list[i]; }).then(function(r){ out[i] = r; done++; show(); return worker(); });
+    }
+    Promise.all([worker(), worker()]).then(function(){
+      if(prog.parentNode) prog.parentNode.removeChild(prog);
+      deliver(t, out, true);
+      setTimeout(function(){ try{ var row = entry && entry.row && entry.row(); if(row && !row.hidden && row.scrollIntoView) row.scrollIntoView({ block:'nearest', behavior:'smooth' }); }catch(x){} }, 600);
+    });
   }, true);
 
   /* ----- Aides communes aux trois vues (liste de pièces jointes) ----- */
