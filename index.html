@@ -42592,7 +42592,7 @@
       return rpc(tok, 'sync_epoch').then(function(e){
         if(st.epoch != null && e > st.epoch){ st.on = false; st.err = null; st.wiped = true; return; }
         st.epoch = e;
-        return pull(st, tok).then(function(){ return push(st, tok); }).then(function(code){
+        return pull(st, tok).then(function(){ return push(st, tok); }).then(function(code){ return (window.__hnWs ? window.__hnWs.cycle(st, tok, rpc, api).catch(function(e){ return (e && e.wsCode) || null; }) : Promise.resolve(null)).then(function(w){ return code || w; }); }).then(function(code){
           st.err = code || null; st.last = Date.now();
           if(!st.purged || Date.now() - st.purged > 86400000){ st.purged = Date.now(); rpc(tok, 'sync_purge').catch(function(){}); }
         });
@@ -42652,9 +42652,9 @@
   function openEnable(){
     var c = counts();
     var html = '<h3>Synchroniser mes conversations</h3>' +
-      '<p>Retrouvez vos conversations Chat, Co-work et Consult sur vos autres appareils, avec le même compte HelpNaud. C’est facultatif : sans cela, tout reste uniquement sur cet appareil.</p>' +
-      '<h4>Ce qui sera envoyé au serveur</h4><ul><li>Le titre et le texte des messages (vos questions et les réponses) de vos conversations Chat, Co-work et Consult.</li><li>Leur état « épinglée » ou « archivée ».</li><li>Jusqu’aux ' + MAX_MSGS + ' derniers messages de chaque conversation, et au plus ' + MAX_SEND + ' conversations récentes par espace.</li></ul>' +
-      '<h4>Ce qui n’est pas envoyé</h4><ul><li>Les pièces jointes et les images, les projets, vos dossiers (transactions, budgets, documents), les fichiers de H-Code, les brouillons du Studio vidéo et la mémoire de Consult : cela reste sur l’appareil.</li><li>Rien n’est envoyé en navigation privée.</li></ul>' +
+      '<p>Retrouvez vos conversations Chat, Co-work et Consult sur vos autres appareils, avec le même compte HelpNaud. C’est automatique pour votre compte ; si vous la désactivez, tout reste uniquement sur cet appareil.</p>' +
+      '<h4>Ce qui sera envoyé au serveur</h4><ul><li>Le titre et le texte des messages (vos questions et les réponses) de vos conversations Chat, Co-work et Consult.</li><li>Leur état « épinglée » ou « archivée ».</li><li>Jusqu’aux ' + MAX_MSGS + ' derniers messages de chaque conversation, et au plus ' + MAX_SEND + ' conversations récentes par espace.</li><li><b>Vos données de travail :</b> dossiers (transactions, budgets, règles d’alerte), catalogues, tâches planifiées, fiche entreprise et projets. Un dossier modifié sur un autre appareil ne remplace que ce dossier ; en cas de modification simultanée du même élément, la plus récente l’emporte et l’autre version est gardée de côté sur l’appareil.</li></ul>' +
+      '<h4>Ce qui n’est pas envoyé</h4><ul><li>Les pièces jointes et les images, les fichiers de H-Code, les brouillons du Studio vidéo et la mémoire de Consult : cela reste sur l’appareil.</li><li>Rien n’est envoyé en navigation privée.</li></ul>' +
       '<h4>Où, et qui peut les lire</h4><p>Sur le serveur de HelpNaud (base Supabase). La connexion est chiffrée et les données sont chiffrées au repos. Elles ne sont accessibles qu’avec votre compte. Elles ne sont pas chiffrées de bout en bout : les administrateurs techniques de la plateforme pourraient techniquement y accéder. N’activez la synchronisation que sur vos appareils personnels, et évitez d’y écrire des informations très sensibles.</p>' +
       '<h4>Combien de temps</h4><p>' + esc(RETENTION) + '</p>' +
       '<h4>Comment supprimer</h4><ul><li>Supprimer une conversation la supprime sur tous vos appareils synchronisés.</li><li>« Supprimer toutes mes conversations synchronisées » (dans Réglages) les efface définitivement du serveur.</li><li>Désactiver la synchronisation arrête l’envoi sur cet appareil, mais n’efface pas ce qui est déjà sur le serveur : utilisez le bouton de suppression pour cela.</li></ul>' +
@@ -42667,7 +42667,7 @@
     } }]);
   }
   function openWipe(){
-    modal('<h3>Supprimer toutes mes conversations synchronisées ?</h3><p>Toutes vos conversations synchronisées seront <b>effacées définitivement du serveur</b>, et la synchronisation sera désactivée sur tous vos appareils. Les conversations déjà enregistrées sur chaque appareil restent sur cet appareil.</p><p id="hs-msg" role="status" class="hint hs-bad" style="margin:8px 0 0"></p>',
+    modal('<h3>Supprimer toutes mes données synchronisées ?</h3><p>Toutes vos conversations et données de travail synchronisées (dossiers, catalogues, tâches, entreprise, projets) seront <b>effacées définitivement du serveur</b>, et la synchronisation sera désactivée sur tous vos appareils. Ce qui est déjà enregistré sur chaque appareil y reste.</p><p id="hs-msg" role="status" class="hint hs-bad" style="margin:8px 0 0"></p>',
       [{ id:'cancel', label:'Annuler' }, { id:'ok', label:'Supprimer définitivement', primary:true, fn:function(box, close, btn){
         btn.disabled = true;
         wipe().then(function(){ close(); note('Conversations synchronisées supprimées du serveur.'); }).catch(function(){ btn.disabled = false; box.querySelector('#hs-msg').textContent = 'Suppression impossible pour l’instant. Vérifiez votre connexion et votre session, puis réessayez.'; });
@@ -42695,11 +42695,13 @@
       else if(st.err === 'account') t += '<br><span class="hs-bad">Cet appareil est connecté à un autre compte que celui qui a activé la synchronisation. Désactivez-la, puis réactivez-la avec le compte actuel.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
+      else if(st.err === 'wslimit') t += '<br><span class="hs-bad">Limite atteinte : trop d’éléments de travail synchronisés (1 500 au plus).</span>';
+      else if(st.err === 'wsbig') t += '<br><span class="hs-bad">Un dossier ou catalogue est trop volumineux pour être synchronisé (limite 2,8 Mo par élément). Il reste sur cet appareil.</span>';
     } else t = 'Synchronisation <b>désactivée</b> : vos conversations restent uniquement sur cet appareil.' + (st && st.wiped ? '<br><span class="hs-bad">Elle a été désactivée car vos conversations synchronisées ont été supprimées depuis un autre appareil.</span>' : '');
-    c.innerHTML = '<h2>Synchronisation des conversations</h2><p class="hint">Facultatif. Retrouvez vos conversations Chat, Co-work et Consult sur vos autres appareils (même compte). Seuls les titres et les messages texte sont concernés.</p>' +
+    c.innerHTML = '<h2>Synchronisation des conversations</h2><p class="hint">Automatique avec votre compte (un courriel = un compte) : retrouvez vos conversations (Chat, Co-work, Consult) et vos données de travail (dossiers, catalogues, tâches, entreprise, projets) sur tous vos appareils. Vous pouvez la désactiver ici.</p>' +
       '<div class="hs-st" role="status">' + t + '</div><div class="hs-row">' +
       (on ? '<button type="button" class="btn" data-hs="now"' + (busy ? ' disabled' : '') + '>Synchroniser maintenant</button><button type="button" class="btn" data-hs="off">Désactiver</button>' : '<button type="button" class="btn primary" data-hs="on">Activer la synchronisation…</button>') +
-      '<button type="button" class="btn" data-hs="wipe">Supprimer toutes mes conversations synchronisées</button></div>';
+      '<button type="button" class="btn" data-hs="wipe">Supprimer toutes mes données synchronisées</button></div>';
   }
 
 
@@ -42739,20 +42741,202 @@
   document.addEventListener('click', function(e){ var b = e.target.closest && e.target.closest('[data-hnp-sync]'); if(b){ e.preventDefault(); openManage(); } }, true);
   window.__hnSync = { guard:guard, hasConflict:hasConflict, clear:clearConflict, reload:reloadConv, touch:touch, deleted:deleted, run:run, enable:enable, disable:disable, wipe:wipe, state:loadSt, counts:counts, paint:paint, _t:{ cleanMsgs:cleanMsgs, uidOf:uidOf } };
   paint();
-  /* Invitation unique (non intrusive) : l'activation reste un choix explicite, après lecture de ce qui sera envoyé. */
-  function invite(){
-    if(loadSt() || lsGet('helpnaud_sync_invited') || window.__hnIncognito) return;
-    token().then(function(tok){
-      if(!tok || loadSt() || lsGet('helpnaud_sync_invited')) return;
-      lsSet('helpnaud_sync_invited', '1');
-      modal('<h3>Retrouver vos conversations sur tous vos appareils ?</h3><p>Vous pouvez synchroniser vos conversations Chat, Co-work et Consult (titres et messages texte) avec votre compte. C’est facultatif et désactivé tant que vous ne l’activez pas. L’écran suivant explique ce qui est envoyé, combien de temps c’est conservé et comment supprimer ; rien n’est envoyé avant que vous cliquiez sur « Activer la synchronisation ». Vous pourrez aussi le faire plus tard dans Réglages ou dans Paramètres › Confidentialité.</p>',
-        [{ id:'later', label:'Plus tard' }, { id:'see', label:'Voir les détails', primary:true, fn:function(box, close){ close(); openEnable(); } }]);
-    }).catch(function(){});
+  /* Activation AUTOMATIQUE par compte : un courriel = un compte. À la connexion, les conversations du compte sont récupérées (et envoyées) sans rien demander ;
+     l'utilisateur peut la désactiver dans Réglages. Si un autre compte se connecte sur le même appareil, les conversations locales de l'ancien compte sont
+     mises de côté (jamais montrées ni envoyées au nouveau compte) et rendues à leur propriétaire à sa prochaine connexion sur cet appareil. */
+  var OWNER = 'helpnaud_local_owner', STASH = 'helpnaud_stash_';
+  var WS_KEYS = ['helpnaud_state', 'helpnaud_catalogs', 'helpnaud_tasks', 'helpnaud_company', 'helpnaud_chat_projects', 'helpnaud_wsync', 'helpnaud_wsync_conflicts', 'helpnaud_wsync_rl'];
+  function convScopes(){ return ['assistant', 'cowork-discuss']; }
+  function stashOut(uid){
+    var cs = convStore(), H = hh(); if(!cs || !H) return false;
+    var all = cs._loadAll(), raw = { conv:{}, hh:H.load(), ws:{} }, n = 0;
+    WS_KEYS.forEach(function(k){ var v = lsGet(k); if(v != null){ raw.ws[k] = v; n++; } });
+    convScopes().forEach(function(sc){ raw.conv[sc] = all[sc] || []; n += raw.conv[sc].length; });
+    n += raw.hh.length;
+    if(!n) return true;
+    var prev = null; try{ prev = JSON.parse(lsGet(STASH + uid) || 'null'); }catch(e){}
+    if(prev){ convScopes().forEach(function(sc){ var ids = {}; raw.conv[sc].forEach(function(r){ ids[r.id] = 1; }); (prev.conv && prev.conv[sc] || []).forEach(function(r){ if(!ids[r.id]) raw.conv[sc].push(r); }); }); var hi = {}; raw.hh.forEach(function(r){ hi[r.id] = 1; }); (prev.hh || []).forEach(function(r){ if(!hi[r.id]) raw.hh.push(r); }); }
+    try{ localStorage.setItem(STASH + uid, JSON.stringify(raw)); }catch(e){ return false; }   // espace plein : on ne touche à rien
+    convScopes().forEach(function(sc){ all[sc] = []; }); cs._saveAll(all); H.save([]); try{ H.setCur(null); }catch(e){}
+    WS_KEYS.forEach(function(k){ try{ localStorage.removeItem(k); }catch(e){} });
+    return true;
   }
-  setTimeout(invite, 6000);
+  function stashIn(uid){
+    var cs = convStore(), H = hh(), raw = null; if(!cs || !H) return;
+    try{ raw = JSON.parse(lsGet(STASH + uid) || 'null'); }catch(e){} if(!raw) return;
+    Object.keys(raw.ws || {}).forEach(function(k){ if(lsGet(k) == null) lsSet(k, raw.ws[k]); });
+    var all = cs._loadAll();
+    convScopes().forEach(function(sc){ var cur = all[sc] = all[sc] || [], ids = {}; cur.forEach(function(r){ ids[r.id] = 1; }); (raw.conv && raw.conv[sc] || []).forEach(function(r){ if(!ids[r.id]) cur.push(r); }); });
+    cs._saveAll(all);
+    var a = H.load(), hi = {}; a.forEach(function(r){ hi[r.id] = 1; }); (raw.hh || []).forEach(function(r){ if(!hi[r.id]) a.push(r); }); H.save(a.slice(0, 60));
+    try{ localStorage.removeItem(STASH + uid); }catch(e){}
+  }
+  var autoBusy = false;
+  function autoSetup(){
+    if(autoBusy || window.__hnIncognito || !convStore() || !hh()) return Promise.resolve();
+    autoBusy = true;
+    return token().then(function(tok){
+      var uid = tok && uidOf(tok); if(!uid) return;
+      var owner = lsGet(OWNER), st = loadSt();
+      if(!owner && st && st.uid) owner = st.uid;        // appareil déjà synchronisé avant cette version : le propriétaire des données locales est ce compte
+      if(owner && owner !== uid){                       // un autre compte utilise cet appareil
+        if(!stashOut(owner)) { note('Espace insuffisant sur cet appareil pour séparer les conversations de l’ancien compte. Libérez de l’espace, puis reconnectez-vous.'); return; }
+        lsSet(OWNER, uid); try{ localStorage.removeItem(SKEY); }catch(e){}
+        stashIn(uid); location.reload(); return;         // recharge : plus aucune trace de l'autre compte en mémoire
+      }
+      if(!owner){ lsSet(OWNER, uid); owner = uid; }
+      if(st && st.uid === uid) return;                  // déjà configuré (activé, ou désactivé volontairement)
+      var had = !!st; if(st && st.uid !== uid){ try{ localStorage.removeItem(SKEY); }catch(e){} }
+      return enable(true).then(function(r){
+        if(r && r.ok){ lsSet('helpnaud_sync_invited', '1'); note('Vos conversations sont maintenant synchronisées avec votre compte : retrouvez-les sur vos autres appareils (même courriel). Réglages › Synchronisation pour la désactiver.'); }
+      });
+    }).catch(function(){}).then(function(){ autoBusy = false; });
+  }
+  setTimeout(autoSetup, 3000); setInterval(autoSetup, 15000);
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) autoSetup(); });
   var st0 = loadSt(); if(st0 && st0.on){ startPolling(); setTimeout(run, 2500); }
   document.addEventListener('visibilitychange', function(){ if(!document.hidden) run(); });
   window.addEventListener('online', function(){ run(); });
+})();
+</script>
+
+<script id="hn-wsync-js">
+/* Synchronisation des données de travail (dossiers, catalogues, tâches, fiche entreprise, projets) — même compte, plusieurs appareils.
+   Fusion PAR ÉLÉMENT (un dossier = un élément) : modifier le dossier A ici et le dossier B ailleurs ne perd rien. Même élément modifié des deux côtés :
+   le plus récent l'emporte, l'autre version est gardée de côté (helpnaud_wsync_conflicts). Les changements venus d'ailleurs sont appliqués au démarrage
+   (puis la page se recharge une fois) ou sur demande (bandeau « Actualiser ») pour ne jamais écraser ce que l'utilisateur est en train de faire. */
+(function(){
+  'use strict';
+  var MKEY = 'helpnaud_wsync', CKEY = 'helpnaud_wsync_conflicts', RLKEY = 'helpnaud_wsync_rl';
+  var SRC = { state:'helpnaud_state', cats:'helpnaud_catalogs', tasks:'helpnaud_tasks', company:'helpnaud_company', projects:'helpnaud_chat_projects' };
+  var MAXB = 2800000, loadedAt = Date.now(), banner = null, lastRaw = null, forceApply = false, ID_OK = /^[A-Za-z0-9_.:-]{1,100}$/;
+  function ls(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+  function lw(k, v){ localStorage.setItem(k, v); }
+  function J(k, d){ try{ var r = ls(k); return r ? JSON.parse(r) : d; }catch(e){ return d; } }
+  function canon(v){
+    if(Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+    if(v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(function(k){ return v[k] !== undefined; }).map(function(k){ return JSON.stringify(k) + ':' + canon(v[k]); }).join(',') + '}';
+    return JSON.stringify(v === undefined ? null : v);
+  }
+  function hash(s){ var h = 5381, i = s.length; while(i) h = (h * 33) ^ s.charCodeAt(--i); return (h >>> 0).toString(36) + ':' + s.length; }
+  function hOf(o){ return hash(canon(o)); }
+  function meta(){ var m = J(MKEY, null); if(!m || typeof m !== 'object') m = {}; m.items = m.items || {}; m.dirty = m.dirty || {}; m.since = m.since || '1970-01-01T00:00:00Z'; return m; }
+  function saveMeta(m){ try{ lw(MKEY, JSON.stringify(m)); }catch(e){} }
+  function pristine(f){ return !(f.tx && f.tx.length) && !(f.budgets && Object.keys(f.budgets).length) && !(f.alertRules && f.alertRules.length) && (f.id === 'dossier1' || /^Dossier \d+$/.test(f.nom || '')); }   // dossier vide créé automatiquement : jamais synchronisé
+  function pristineCat(c){ return !(c.rows && c.rows.length) && !(c.columns && c.columns.length); }
+  function extract(){
+    var out = {}, s = J(SRC.state, null), c = J(SRC.cats, null), t = J(SRC.tasks, null), co = J(SRC.company, null), p = J(SRC.projects, null);
+    function add(k, o){ if(ID_OK.test(k.slice(k.indexOf(':') + 1))) out[k] = o; }
+    if(s && Array.isArray(s.folders)) s.folders.forEach(function(f){ if(f && f.id != null && !pristine(f)) add('folder:' + f.id, f); });
+    if(c && Array.isArray(c.catalogs)) c.catalogs.forEach(function(x){ if(x && x.id != null && !pristineCat(x)) add('catalog:' + x.id, x); });
+    if(Array.isArray(t)) t.forEach(function(x){ if(x && x.id != null) add('task:' + x.id, x); });
+    if(co && typeof co === 'object' && !Array.isArray(co) && Object.keys(co).some(function(k){ return co[k]; })) out.company = co;
+    if(Array.isArray(p)) p.forEach(function(x){ if(x && x.id != null) add('project:' + x.id, x); });
+    return out;
+  }
+  function writeItems(ops){
+    var s = J(SRC.state, null), c = J(SRC.cats, null), t = J(SRC.tasks, null), co = J(SRC.company, null), p = J(SRC.projects, null), touched = {};
+    if(!s || !Array.isArray(s.folders)) s = { folders:[], currentFolderId:null };
+    if(!c || !Array.isArray(c.catalogs)) c = { catalogs:[], currentCatalogId:null };
+    if(!Array.isArray(t)) t = []; if(!Array.isArray(p)) p = [];
+    function upsert(arr, id, o){ var i = -1; arr.forEach(function(x, j){ if(x && String(x.id) === id) i = j; }); if(o === null){ if(i >= 0) arr.splice(i, 1); } else if(i >= 0) arr[i] = o; else arr.push(o); }
+    Object.keys(ops).forEach(function(k){
+      var i = k.indexOf(':'), type = i < 0 ? k : k.slice(0, i), id = i < 0 ? '' : k.slice(i + 1), o = ops[k]; touched[type] = 1;
+      if(type === 'folder') upsert(s.folders, id, o); else if(type === 'catalog') upsert(c.catalogs, id, o); else if(type === 'task') upsert(t, id, o); else if(type === 'project') upsert(p, id, o); else if(type === 'company') co = o;
+    });
+    if(touched.folder){
+      if(s.folders.some(function(f){ return !pristine(f); })) s.folders = s.folders.filter(function(f){ return !pristine(f); });   // le dossier vierge par défaut s'efface quand de vrais dossiers arrivent
+      if(!s.currentFolderId || !s.folders.some(function(f){ return f.id === s.currentFolderId; })) s.currentFolderId = s.folders[0] ? s.folders[0].id : null;
+      lw(SRC.state, JSON.stringify(s));
+    }
+    if(touched.catalog){ if(c.catalogs.some(function(x){ return !pristineCat(x); })) c.catalogs = c.catalogs.filter(function(x){ return !pristineCat(x); }); if(!c.currentCatalogId || !c.catalogs.some(function(x){ return x.id === c.currentCatalogId; })) c.currentCatalogId = c.catalogs[0] ? c.catalogs[0].id : null; lw(SRC.cats, JSON.stringify(c)); }
+    if(touched.task) lw(SRC.tasks, JSON.stringify(t));
+    if(touched.project) lw(SRC.projects, JSON.stringify(p));
+    if(touched.company){ if(co) lw(SRC.company, JSON.stringify(co)); else try{ localStorage.removeItem(SRC.company); }catch(e){} }
+  }
+  function backup(k, obj, why){
+    try{ var a = J(CKEY, []); a.unshift({ k:k, at:Date.now(), why:why, v:obj }); while(a.length > 12 || JSON.stringify(a).length > 1500000) a.pop(); lw(CKEY, JSON.stringify(a)); }catch(e){}
+  }
+  function showBanner(){
+    if(banner || !document.body) return;
+    banner = document.createElement('div'); banner.setAttribute('role', 'status'); banner.id = 'hn-ws-banner';
+    banner.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:76px;z-index:199999;max-width:92vw;background:#16304A;color:#fff;padding:10px 14px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:13.5px;display:flex;gap:12px;align-items:center;flex-wrap:wrap';
+    banner.innerHTML = '<span>Des modifications faites sur un autre appareil sont prêtes (dossiers, tâches…).</span>';
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Actualiser'; b.style.cssText = 'border:0;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer';
+    b.addEventListener('click', function(){ b.disabled = true; b.textContent = '…'; forceApply = true; window.__hnSync.run().then(function(){ b.disabled = false; b.textContent = 'Actualiser'; }); });
+    var x = document.createElement('button'); x.type = 'button'; x.textContent = 'Plus tard'; x.style.cssText = 'border:0;background:transparent;color:#fff;text-decoration:underline;cursor:pointer';
+    x.addEventListener('click', function(){ if(banner && banner.parentNode) banner.parentNode.removeChild(banner); banner = null; });
+    banner.appendChild(b); banner.appendChild(x); document.body.appendChild(banner);
+  }
+  function pullAll(api, tok, since){
+    var rows = [], maxU = since, pages = 0;
+    function page(sn){
+      return api(tok, 'GET', 'synced_items?select=k,v,deleted,client_ts,updated_at&updated_at=gte.' + encodeURIComponent(sn) + '&order=updated_at.asc&limit=200').then(function(r){
+        r = r || []; rows = rows.concat(r); r.forEach(function(x){ if(x.updated_at > maxU) maxU = x.updated_at; }); pages++;
+        if(r.length >= 200 && pages < 40 && maxU > sn) return page(maxU);
+      });
+    }
+    return page(since).then(function(){ return { rows:rows, maxU:maxU }; });
+  }
+  function cycle(st, tok, rpc, api){
+    var m = meta(), force = forceApply; forceApply = false;
+    return pullAll(api, tok, m.since).then(function(pl){
+      var remote = {}; pl.rows.forEach(function(r){ remote[r.k] = r; });
+      var local = extract(), keys = {}, ops = {}, pushes = [], applied = {}, now = Date.now();
+      Object.keys(local).forEach(function(k){ keys[k] = 1; }); Object.keys(remote).forEach(function(k){ keys[k] = 1; }); Object.keys(m.items).forEach(function(k){ keys[k] = 1; });
+      Object.keys(keys).forEach(function(k){
+        var L = local[k], lh = L ? hOf(L) : null, mi = m.items[k], R = remote[k], dirty = m.dirty[k];
+        var changed = !!(L && (!mi || lh !== mi.h)) || !!(!L && mi);
+        if(changed && !dirty) dirty = m.dirty[k] = now;
+        var remoteNew = !!(R && !(mi && R.client_ts <= mi.ts));
+        function nts(){ return Math.max(dirty || now, (mi && mi.ts || 0) + 1, R ? R.client_ts + 1 : 0); }
+        function toPut(){ pushes.push({ k:k, del:false, v:L, h:lh, ts:nts() }); }
+        function toDel(){ pushes.push({ k:k, del:true, ts:nts() }); }
+        function takeRemote(){ ops[k] = R.deleted ? null : R.v; applied[k] = R; }
+        if(remoteNew){
+          if(R.deleted){
+            if(!L){ delete m.items[k]; delete m.dirty[k]; }
+            else if(mi && lh === mi.h) takeRemote();
+            else toPut();
+          } else if(!L){
+            if(mi && dirty && dirty > R.client_ts) toDel(); else takeRemote();
+          } else if(mi && lh === mi.h) takeRemote();
+          else if(!mi && hOf(R.v) === lh){ m.items[k] = { h:lh, ts:R.client_ts }; delete m.dirty[k]; }
+          else if(R.client_ts >= (dirty || now)){ backup(k, L, 'remplacé par une version plus récente d’un autre appareil'); takeRemote(); }
+          else { backup(k, R.v, 'version d’un autre appareil moins récente que celle de cet appareil'); toPut(); }
+        } else if(changed){ if(L) toPut(); else toDel(); }
+      });
+      var applyKeys = Object.keys(ops), canReload = Date.now() - (Number(ls(RLKEY)) || 0) > 60000;
+      var doApply = applyKeys.length > 0 && (force || (Date.now() - loadedAt < 90000 && canReload && !pushes.length));
+      if(doApply){
+        try{ writeItems(ops); }catch(e){ doApply = false; }
+        if(doApply){
+          applyKeys.forEach(function(k){ var R = applied[k]; if(R.deleted) delete m.items[k]; else m.items[k] = { h:hOf(R.v), ts:R.client_ts }; delete m.dirty[k]; });
+          m.since = pl.maxU; saveMeta(m); try{ lw(RLKEY, String(Date.now())); }catch(e){} setTimeout(function(){ location.reload(); }, 150); return null;
+        }
+      }
+      if(applyKeys.length) showBanner(); else m.since = pl.maxU;   // sinon ces lignes sont relues au prochain tour
+      var errCode = null, p = Promise.resolve(), resetSince = false;
+      pushes.forEach(function(x){
+        p = p.then(function(){
+          if(!x.del && JSON.stringify(x.v).length > MAXB){ errCode = 'wsbig'; return; }
+          var call = x.del ? rpc(tok, 'ws_delete', { p_k:x.k, p_ts:x.ts }) : rpc(tok, 'ws_put', { p_k:x.k, p_v:x.v, p_ts:x.ts });
+          return call.then(function(ok){
+            if(ok === false){ resetSince = true; return; }
+            if(x.del) delete m.items[x.k]; else m.items[x.k] = { h:x.h, ts:x.ts };
+            delete m.dirty[x.k];
+          }).catch(function(e){ if(e && e.status === 400 && /limit/.test(e.detail || '')) errCode = 'wslimit'; else throw e; });
+        });
+      });
+      return p.then(function(){ if(resetSince) m.since = '1970-01-01T00:00:00Z'; saveMeta(m); if(errCode){ var er = new Error('ws'); er.wsCode = errCode; throw er; } return null; });
+    });
+  }
+  /* Détecte les modifications locales (sans toucher au code des écrans) puis demande une synchronisation. */
+  function raw(){ return [SRC.state, SRC.cats, SRC.tasks, SRC.company, SRC.projects].map(function(k){ return ls(k) || ''; }).join('\u0001'); }
+  setInterval(function(){
+    try{ var r = raw(); if(lastRaw === null){ lastRaw = r; return; } if(r !== lastRaw){ lastRaw = r; if(window.__hnSync) window.__hnSync.touch(); } }catch(e){}
+  }, 5000);
+  window.__hnWs = { cycle:cycle, _t:{ extract:extract, canon:canon, hOf:hOf, meta:meta } };
 })();
 </script>
 
