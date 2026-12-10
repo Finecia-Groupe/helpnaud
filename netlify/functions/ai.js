@@ -94,7 +94,7 @@ const TIERS = {
 };
 const MAX_PROMPT_CHARS = 60000;
 const MAX_IMAGE_B64 = 4500000;
-const MAX_IMAGES = 8;
+const MAX_IMAGES = 25;
 const MAX_IMAGES_TOTAL_B64 = 5200000;
 /* Pièces jointes : supplément de crédits selon le « Mo équivalent » réellement traité (images envoyées + texte extrait des documents).
    1 Mo équivalent = 1 Mo d'images = 12 000 caractères de texte de document. 1 crédit par Mo équivalent commencé, jusqu'à 8 ; moins de 0,1 Mo est inclus. */
@@ -515,7 +515,7 @@ async function run(event, O){
   if (!msgs.length) return reply(400, { error: 'bad_request', message: 'Message vide.' });
   if (total(msgs) > MAX_PROMPT_CHARS) return reply(413, { error: 'too_long', message: 'Le message est trop long.' });
 
-  /* Images jointes : `images` (liste, 6 max) ou, pour les anciennes versions de l'application, `image` (une seule). */
+  /* Images jointes : `images` (liste, 25 max) ou, pour les anciennes versions de l'application, `image` (une seule). */
   let images = [];
   const rawImgs = Array.isArray(body.images) ? body.images : (body.image ? [body.image] : []);
   if (rawImgs.length > MAX_IMAGES) return reply(400, { error: 'image_rejected', message: 'Trop d\u2019images jointes (maximum ' + MAX_IMAGES + ').' });
