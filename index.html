@@ -42505,6 +42505,7 @@
     return out;
   }
   /* La version du serveur ne contient que nom + miniature : on garde les pièces jointes complètes de cet appareil (fid, texte) quand le message est le même. */
+  var attDiag = { sent:null, recv:null };
   function keepAtts(oldM, newM){
     try{ (newM || []).forEach(function(m, i){ var o = oldM && oldM[i]; if(m && o && m.role === 'user' && o.role === 'user' && o.content === m.content && Array.isArray(o.atts) && o.atts.length) m.atts = o.atts; }); }catch(e){}
     return newM;
@@ -42517,7 +42518,7 @@
         var s = convStore(), all = s._loadAll(), arr = all[scope] = all[scope] || [], i, old = null;
         for(i = 0; i < arr.length; i++) if(arr[i].id === row.conv_id){ old = arr[i]; break; }
         var rec = old || { id:row.conv_id, title:null, projectId:null };
-        rec.title = row.title || rec.title; rec.messages = keepAtts(rec.messages, row.messages); rec.pinned = !!(row.meta && row.meta.pinned); rec.archived = !!(row.meta && row.meta.archived); rec.updatedAt = row.client_ts;
+        rec.title = row.title || rec.title; rec.messages = keepAtts(rec.messages, row.messages); attDiag.recv = attCount(row.messages); attDiag.recvAt = Date.now(); rec.pinned = !!(row.meta && row.meta.pinned); rec.archived = !!(row.meta && row.meta.archived); rec.updatedAt = row.client_ts;
         if(old) arr[i] = rec; else arr.push(rec);
         s._saveAll(all);
       },
@@ -42536,7 +42537,7 @@
       put:function(row){
         var H = hh(), a = H.load(), c = a.filter(function(x){ return x.id === row.conv_id; })[0];
         if(!c){ c = { id:row.conv_id }; a.push(c); }
-        c.title = row.title || c.title || 'Conversation'; c.messages = keepAtts(c.messages, row.messages); c.pinned = !!(row.meta && row.meta.pinned); c.archived = !!(row.meta && row.meta.archived); c.updated = row.client_ts;
+        c.title = row.title || c.title || 'Conversation'; c.messages = keepAtts(c.messages, row.messages); attDiag.recv = attCount(row.messages); attDiag.recvAt = Date.now(); c.pinned = !!(row.meta && row.meta.pinned); c.archived = !!(row.meta && row.meta.archived); c.updated = row.client_ts;
         if(row.meta && row.meta.domain) c.domain = row.meta.domain;
         a.sort(function(x, y){ return (y.updated || 0) - (x.updated || 0); });
         H.save(a.slice(0, 60)); H.render();
@@ -42555,6 +42556,7 @@
      (sans rien écraser : le brouillon en cours de saisie est conservé, et si cet appareil génère lui-même une réponse on garde l'ancien mécanisme de protection). */
   var FORM_OF = { chat:'chat-form', cowork:'cowork-discuss-form', consult:'hstat-form' }, remoteGen = {}, autoQ = [];
   function genNow(space){ var f = document.getElementById(FORM_OF[space]); return !!(f && f.classList.contains('is-generating')); }
+  function attCount(ms){ var n = 0; (ms || []).forEach(function(m){ n += (m && m.atts && m.atts.length) || 0; }); return n; }
   var remoteJob = {}, jobBusy = false, watchDiag = { at:0, txt:'pas encore vérifié' };
   function localJobIds(){ try{ return (JSON.parse(localStorage.getItem('hn_ai_jobs') || '[]') || []).map(function(r){ return r && r.id; }); }catch(e){ return []; } }
   /* Tâche IA enregistrée côté serveur pour la conversation ouverte : affichée ici même si elle tourne sur un autre appareil (ou si son onglet est fermé). */
@@ -42635,7 +42637,7 @@
         var k = key(space, r.id);
         if(!(r.ts > (st.pushed[k] || 0))) return;
         jobs.push(function(){
-          return rpc(tok, 'sync_put', { p_space:space, p_conv:r.id, p_title:String(r.title || '').slice(0, 200), p_messages:cleanMsgs(r.messages), p_meta:(function(){ var m = {}; Object.keys(r.meta || {}).forEach(function(x){ m[x] = r.meta[x]; }); try{ if(genNow(space) && ad.open && ad.open() === r.id) m.pending = Date.now(); }catch(e){} return m; })(), p_ts:r.ts }).then(function(){ st.pushed[k] = r.ts; })
+          return rpc(tok, 'sync_put', { p_space:space, p_conv:r.id, p_title:String(r.title || '').slice(0, 200), p_messages:(function(){ var cm = cleanMsgs(r.messages); attDiag.sent = attCount(cm); attDiag.sentAt = Date.now(); return cm; })(), p_meta:(function(){ var m = {}; Object.keys(r.meta || {}).forEach(function(x){ m[x] = r.meta[x]; }); try{ if(genNow(space) && ad.open && ad.open() === r.id) m.pending = Date.now(); }catch(e){} return m; })(), p_ts:r.ts }).then(function(){ st.pushed[k] = r.ts; })
             .catch(function(e){ if(e && e.status === 400 && /limit/.test(e.detail || '')){ errCode = 'limit'; } else throw e; });
         });
       });
@@ -42760,6 +42762,8 @@
       else if(st.err === 'account') t += '<br><span class="hs-bad">Cet appareil est connecté à un autre compte que celui qui a activé la synchronisation. Désactivez-la, puis réactivez-la avec le compte actuel.</span>';
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
+      var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
+      t += '<br><small>Version : fichiers-2026-12-10b · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
