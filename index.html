@@ -49395,7 +49395,7 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
     if(item.kind === 'image' && arr.filter(function(a){ return a.kind === 'image'; }).length >= MAX_IMAGES){ toast('Maximum ' + MAX_IMAGES + ' images par message : retirez-en une (✕), ou envoyez-les en deux messages.'); return false; }
     item.toJSON = function(){ return { kind:this.kind, name:this.name, truncated:!!this.truncated, thumb:this.thumb || null, fid:this.fid || null, mime:this.mime || null, size:this.size || 0, lost:true }; };
     var src0 = item.file || item.orig; if(src0 && !item.mime){ item.mime = src0.type || ''; item.size = src0.size || 0; }
-    if(item.kind === 'image' && item.file) makeThumb(item.file).then(function(t){ item.thumb = t; });
+    if(item.kind === 'image' && item.file){ item.thumbP = makeThumb(item.file).then(function(t){ item.thumb = t; return t; }); try{ Object.defineProperty(item, 'thumbP', { enumerable:false }); }catch(e){} }
     arr.push(item); return true;
   };
 
@@ -49758,6 +49758,8 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
     var pend = []; atts.forEach(function(a){ if(!a.fid){ a.fid = vUid(); pend.push(vSave(a)); } });
     window.hnAttStrip(bub, atts);
     if(pend.length){ try{ var sc = { 'chat-log':'assistant', 'cowork-discuss-log':'cowork-discuss' }[log.id], ap = sc && window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap && ap.persist) ap.persist(); if(window.__hnSync) window.__hnSync.touch(); }catch(e){} }   /* l'identifiant du fichier rejoint la conversation synchronisée */
+    /* Le message a été enregistré AVANT que les pièces jointes y soient rattachées : on l'enregistre de nouveau (miniatures comprises) pour qu'une actualisation ou un autre appareil les retrouve. */
+    Promise.all(atts.map(function(a){ return a.thumbP || null; })).then(function(){ try{ var sc2 = { 'chat-log':'assistant', 'cowork-discuss-log':'cowork-discuss' }[log.id], ap2 = sc2 && window.__hnConvAPI && window.__hnConvAPI[sc2]; if(ap2 && ap2.persist) ap2.persist(); if(window.__hnSync) window.__hnSync.touch(); }catch(e){} });
     Promise.all(pend).then(function(){ cUpload(); });
   };
   var LOG_FORM = { 'chat-log':'chat-form', 'cowork-discuss-log':'cowork-discuss-form', 'hstat-log':'hstat-form', 'hstatis-log':'hstatis-form' };
