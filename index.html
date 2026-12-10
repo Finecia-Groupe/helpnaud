@@ -42593,11 +42593,11 @@
         if(st.epoch != null && e > st.epoch){ st.on = false; st.err = null; st.wiped = true; return; }
         st.epoch = e;
         return pull(st, tok).then(function(){ return push(st, tok); }).then(function(code){ return (window.__hnWs ? window.__hnWs.cycle(st, tok, rpc, api).catch(function(e){ return (e && e.wsCode) || null; }) : Promise.resolve(null)).then(function(w){ return code || w; }); }).then(function(code){
-          st.err = code || null; st.last = Date.now();
+          st.err = code || null; st.errDetail = ''; st.last = Date.now();
           if(!st.purged || Date.now() - st.purged > 86400000){ st.purged = Date.now(); rpc(tok, 'sync_purge').catch(function(){}); }
         });
       });
-    }).catch(function(e){ st.err = (e && e.status === 401) ? 'login' : 'net'; }).then(function(){
+    }).catch(function(e){ st.err = (e && e.status === 401) ? 'login' : (e && (e.status === 404 || /PGRST202|42883|does not exist|Could not find/i.test(e.detail || ''))) ? 'setup' : 'net'; st.errDetail = e ? ('HTTP ' + (e.status || '?') + ' ' + String(e.detail || e.message || '').slice(0, 160)) : ''; }).then(function(){
       var fresh = loadSt(); if(fresh && fresh.on === false) st.on = false; if(fresh && fresh.epoch != null && fresh.on === false && st.epoch == null) st.epoch = fresh.epoch;
       saveSt(st); busy = false;
       if(st.notice){ note(st.notice); st.notice = null; saveSt(st); }
@@ -42691,9 +42691,12 @@
     if(on){
       t = 'Synchronisation <b>activée</b> sur cet appareil.' + (st.last ? ' Dernière synchronisation : ' + esc(new Date(st.last).toLocaleString('fr-CA')) + '.' : ' Première synchronisation en cours…');
       if(busy) t += ' <i>En cours…</i>';
+      try{ var cn = counts(); t += '<br><small>Compte ' + esc(String(st.uid || '').slice(0, 8)) + '… · conversations sur cet appareil : Chat ' + cn.chat + ', Co-work ' + cn.cowork + ', Consult ' + cn.consult + '.</small>'; }catch(e){}
       if(st.err === 'login') t += '<br><span class="hs-bad">Connectez-vous à votre compte pour continuer à synchroniser.</span>';
       else if(st.err === 'account') t += '<br><span class="hs-bad">Cet appareil est connecté à un autre compte que celui qui a activé la synchronisation. Désactivez-la, puis réactivez-la avec le compte actuel.</span>';
+      else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
+      if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
       else if(st.err === 'wslimit') t += '<br><span class="hs-bad">Limite atteinte : trop d’éléments de travail synchronisés (1 500 au plus).</span>';
       else if(st.err === 'wsbig') t += '<br><span class="hs-bad">Un dossier ou catalogue est trop volumineux pour être synchronisé (limite 2,8 Mo par élément). Il reste sur cet appareil.</span>';
