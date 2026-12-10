@@ -42747,9 +42747,35 @@
     c.addEventListener('click', function(e){
       var b = e.target.closest('[data-hs]'); if(!b) return; var a = b.getAttribute('data-hs');
       if(a === 'on') openEnable(); else if(a === 'off') { disable(); note('Synchronisation désactivée sur cet appareil. Les données déjà envoyées restent sur le serveur jusqu’à leur suppression.'); }
-      else if(a === 'now') run(); else if(a === 'wipe') openWipe(); else if(a === 'info') openEnable();
+      else if(a === 'now') run(); else if(a === 'diag') diagFiles(); else if(a === 'diagcopy'){ try{ navigator.clipboard.writeText(diagOut); note('Diagnostic copié.'); }catch(e){} } else if(a === 'wipe') openWipe(); else if(a === 'info') openEnable();
     });
     return c;
+  }
+  var diagOut = '';
+  /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
+  function diagFiles(){
+    diagOut = 'Diagnostic des fichiers en cours…'; paint();
+    var out = ['Version : fichiers-2026-12-10b'];
+    token().then(function(tok){
+      if(!tok){ out.push('Pas connecté.'); return; }
+      var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
+      [['chat', 'assistant'], ['cowork', 'cowork-discuss']].forEach(function(sp){
+        var ap = window.__hnConvAPI && window.__hnConvAPI[sp[1]], id = ap && ap.cfg.getConvId(); if(!id) return;
+        var loc = (ap.cfg.getHistory() || []).filter(function(m){ return m && m.role === 'user'; }), la = [];
+        loc.forEach(function(m){ (m.atts || []).forEach(function(a){ la.push(a); }); });
+        out.push('[' + sp[0] + ' · ' + id + '] 1) Cet appareil : ' + la.length + ' pièce(s) jointe(s) · avec identifiant : ' + la.filter(function(a){ return a.fid; }).length + ' · avec miniature : ' + la.filter(function(a){ return a.thumb; }).length);
+        jobs.push(api(tok, 'GET', 'synced_conversations?select=messages,client_ts,deleted&space=eq.' + sp[0] + '&conv_id=eq.' + encodeURIComponent(id)).then(function(rows){
+          var r = rows && rows[0]; if(!r){ out.push('[' + sp[0] + '] 2) Compte : conversation ABSENTE du serveur (pas encore envoyée).'); return; }
+          var sa = []; (r.messages || []).forEach(function(m){ (m.atts || []).forEach(function(a){ sa.push(a); }); });
+          out.push('[' + sp[0] + '] 2) Compte (serveur) : ' + (r.messages || []).length + ' message(s) · ' + sa.length + ' pièce(s) jointe(s) · avec identifiant : ' + sa.filter(function(a){ return a.fid; }).length + ' · avec miniature : ' + sa.filter(function(a){ return a.thumb; }).length + (r.deleted ? ' · SUPPRIMÉE' : ''));
+          return Promise.all(sa.filter(function(a){ return a.fid; }).slice(0, 8).map(function(a){
+            return fetch((A.url || SB) + '/storage/v1/object/info/authenticated/chat-files/' + uid + '/' + a.fid, { headers:{ apikey:A.key || KEY, Authorization:'Bearer ' + tok } }).then(function(x){ out.push('[' + sp[0] + '] 3) Stockage ' + String(a.fid).slice(0, 8) + '… (' + String(a.name || '').slice(0, 30) + ') : ' + (x.ok ? 'présent' : x.status === 404 || x.status === 400 ? 'ABSENT (' + x.status + ') — fichier non copié' : 'ERREUR ' + x.status + ' (droits ou bucket manquant)')); }).catch(function(){ out.push('[' + sp[0] + '] 3) Stockage : réseau indisponible'); });
+          }));
+        }).catch(function(e){ out.push('[' + sp[0] + '] 2) Compte : ERREUR ' + ((e && e.status) || '?') + ' ' + String((e && e.detail) || '').slice(0, 120)); }));
+      });
+      if(!jobs.length) out.push('Aucune conversation Chat/Co-work ouverte sur cet appareil.');
+      return Promise.all(jobs);
+    }).catch(function(e){ out.push('Erreur : ' + String(e && e.message || e).slice(0, 100)); }).then(function(){ diagOut = out.join('\n'); paint(); });
   }
   function paint(){
     var c = card(); if(!c) return;
@@ -42773,7 +42799,8 @@
     c.innerHTML = '<h2>Synchronisation des conversations</h2><p class="hint">Activée par défaut avec votre compte (un courriel = un compte) : retrouvez vos conversations (Chat, Co-work, Consult) et vos données de travail (dossiers, catalogues, tâches, entreprise, projets) sur tous vos appareils. Vous pouvez la désactiver volontairement à tout moment avec le bouton « Désactiver » (ce choix est conservé), et la réactiver quand vous voulez.</p>' +
       '<div class="hs-st" role="status">' + t + '</div><div class="hs-row">' +
       (on ? '<button type="button" class="btn" data-hs="now"' + (busy ? ' disabled' : '') + '>Synchroniser maintenant</button><button type="button" class="btn" data-hs="off">Désactiver</button>' : '<button type="button" class="btn primary" data-hs="on">Activer la synchronisation…</button>') +
-      '<button type="button" class="btn" data-hs="wipe">Supprimer toutes mes données synchronisées</button></div>';
+      '<button type="button" class="btn" data-hs="diag">Diagnostic des fichiers</button><button type="button" class="btn" data-hs="wipe">Supprimer toutes mes données synchronisées</button></div>' +
+      (diagOut ? '<pre style="white-space:pre-wrap;font-size:12px;margin:10px 0 0;padding:8px;border:1px solid var(--line);border-radius:8px;user-select:text">' + esc(diagOut) + '</pre><div class="hs-row"><button type="button" class="btn" data-hs="diagcopy">Copier le diagnostic</button></div>' : '');
   }
 
 
