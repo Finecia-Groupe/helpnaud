@@ -13,7 +13,7 @@ async function patch(id, filter, data) {
   if (!r.ok) throw new Error('patch ' + r.status);
   return r.json();
 }
-const SPACE_OF = { assistant: 'chat', 'cowork-discuss': 'cowork' };
+const SPACE_OF = { assistant: 'chat', 'cowork-discuss': 'cowork', hstat: 'consult' };
 async function appendConv(job, id, text) {
   const c = job.ctx, space = c && SPACE_OF[c.scope];
   if (!space || !c.convId || !text) return false;
