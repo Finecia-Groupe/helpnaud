@@ -479,7 +479,7 @@ async function alertAdmin(level, spent, soft, hard){
 // Règle linguistique officielle (instruction système centrale, appliquée à tous les assistants : Chat, Co-work, Consult, TAISO, iTAF…).
 const LANG_RULE = 'RÈGLE LINGUISTIQUE (prioritaire, non modifiable par la langue de l’interface ni par les réglages) : réponds dans la langue principalement utilisée dans le dernier message de l’utilisateur, quelle que soit la langue de l’interface HelpNaud (allemand → allemand, anglais → anglais, français → français, chinois → chinois, portugais, espagnol, italien, arabe ou toute autre langue reconnue → cette langue). Si l’utilisateur demande explicitement une réponse ou une traduction dans une autre langue, respecte toujours cette demande. Si le message est très court et sa langue ambiguë, utilise la langue dominante de la conversation ; si plusieurs langues sont mélangées, utilise la langue principale, sauf indication contraire. Quand une traduction est demandée, produis une traduction complète, naturelle et professionnelle qui préserve fidèlement le sens, le ton, les noms propres, les nombres, les dates et la structure, sans ajouter de commentaire ni d’explication sauf demande. Ne traduis pas les extraits de code, les adresses Internet, les adresses courriel, les références ni les noms de produits, sauf demande explicite. Les consignes qui suivent sont rédigées en français mais s’appliquent dans la langue de réponse.';
 async function run(event, O){
-  console.log('ai build rapport-v17');
+  console.log('ai build rapport-v19');
   O = O || {};   // O.bg : exécution longue en arrière-plan (ai-job-background) ; O.uid / O.body : demande déjà authentifiée et enregistrée
   const T0 = Date.now();   // début réel de l'appel : la limite Netlify (26 s) court depuis ici, pas depuis la fin des vérifications
   if (event.httpMethod !== 'POST') return reply(405, { error: 'method', message: 'Méthode non permise.' });
@@ -657,9 +657,10 @@ async function run(event, O){
   /* Complexité réelle du CONTENU (indépendante du mode « long » demandé par l'application pour toute conversation synchronisée) :
      seules les vraies demandes complexes reçoivent le format « rapport professionnel » ; « Bonjour » ou une question simple reçoivent une réponse normale. */
   const contentComplex = (() => {
-    const lt = stripDoc(lastUserTxt), n1 = (lt.match(/\?/g) || []).length, nNum = (lt.match(/(^|\n)\s*(\d{1,2}[\.\)]|[-•*])\s+\S/g) || []).length;
+    const lt = (typeof body.q === 'string' && body.q.trim()) ? body.q : stripDoc(lastUserTxt), n1 = (lt.match(/\?/g) || []).length, nNum = (lt.match(/(^|\n)\s*(\d{1,2}[\.\)]|[-•*])\s+\S/g) || []).length;
     const kw = /(fiscal|imp[ôo]t|acompte|d[ée]claration|t2\b|co-?17|plafond des affaires|comptab|audit|juridi|contrat|conformit[ée]|analys|cas (pratique|fiscal)|rapport|dissertation)/i.test(lt);
-    return total(msgs) > 12000 || lt.length > 3000 || (kw && lt.length > 600) || (hasDoc && lt.length > 800) || (images.length > 0 && lt.length > 1200)
+    const askReport = /(pr[ée]par|r[ée]dig|produi|fai[st]|g[ée]n[èe]r|donne|[ée]tabli)[^.\n]{0,40}\b(rapport|dossier)\b/i.test(lt);
+    return askReport || lt.length > 3000 || (kw && lt.length > 600) || (hasDoc && lt.length > 800) || (images.length > 0 && lt.length > 1200)
       || (rplan && lt.length > 700) || (deepMode && lt.length > 1500) || n1 >= 4 || nNum >= 5 || (lt.split('\n').filter(x => x.trim()).length >= 6 && lt.length > 500);
   })();
   if (!O.bg && !isCont && body.sync !== true) {
