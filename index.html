@@ -14412,7 +14412,7 @@
      répond 202 { async, job_id } et on suit la tâche ici. Les appelants ne voient rien de spécial : la promesse se résout avec la réponse finale.
      Si la page est actualisée, la tâche est retrouvée (localStorage) et la réponse est ajoutée à la conversation d'origine. */
   var HN_JOBS_KEY = 'hn_ai_jobs', hnJobLive = {}, hnJobUIs = {}, hnJobBar = null, hnJobTimer = null;
-  window.__hnJobCtx = function(scope){ try{ var a = window.__hnConvAPI && window.__hnConvAPI[scope]; return a ? { scope:scope, convId:String(a.cfg.getConvId()) } : null; }catch(e){ return null; } };
+  window.__hnJobCtx = function(scope){ try{ if(scope === 'hstat'){ if(window.__hnIncognito) return null; try{ if(window.__hnHstatChanged) window.__hnHstatChanged(); }catch(e){} var hc = window.__hnHH && window.__hnHH.cur(); return hc ? { scope:'hstat', convId:String(hc) } : null; } var a = window.__hnConvAPI && window.__hnConvAPI[scope]; return a ? { scope:scope, convId:String(a.cfg.getConvId()) } : null; }catch(e){ return null; } };
   function hnJobsLoad(){ try{ var a = JSON.parse(localStorage.getItem(HN_JOBS_KEY) || '[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
   function hnJobsSave(a){ try{ localStorage.setItem(HN_JOBS_KEY, JSON.stringify(a.slice(-8))); }catch(e){} }
   function hnJobAdd(rec){ if(window.__hnIncognito) return; hnJobsSave(hnJobsLoad().filter(function(x){ return x.id !== rec.id; }).concat([rec])); }
@@ -14601,6 +14601,19 @@
   function hnJobDeliver(ctx, text, jid){
     try{
       if(ctx && ctx.scope === 'hstatis') return !!(window.__hnFs && window.__hnFs.deliver(ctx.convId, text));
+      if(ctx && ctx.scope === 'hstat'){
+        var HH = window.__hnHH, HS = window.__hnHstat; if(!HH || !HS || !ctx.convId) return false;
+        if(String(HH.cur()) === String(ctx.convId)){
+          var hh0 = HS.history(), l0 = hh0[hh0.length - 1];
+          if(l0 && l0.role === 'assistant' && l0.content === text) return true;
+          if(jid && hh0.some(function(m){ return m && m.jid === jid; })) return true;
+          hh0.push(jid ? { role:'assistant', content:text, jid:jid } : { role:'assistant', content:text }); HS.restore(hh0); try{ if(window.__hnHstatChanged) window.__hnHstatChanged(); }catch(e){} return true;
+        }
+        var all = HH.load(), cr = all.filter(function(x){ return x.id === ctx.convId; })[0]; if(!cr || !Array.isArray(cr.messages)) return false;
+        var lm0 = cr.messages[cr.messages.length - 1]; if(lm0 && lm0.role === 'assistant' && lm0.content === text) return true;
+        if(jid && cr.messages.some(function(m){ return m && m.jid === jid; })) return true;
+        cr.messages.push(jid ? { role:'assistant', content:text, jid:jid } : { role:'assistant', content:text }); cr.updated = Date.now(); HH.save(all); try{ HH.render(); }catch(e){} return true;
+      }
       if(!ctx || !ctx.scope || !ctx.convId) return false;
       var api = window.__hnConvAPI && window.__hnConvAPI[ctx.scope]; if(!api) return false;
       var cfg = api.cfg;
@@ -14616,6 +14629,7 @@
       rec.messages.push(jid ? { role:'assistant', content:text, jid:jid } : { role:'assistant', content:text }); api.store.save(ctx.scope, rec); return true;
     }catch(e){ return false; }
   }
+  window.__hnJobDeliver = hnJobDeliver;
   function hnJobWait(jobId, opts, input, wantJson){
     opts = opts || {};
     return new Promise(function(resolve, reject){
@@ -39095,7 +39109,7 @@
     domainId: function(){ return hstatDomain ? hstatDomain.id : null; },
     restore: function(items, tsl){
       hstatHistory.length = 0;
-      (items || []).forEach(function(x){ var hm = { role:x.role, content:x.content }; if(x.atts && x.atts.length) hm.atts = x.atts; hstatHistory.push(hm); });
+      (items || []).forEach(function(x){ var hm = { role:x.role, content:x.content }; if(x.jid) hm.jid = x.jid; if(x.atts && x.atts.length) hm.atts = x.atts; hstatHistory.push(hm); });
       hstatLog.innerHTML = '';
       hstatUserMsgCount = hstatHistory.filter(function(x){ return x.role === 'user'; }).length;
       hstatHistory.forEach(function(x, i){ window.__hnBubbleTs = (tsl || [])[i] || 0; addHstatMsg(x.content, x.role === 'user' ? 'user' : 'bot'); window.__hnBubbleTs = 0; });
@@ -39343,7 +39357,7 @@
       });
       var sampleOpts = {
         cache:false,
-        researchView: 'hstat', voice: !!opts.voiceReply,
+        researchView: 'hstat', voice: !!opts.voiceReply, jobCtx: window.__hnJobCtx('hstat'),
         modelTier: getHmodelTier('hstat'),
         onText: function(ev){ if(gen.cancelled) return; setMsgText(thinkingEl, ev.text); hstatLog.scrollTop = hstatLog.scrollHeight; }
       };
@@ -42599,8 +42613,8 @@
   function watchJobs(){
     var st = loadSt(); if(!st || !st.on || jobBusy || document.hidden || window.__hnIncognito) return;
     var todo = [];
-    ['chat', 'cowork'].forEach(function(space){ var ad = AD[space], id = ad && ad.ok() ? ad.open() : null; if(id) todo.push([space, id]); });
-    if(!todo.length){ watchDiag = { at:Date.now(), txt:'aucune conversation Chat/Co-work ouverte sur cet appareil' }; return; }
+    ['chat', 'cowork', 'consult'].forEach(function(space){ var ad = AD[space], id = ad && ad.ok() ? ad.open() : null; if(id) todo.push([space, id]); });
+    if(!todo.length){ watchDiag = { at:Date.now(), txt:'aucune conversation Chat/Co-work/Consult ouverte sur cet appareil' }; return; }
     jobBusy = true;
     token().then(function(tok){
       if(!tok) return;
@@ -42791,7 +42805,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-11b'];
+    var out = ['Version : fichiers-2026-12-11c'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -42826,7 +42840,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-11b · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-11c · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
