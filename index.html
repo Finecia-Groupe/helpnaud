@@ -42771,7 +42771,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-10c'];
+    var out = ['Version : fichiers-2026-12-10d'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -42779,6 +42779,7 @@
         var ap = sp[1] === 'consult' ? { cfg:{ getConvId:function(){ return window.__hnHH && window.__hnHH.cur(); }, getHistory:function(){ return window.__hnHstat ? window.__hnHstat.history() : []; } } } : window.__hnConvAPI && window.__hnConvAPI[sp[1]], id = ap && ap.cfg.getConvId(); if(!id) return;
         var loc = (ap.cfg.getHistory() || []).filter(function(m){ return m && m.role === 'user'; }), la = [];
         loc.forEach(function(m){ (m.atts || []).forEach(function(a){ la.push(a); }); });
+        la.forEach(function(a, i){ var th = a.thumb ? (/^data:image\//.test(a.thumb) ? 'miniature data: ' + a.thumb.length + ' car.' + (a.thumb.length < 200 ? ' (TROP COURTE)' : '') : 'miniature de type inattendu : ' + String(a.thumb).slice(0, 12)) : 'AUCUNE miniature'; out.push('   · pièce ' + (i + 1) + ' « ' + String(a.name || '').slice(0, 24) + ' » : ' + th + ' · identifiant ' + (a.fid ? 'oui' : 'NON') + ' · fichier local ' + (a.file || a.orig ? 'oui' : 'non (rechargé)')); });
         out.push('[' + sp[0] + ' · ' + id + '] 1) Cet appareil : ' + la.length + ' pièce(s) jointe(s) · avec identifiant : ' + la.filter(function(a){ return a.fid; }).length + ' · avec miniature : ' + la.filter(function(a){ return a.thumb; }).length);
         jobs.push(api(tok, 'GET', 'synced_conversations?select=messages,client_ts,deleted&space=eq.' + sp[0] + '&conv_id=eq.' + encodeURIComponent(id)).then(function(rows){
           var r = rows && rows[0]; if(!r){ out.push('[' + sp[0] + '] 2) Compte : conversation ABSENTE du serveur (pas encore envoyée).'); return; }
@@ -42805,7 +42806,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-10c · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-10d · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
