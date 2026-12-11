@@ -42805,7 +42805,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-11e'];
+    var out = ['Version : fichiers-2026-12-11f'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -42840,7 +42840,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-11e · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-11f · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
@@ -49475,6 +49475,7 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
   window.hnAttAdd = function(arr, item){
     if(arr.length >= MAX_FILES){ toast('Maximum ' + MAX_FILES + ' fichiers par message : retirez-en un (✕) pour en ajouter un autre, ou envoyez-les en deux messages.'); return false; }
     if(item.kind === 'image' && arr.filter(function(a){ return a.kind === 'image'; }).length >= MAX_IMAGES){ toast('Maximum ' + MAX_IMAGES + ' images par message : retirez-en une (✕), ou envoyez-les en deux messages.'); return false; }
+    try{ var f0 = item.file || item.orig; if(f0 && arr.some(function(x){ var g = x.file || x.orig; return g && g.name === f0.name && g.size === f0.size && g.lastModified === f0.lastModified; })){ toast('« ' + item.name + ' » est déjà dans ce message : ajout ignoré (doublon).'); return false; } }catch(e){}
     item.toJSON = function(){ return { kind:this.kind, name:this.name, truncated:!!this.truncated, thumb:this.thumb || null, fid:this.fid || null, mime:this.mime || null, size:this.size || 0, lost:true }; };
     var src0 = item.file || item.orig; if(src0 && !item.mime){ item.mime = src0.type || ''; item.size = src0.size || 0; }
     if(item.kind === 'image' && item.file){ item.thumbP = makeThumb(item.file).then(function(t){ item.thumb = t; return t; }); try{ Object.defineProperty(item, 'thumbP', { enumerable:false }); }catch(e){} }
@@ -49773,12 +49774,13 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
       olderChars += t.length + 160;
       adds[o.i] += "\n\n[Contenu extrait du fichier joint « " + a.name + " » — joint à un message précédent de ce fil" + (a.text.length > allowed ? " — extrait" : "") + "]\n" + t + (a.text.length > allowed ? '' : hnCsvStats(a));
     });
-    var images = [];
-    for(var j = last; j >= 0; j--){
+    var images = [], draftImgs = draft.filter(function(a){ return a.kind === 'image' && a.file && !a.skip; }).length;
+    /* Images du message en cours : seules celles-ci sont envoyées (sinon l'IA décrirait aussi celles des anciens messages). Sans image jointe au message en cours, on reprend celles du fil pour permettre une question de suivi. */
+    for(var j = last; j >= (draftImgs ? last : 0); j--){
       var mm = recent[j]; if(!mm || mm.role !== 'user' || !mm.atts) continue;
       mm.atts.forEach(function(a){ if(a.kind === 'image' && a.file && !a.skip && images.length < MAX_IMAGES && images.indexOf(a) < 0) images.push(a); });
     }
-    if(images.length) adds[last] += "\n\n[" + images.length + " image" + (images.length > 1 ? "s sont jointes" : " est jointe") + " à ce message (ordre d'affichage) : " + images.map(function(a, q){ return (q + 1) + '. « ' + a.name + ' »'; }).join(', ') + ". Elles proviennent du message en cours et des messages précédents de ce fil ; analyse-les visuellement.]";
+    if(images.length) adds[last] += "\n\n[" + images.length + " image" + (images.length > 1 ? "s sont jointes" : " est jointe") + (draftImgs ? " à ce message (ordre d'affichage) : " : " des messages précédents de ce fil (ordre d'affichage, les plus récentes d'abord) : ") + images.map(function(a, q){ return (q + 1) + '. « ' + a.name + ' »'; }).join(', ') + (draftImgs ? ". Décris uniquement ces images ; analyse-les visuellement.]" : ". Analyse-les visuellement si la question les concerne.]");
     if(excerpted.length) adds[last] += "\n\n[Documents précédents réduits à des extraits faute de place : " + excerpted.join(', ') + ".]";
     if(dropped.length) adds[last] += "\n\n[Documents précédents non réinclus faute de place : " + dropped.join(', ') + ". Demande à l'utilisateur de les rejoindre si nécessaire.]";
     var used = TEXT_RESERVE + qLen + D + olderChars + histNow;
