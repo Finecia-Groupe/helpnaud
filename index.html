@@ -42805,7 +42805,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-11c'];
+    var out = ['Version : fichiers-2026-12-11d'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -42840,7 +42840,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-11c · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-11d · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
@@ -49651,6 +49651,16 @@ html.hn-dragfile #view-assistant, html.hn-dragfile #view-hstat, html.hn-dragfile
     row.setAttribute('role', 'list'); row.setAttribute('aria-label', 'Fichiers joints au message');
     if(!arr.length){ row.hidden = true; row.innerHTML = ''; return; }
     row.hidden = false; row.innerHTML = '';
+    var cancelB = document.createElement('button'); cancelB.type = 'button'; cancelB.className = 'btn hn-att-cancel';
+    cancelB.textContent = '🗑️ Annuler le brouillon (' + arr.length + ' fichier' + (arr.length > 1 ? 's' : '') + ')'; cancelB.title = 'Retirer tous les fichiers joints et vider le champ de saisie — rien n’est envoyé';
+    cancelB.style.cssText = 'flex:1 1 100%;margin:0 0 6px;font-size:.85rem';
+    cancelB.addEventListener('click', function(){
+      if(arr.length > 1 && !confirm('Annuler ce brouillon ? Les ' + arr.length + ' fichiers joints et le texte saisi seront retirés. Rien n’a été envoyé.')) return;
+      arr.splice(0, arr.length);
+      try{ var en = (function(){ var r = window.__hnAttReg || {}; for(var k in r){ if(r[k].row && r[k].row() === row) return r[k]; } return null; })(); var ie = en && document.getElementById(en.input); if(ie){ ie.value = ''; ie.dispatchEvent(new Event('input', { bubbles:true })); } }catch(x){}
+      onChange(); try{ if(window.hnNote) window.hnNote('Brouillon annulé : rien n’a été envoyé.'); }catch(x){}
+    });
+    row.appendChild(cancelB);
     arr.forEach(function(a, i){
       var sp = document.createElement('span'); sp.className = 'attach-chip'; sp.setAttribute('role', 'listitem');
       if(a.kind === 'image' && a.file && window.URL && URL.createObjectURL){
