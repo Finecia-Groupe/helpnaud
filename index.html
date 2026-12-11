@@ -13828,6 +13828,22 @@
     var now = Date.now();
     return (msgs || []).map(function(m){ var q = mp[(m && m.role) + '|' + (m && m.content)], t = q && q.shift(); return t || now; });
   };
+  /* Enregistrement local avec repli quand le stockage du navigateur est plein : on retire d'abord les MINIATURES des conversations les plus anciennes
+     (elles se reconstruisent depuis le compte), plutôt que de perdre en silence les derniers messages. */
+  window.hnSaveJSON = function(key, data, listsOf, stampOf){
+    var full; try{ full = JSON.stringify(data); localStorage.setItem(key, full); return true; }catch(e){}
+    try{
+      var plain = JSON.parse(JSON.stringify(data)), recs = [];
+      listsOf(plain).forEach(function(l){ (l || []).forEach(function(r){ recs.push(r); }); });
+      recs.sort(function(a, b){ return (stampOf(a) || 0) - (stampOf(b) || 0); });
+      for(var i = 0; i < recs.length; i++){
+        (recs[i].messages || []).forEach(function(m){ (m.atts || []).forEach(function(a){ if(a && a.thumb) delete a.thumb; }); });
+        try{ localStorage.setItem(key, JSON.stringify(plain)); return true; }catch(e2){}
+      }
+    }catch(e3){}
+    return false;
+  };
+  
   var ConversationStore = {
     _loadAll: function(){
       try{
@@ -13837,7 +13853,7 @@
       return {};
     },
     _saveAll: function(data){
-      try{ localStorage.setItem(CONV_STORE_KEY, JSON.stringify(data)); }catch(e){}
+      if(!window.hnSaveJSON(CONV_STORE_KEY, data, function(d){ return Object.keys(d).map(function(k){ return Array.isArray(d[k]) ? d[k] : []; }); }, function(r){ return r.updatedAt || r.updated || 0; })){ try{ if(window.hnNote) window.hnNote('Le stockage de cet appareil est plein : supprimez d’anciennes conversations pour enregistrer les nouvelles.'); }catch(e){} }
     },
     list: function(scope){
       var all = this._loadAll();
@@ -42381,6 +42397,7 @@
   function save(a){
     try{ if(window.__hnSync) window.__hnSync.touch(); }catch(e){}
     if(!a.length){ try{ localStorage.setItem(KEY,'[]'); return true; }catch(e){ return false; } }   /* supprimer la DERNIÈRE conversation doit aussi être enregistré */
+    if(window.hnSaveJSON(KEY, a, function(d){ return [d]; }, function(r){ return r.updated || 0; })) return true;
     for(var n=a.length;n>=1;n--){ try{ localStorage.setItem(KEY,JSON.stringify(a.slice(0,n))); return true; }catch(e){} }
     return false;
   }
@@ -42774,7 +42791,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-11a'];
+    var out = ['Version : fichiers-2026-12-11b'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -42809,7 +42826,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-11a · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-11b · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
