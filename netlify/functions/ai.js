@@ -780,7 +780,7 @@ async function run(event, O){
     try {
       const maxTok0 = (extra > 0 || (hasDoc && !wantJson) || (research.mode === 'consultant' && !wantJson && !voiceMode)) ? Math.max(tier.max, research.deep ? 4000 : 3000, research.mode ? 3500 : 0) : (voiceMode ? Math.min(tier.max, 900) : tier.max);
       const maxTok = (O.bg && !voiceMode) ? Math.max(maxTok0, 11000) : maxTok0;   // mode long : réponses complètes, sans coupure
-      console.log('ai max_tokens=' + maxTok, 'doc=' + hasDoc, 'attachOnly=' + attachOnly, 'tier=' + tierId);
+      console.log('ai max_tokens=' + maxTok, 'doc=' + hasDoc, 'attachOnly=' + attachOnly, 'tier=' + tierId, 'images=' + (images ? images.length : 0), 'imgB64=' + totalB64);
       const effortUse = O.bg ? 'medium' : 'low';   // mode long : calculs détaillés, un peu plus de réflexion ; réponses normales : rapide
       let maxTokUse = (rplan && quickWeb && !wantJson) ? Math.min(maxTok, 1400) : maxTok;
       const call = async () => {
