@@ -42806,7 +42806,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-11i'];
+    var out = ['Version : fichiers-2026-12-11j'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -42841,7 +42841,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-11i · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-11j · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
@@ -52178,8 +52178,19 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
       h += '<div class="hnp-row"><div class="hnp-l"><b>Co-work</b><small>Travaillez avec HelpNaud sur vos tâches et vos fichiers.</small></div><button type="button" class="btn" data-hnp="cowork">Ouvrir Co-work</button></div>';
       h += '<div class="hnp-row"><div class="hnp-l"><b>Revue du Code</b><small>Collez votre code dans l’Assistant : HelpNaud signale erreurs, risques et améliorations.</small></div><button type="button" class="btn" data-hnp="review">Revue du Code</button></div>';
     } else if(k === 'conn'){
-      h += '<h3>Connecteurs</h3><p class="hint">La connexion à vos messageries et applications (courriel, calendrier, documents) arrive bientôt. Vous serez informé dès qu’elle sera disponible.</p>';
-      h += '<div class="hnp-row"><div class="hnp-l">Bientôt disponible<small>Aucun connecteur n’est actif pour le moment.</small></div></div>';
+      var po = peGet(), cw = po.connwait || {}, geo = (window.__hnGeoState || 'inconnu');
+      h += '<h3>Connecteurs</h3>';
+      h += '<div class="hnp-row"><div class="hnp-l"><b>🧩 Suggestions de connecteurs</b><small>Aide à trouver les connecteurs disponibles dans votre répertoire.</small></div>' + sw('hnp-pe-connsugg', po.connsugg !== false) + '</div>';
+      h += '<h4 style="margin:16px 0 4px">Sur cet appareil</h4>';
+      h += '<div class="hnp-row"><div class="hnp-l"><b>📍 Localisation</b><small>' + (po.loc !== false ? 'Autorisé : ville ou région approximative uniquement.' : 'Désactivé.') + '</small></div>' + sw('hnp-pe-loc', po.loc !== false) + '</div>';
+      h += '<div class="hnp-row"><div class="hnp-l"><b>📅 Calendrier</b><small>Un navigateur web ne peut pas lire votre calendrier. HelpNaud prépare plutôt des invitations .ics à ajouter en un clic.</small></div><span class="hint">Via fichier .ics</span></div>';
+      h += '<div class="hnp-row"><div class="hnp-l"><b>✅ Rappels</b><small>Même principe : rappels préparés sous forme de fichier à ouvrir dans votre application.</small></div><span class="hint">Via fichier</span></div>';
+      h += '<div class="hnp-row"><div class="hnp-l"><b>💻 Dossier de l’ordinateur</b><small>HelpNaud range un dossier que vous choisissez et crée un tableau récapitulatif, après votre validation. Chrome ou Edge sur ordinateur.</small></div><button type="button" class="btn" data-hnp="folder">Ouvrir</button></div>';
+      h += '<h4 style="margin:16px 0 4px">Parcourir les connecteurs</h4>';
+      h += '<div class="hnp-row"><div class="hnp-l"><b>📊 Excel</b><small>Disponible : HelpNaud génère de vrais fichiers .xlsx, importe vos tableaux et crée des récapitulatifs.</small></div><button type="button" class="btn" data-hnp="cowork">Ouvrir Co-work</button></div>';
+      h += '<div class="hnp-row"><div class="hnp-l"><b>✉️ E-mail</b><small>La connexion à votre messagerie arrive bientôt. En attendant, HelpNaud rédige vos courriels, que vous copiez ou ouvrez dans votre messagerie.</small></div>' + sw('hnp-cw-mail', !!cw.mail) + '</div>';
+      h += '<div class="hnp-row"><div class="hnp-l"><b>📱 Réseaux sociaux</b><small>Connexion bientôt disponible. En attendant, HelpNaud prépare vos publications à copier.</small></div>' + sw('hnp-cw-social', !!cw.social) + '</div>';
+      h += '<p class="hint">Les interrupteurs E-mail et Réseaux sociaux signifient « Me prévenir à la disponibilité » (enregistré sur cet appareil). Aucun accès à vos comptes n’est accordé pour l’instant.</p>';
     } else if(k === 'voix'){
       var vl = ''; try{ vl = localStorage.getItem('helpnaud_voice_lang') || 'auto'; }catch(e){}
       var VL = [['auto','Automatique (langue de la conversation)'],['fr-FR','Français'],['en-US','English'],['es-ES','Español'],['de-DE','Deutsch'],['pt-PT','Português'],['it-IT','Italiano'],['ar-SA','العربية'],['zh-CN','中文']];
@@ -52367,7 +52378,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
     h += '<small>Messages</small><div style="font-size:28px;font-weight:700">' + c2.total + '</div>' + (c2.empty ? '<p class="hint">Aucun message sur cette période.</p>' : c2.svg + c2.leg);
     return h;
   }
-  var PE_DEF = { quick:false, sugg:true, hist:true, voice:true, lib:true, conn:false, loc:true, train:false, mkmeas:false, mkperso:false, ckmeas:false, ckpub:false, retro:false };
+  var PE_DEF = { quick:false, sugg:true, hist:true, voice:true, lib:true, conn:false, loc:true, train:false, mkmeas:false, mkperso:false, ckmeas:false, ckpub:false, retro:false, connsugg:true, connwait:{} };
   function peOn(k){ var o = peGet(); return o[k] === undefined ? PE_DEF[k] : !!o[k]; }
   function peGet(){ var o = J(PE, {}); if(!o || typeof o !== 'object') o = {}; if(!Array.isArray(o.notes)) o.notes = []; if(o.mem === undefined) o.mem = true; return o; }
   var peTimer = 0;
@@ -52642,6 +52653,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
       case 'trust-send': var tn = ($('hnp-tc-name').value || '').trim(), tm = ($('hnp-tc-mail').value || '').trim(); t.disabled = true; fapi({ action:'trust_set', name:tn, email:tm, adult:!!$('hnp-tc-adult').checked }).then(function(r){ if(r && r.ok){ trustOpen = false; if(r.link) copyTxt(r.link, 'Courriel non envoyé (serveur) : lien copié, transmettez-le à votre contact.'); else toast('Demande envoyée ✓'); fam = null; render(); } else { t.disabled = false; toast((r && r.message) || 'Échec.'); } }); break;
       case 'trust-remove': if(confirm('Retirer ce contact de confiance ?')) fapi({ action:'trust_remove' }).then(function(r){ famDone(r, 'Contact retiré.'); }); break;
       case 'trust-open': trustOpen = !trustOpen; render(); break;
+      case 'folder': closePanel(); if(window.hnFolderWork) window.hnFolderWork.open(); break;
       case 'cowork': closePanel(); var cb = document.querySelector('[data-view="cowork"]'); if(cb) cb.click(); break;
       case 'review': closePanel(); var ab = document.querySelector('[data-view="assistant"]'); if(ab) ab.click(); setTimeout(function(){ var ci = $('chat-input'); if(ci){ ci.value = 'Fais une revue de ce code : signale les erreurs, les risques de sécurité et les améliorations possibles, puis propose une version corrigée.\n\n```\n\n```'; ci.dispatchEvent(new Event('input', { bubbles:true })); ci.focus(); try{ ci.setSelectionRange(ci.value.length - 5, ci.value.length - 5); }catch(x){} } }, 250); break;
       case 'pin': closePanel(); reveal('#security-lock-status'); break;
@@ -52656,7 +52668,8 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
     if(t.id === 'hnp-hapt'){ try{ localStorage.setItem('helpnaud_haptic', t.checked ? '1' : '0'); }catch(x){} if(t.checked && navigator.vibrate) navigator.vibrate(15); return; }
     if(t.id === 'hnp-webauto'){ try{ localStorage.setItem('helpnaud_web_auto', t.checked ? '1' : '0'); }catch(x){} toast(t.checked ? 'Recherche web automatique activée.' : 'Recherche web automatique désactivée.'); return; }
     if(t.id && t.id.indexOf('hnp-fs-') === 0){ var fid = t.getAttribute('data-fid'), ff = ((fam && fam.family) || []).filter(function(x){ return x.id === fid; })[0]; if(ff){ var st2 = JSON.parse(JSON.stringify(ff.settings || {})); st2[t.id.slice(7)] = t.checked; try{ st2.tz = Intl.DateTimeFormat().resolvedOptions().timeZone; }catch(x){} ff.settings = st2; fapi({ action:'settings', id:fid, settings:st2 }).then(function(r){ if(r && r.ok) toast('Réglage enregistré ✓'); else { toast((r && r.message) || 'Échec.'); fam = null; render(); } }); } return; }
-    if(/^hnp-pe-(quick|sugg|hist|voice|lib|conn|loc|train|mkmeas|mkperso|ckmeas|ckpub)$/.test(t.id || '')){ var ok2 = t.id.slice(7), o5 = peGet(); o5[ok2] = t.checked; pePut(o5); toast('Enregistré.'); suggBar(); return; }
+    if(/^hnp-cw-(mail|social)$/.test(t.id || '')){ var ow = peGet(); ow.connwait = ow.connwait || {}; ow.connwait[t.id.slice(7)] = t.checked; pePut(ow); toast(t.checked ? 'Vous serez prévenu à la disponibilité.' : 'Enregistré.'); return; }
+    if(/^hnp-pe-(quick|sugg|hist|voice|lib|conn|loc|train|mkmeas|mkperso|ckmeas|ckpub|connsugg)$/.test(t.id || '')){ var ok2 = t.id.slice(7), o5 = peGet(); o5[ok2] = t.checked; pePut(o5); toast('Enregistré.'); suggBar(); return; }
     if(t.id === 'hnp-pe-mem' || t.id === 'hnp-pe-mystyle'){ var o1 = peGet(); o1[t.id === 'hnp-pe-mem' ? 'mem' : 'mystyle'] = t.checked; pePut(o1); toast('Enregistré.'); return; }
     if(t.id && t.id.indexOf('hnp-pe-') === 0 && PE_OPTS[t.id.slice(7)]){ var o2 = peGet(); o2[t.id.slice(7)] = t.value; pePut(o2); toast('Enregistré.'); return; }
     if(t.id === 'hnp-stby'){ stBy = t.value; render(); return; }
@@ -57783,6 +57796,189 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   }
   new MutationObserver(function(){ if(!pend){ pend = true; setTimeout(scan, 500); } }).observe(document.body, { childList: true, subtree: true });
   setTimeout(scan, 1500);
+})();
+</script>
+
+<style>
+#hnfw{position:fixed;inset:0;z-index:100000;background:rgba(20,16,12,.45);display:none;align-items:center;justify-content:center;padding:12px}
+#hnfw.on{display:flex}
+#hnfw .fwb{background:var(--surface,#fff);color:var(--ink,#222);border-radius:20px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+#hnfw h2{margin:0 0 4px;font-size:20px;text-align:center}
+#hnfw .fwh{color:var(--muted,#777);font-size:13px;text-align:center;margin:0 0 12px}
+#hnfw .fwc{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+#hnfw .fwbtn{border:1px solid var(--line,#ddd);background:var(--surface,#fff);color:inherit;border-radius:999px;padding:9px 16px;font-size:14px;cursor:pointer}
+#hnfw .fwbtn.p{background:#d97757;border-color:#d97757;color:#fff;font-weight:600}
+#hnfw .fwbtn[disabled]{opacity:.5;cursor:default}
+#hnfw .fwf{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line,#ddd);border-radius:999px;padding:7px 14px;font-weight:600;margin:6px 0}
+#hnfw .fws{list-style:none;margin:8px 0;padding:0}
+#hnfw .fws li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;font-size:14.5px}
+#hnfw .fws .ic{width:22px;height:22px;border-radius:50%;border:2px solid #bbb;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px}
+#hnfw .fws .ok .ic{background:#3a8a3f;border-color:#3a8a3f;color:#fff}
+#hnfw .fws .wa .ic{border-color:#d97757;color:#d97757}
+#hnfw .fws .er .ic{background:#c0392b;border-color:#c0392b;color:#fff}
+#hnfw .fws .pe{color:var(--muted,#999)}
+#hnfw .fwl{max-height:210px;overflow:auto;border:1px solid var(--line,#e5e5e5);border-radius:12px;padding:6px 10px;font-size:13px;margin:8px 0}
+#hnfw .fwl div{padding:3px 0;display:flex;gap:6px;align-items:flex-start;word-break:break-all}
+#hnfw .fwn{background:rgba(217,119,87,.1);border-radius:12px;padding:9px 12px;font-size:13px;margin:8px 0}
+#hnfw label.fwr{display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+</style>
+<div id="hnfw" role="dialog" aria-modal="true" aria-label="Travail sur un dossier"><div class="fwb" id="hnfw-b"></div></div>
+<script>
+(function(){
+  var M = document.getElementById('hnfw'), B = document.getElementById('hnfw-b');
+  if(!M || !B) return;
+  var S = { root:null, files:[], mode:'mois', table:true, moves:[], tableOn:true, log:[], made:[], stop:false, busy:false, phase:'start', steps:[], ask:null, err:'' };
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  function size(n){ return n < 1024 ? n + ' o' : (n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1) + ' Mo'); }
+  function two(n){ return ('0' + n).slice(-2); }
+  function ymd(t){ var d = new Date(t); return d.getFullYear() + '-' + two(d.getMonth() + 1); }
+  var MOIS = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+  function ext(n){ var m = /\.([^.]+)$/.exec(n); return m ? m[1].toLowerCase() : ''; }
+  function cat(n){ var e = ext(n);
+    if(/^(png|jpe?g|gif|webp|heic|bmp|svg|tiff?)$/.test(e)) return 'Images';
+    if(e === 'pdf') return 'PDF';
+    if(/^(docx?|odt|txt|rtf|md|pages)$/.test(e)) return 'Documents';
+    if(/^(xlsx?|csv|ods|numbers)$/.test(e)) return 'Tableurs';
+    if(/^(pptx?|odp|key)$/.test(e)) return 'Présentations';
+    if(/^(mp3|wav|m4a|aac|ogg|flac|mp4|mov|avi|mkv|webm)$/.test(e)) return 'Audio et vidéo';
+    if(/^(zip|rar|7z|gz|tar)$/.test(e)) return 'Archives';
+    return 'Autres'; }
+  function supported(){ return typeof window.showDirectoryPicker === 'function'; }
+  function open(){ if(!S.busy){ S.phase = 'start'; S.err = ''; } M.classList.add('on'); draw(); }
+  function close(){ if(S.busy && !confirm('Une exécution est en cours. Arrêter et fermer ?')) return; S.stop = true; M.classList.remove('on'); }
+  function intro(){ return '<div class="fwn"><b>Sécurité</b> : HelpNaud consulte d’abord le dossier en lecture seule, vous présente un plan, puis n’exécute que les étapes approuvées, uniquement dans ce dossier. Il ne supprime ni n’écrase aucun fichier ; en cas de conflit de nom, il s’arrête et vous demande. Le contenu de vos fichiers n’est pas envoyé à l’IA.</div>'; }
+  function draw(){
+    var h = '<div style="text-align:center;font-size:44px">💻</div><h2>Je travaille sur votre ordinateur</h2>';
+    if(S.phase === 'start'){
+      h += '<p class="fwh">Choisissez un dossier : HelpNaud le range et crée un tableau récapitulatif, avec votre accord.</p>' + intro();
+      if(!supported()) h += '<p class="fwh" style="color:#c0392b">Cette fonction nécessite Chrome ou Edge sur ordinateur (accès aux dossiers). Elle n’est pas disponible sur ce navigateur ou sur mobile.</p>';
+      if(S.err) h += '<p class="fwh" style="color:#c0392b">' + esc(S.err) + '</p>';
+      h += '<div class="fwc"><button class="fwbtn p" data-fw="pick"' + (supported() ? '' : ' disabled') + '>📁 Choisir un dossier</button><button class="fwbtn" data-fw="close">Fermer</button></div>';
+    } else if(S.phase === 'plan'){
+      var n = S.files.length;
+      h += '<div style="text-align:center"><span class="fwf">📂 ' + esc(S.root.name) + '</span></div><ul class="fws"><li class="ok"><span class="ic">✓</span><span><b>Lire les fichiers</b> — ' + n + ' fichier' + (n > 1 ? 's' : '') + ' trouvé' + (n > 1 ? 's' : '') + ' (lecture seule, sous-dossiers ignorés)</span></li></ul>';
+      h += '<div class="fwc" style="justify-content:flex-start"><label class="fwr"><input type="radio" name="fwm" value="mois"' + (S.mode === 'mois' ? ' checked' : '') + '> Ranger par mois</label><label class="fwr"><input type="radio" name="fwm" value="type"' + (S.mode === 'type' ? ' checked' : '') + '> Ranger par type</label><label class="fwr"><input type="radio" name="fwm" value="aucun"' + (S.mode === 'aucun' ? ' checked' : '') + '> Ne rien déplacer</label></div>';
+      var mv = S.moves; h += '<p style="margin:6px 0 2px;font-weight:600">Plan : ' + mv.filter(function(m){ return m.on; }).length + ' déplacement(s)</p><div class="fwl">' + (mv.length ? mv.map(function(m, i){ return '<div><input type="checkbox" data-fwm="' + i + '"' + (m.on ? ' checked' : '') + '> <span>' + esc(m.f.name) + ' → <b>' + esc(m.dir) + '/</b></span></div>'; }).join('') : '<div>Aucun déplacement prévu.</div>') + '</div>';
+      h += '<label class="fwr"><input type="checkbox" id="fw-tab"' + (S.tableOn ? ' checked' : '') + '> Créer le tableau récapitulatif (<b>Recapitulatif-dossier.xlsx</b>, nouveau fichier dans ce dossier)</label>';
+      h += '<div class="fwc"><button class="fwbtn p" data-fw="run">Valider et exécuter</button><button class="fwbtn" data-fw="pick">Autre dossier</button><button class="fwbtn" data-fw="close">Annuler</button></div>';
+    } else {
+      h += '<div style="text-align:center"><span class="fwf">📂 ' + esc(S.root.name) + '</span></div><ul class="fws">' + S.steps.map(function(s){ return '<li class="' + s.st + '"><span class="ic">' + (s.st === 'ok' ? '✓' : s.st === 'er' ? '!' : s.st === 'wa' ? '…' : '') + '</span><span>' + esc(s.t) + '</span></li>'; }).join('') + '</ul>';
+      if(S.ask) h += '<div class="fwn"><b>Conflit de nom :</b> « ' + esc(S.ask.name) + ' » existe déjà dans ' + esc(S.ask.dir) + '/. Rien n’a été écrasé.<div class="fwc"><button class="fwbtn" data-fw="ask:rename">Renommer (ajouter un numéro)</button><button class="fwbtn" data-fw="ask:skip">Ignorer ce fichier</button><button class="fwbtn" data-fw="ask:stop">Arrêter</button></div></div>';
+      h += '<p style="margin:6px 0 2px;font-weight:600">Journal</p><div class="fwl">' + (S.log.length ? S.log.map(function(l){ return '<div>' + esc(l) + '</div>'; }).join('') : '<div>—</div>') + '</div>';
+      h += '<div class="fwc">' + (S.busy ? '<button class="fwbtn" data-fw="stop">Arrêter</button>' : (S.made.length || S.did ? '<button class="fwbtn" data-fw="undo">Annuler les actions réalisées</button>' : '') + '<button class="fwbtn p" data-fw="close">Terminer</button>') + '</div>';
+    }
+    B.innerHTML = h;
+  }
+  function plan(){
+    var mv = [];
+    if(S.mode !== 'aucun') S.files.forEach(function(f){ mv.push({ f:f, dir:S.mode === 'mois' ? ymd(f.mtime) : cat(f.name), on:true }); });
+    S.moves = mv;
+  }
+  function pick(){
+    S.err = '';
+    window.showDirectoryPicker({ mode:'readwrite' }).then(function(h){ return scan(h); }).then(function(){ S.phase = 'plan'; S.mode = S.mode || 'mois'; plan(); draw(); }).catch(function(e){ if(e && e.name === 'AbortError') return; S.err = 'Impossible d’ouvrir ce dossier (' + ((e && e.name) || 'erreur') + ').'; S.phase = 'start'; draw(); });
+  }
+  function scan(h){
+    S.root = h; S.files = [];
+    return (async function(){
+      for await (var ent of h.values()){
+        if(ent.kind !== 'file' || ent.name.charAt(0) === '.') continue;
+        if(S.files.length >= 500) break;
+        var f = await ent.getFile(); S.files.push({ name:ent.name, size:f.size, mtime:f.lastModified, handle:ent });
+      }
+    })();
+  }
+  async function exists(dir, name){ try{ await dir.getFileHandle(name); return true; }catch(e){ return false; } }
+  function numbered(name, k){ var m = /^(.*?)(\.[^.]*)?$/.exec(name); return m[1] + ' (' + k + ')' + (m[2] || ''); }
+  function lg(t){ S.log.push(t); draw(); }
+  function waitAsk(name, dir){ return new Promise(function(res){ S.ask = { name:name, dir:dir, res:res }; draw(); }); }
+  async function moveFile(handle, srcName, srcDir, destDir, destName){
+    try{ if(typeof handle.move === 'function'){ await handle.move(destDir, destName); return 'move'; } }catch(e){}
+    var file = await handle.getFile(), nh = await destDir.getFileHandle(destName, { create:true }), w = await nh.createWritable();
+    try{ await w.write(file); await w.close(); }catch(e){ try{ await w.abort(); }catch(x){} try{ await destDir.removeEntry(destName); }catch(x){} throw e; }
+    var chk = await nh.getFile(); if(chk.size !== file.size){ try{ await destDir.removeEntry(destName); }catch(x){} throw new Error('Vérification de taille échouée'); }
+    await srcDir.removeEntry(srcName); return 'copy';
+  }
+  async function run(){
+    S.busy = true; S.stop = false; S.log = []; S.made = []; S.did = false; S.phase = 'run';
+    var act = S.moves.filter(function(m){ return m.on; }), doTab = S.tableOn;
+    S.steps = [{ t:'Lire les fichiers — ' + S.files.length + ' fichier(s)', st:'ok' }];
+    var sm = null; if(act.length){ sm = { t:'Ranger (' + (S.mode === 'mois' ? 'par mois' : 'par type') + ') — 0 / ' + act.length, st:'wa' }; S.steps.push(sm); }
+    var st = null; if(doTab){ st = { t:'Créer le tableau récapitulatif', st:'pe' }; S.steps.push(st); }
+    draw(); var done = 0, skipped = 0, dest = {};
+    try{
+      for(var i = 0; i < act.length; i++){
+        if(S.stop) break;
+        var m = act[i], dir = await S.root.getDirectoryHandle(m.dir, { create:true });
+        var finalName = m.f.name, k = 1, skip = false;
+        while(await exists(dir, finalName)){
+          var a = await waitAsk(finalName, m.dir); S.ask = null;
+          if(a === 'stop'){ S.stop = true; skip = true; break; }
+          if(a === 'skip'){ skip = true; skipped++; lg('Ignoré (conflit) : ' + m.f.name); break; }
+          finalName = numbered(m.f.name, ++k);
+        }
+        if(skip){ if(S.stop) break; continue; }
+        await moveFile(m.f.handle, m.f.name, S.root, dir, finalName);
+        S.did = true; S.made.push({ t:'move', from:m.f.name, dir:m.dir, to:finalName }); dest[m.f.name] = m.dir + '/' + finalName; done++;
+        sm.t = 'Ranger (' + (S.mode === 'mois' ? 'par mois' : 'par type') + ') — ' + done + ' / ' + act.length; lg('Déplacé : ' + m.f.name + ' → ' + m.dir + '/' + finalName);
+      }
+      if(sm) sm.st = S.stop ? 'er' : 'ok';
+      if(S.stop){ S.steps.forEach(function(s){ if(s.st === 'pe' || s.st === 'wa') s.st = 'er'; }); if(st) st.t += ' — interrompu'; lg('Arrêté : les étapes restantes n’ont pas été exécutées.'); }
+      else if(doTab){
+        st.st = 'wa'; draw();
+        var rows = [['Nom','Type','Taille','Modifié le','Emplacement']];
+        S.files.forEach(function(f){ var d = new Date(f.mtime); rows.push([f.name, cat(f.name), size(f.size), d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()), dest[f.name] || '(reste en place)']); });
+        var base = 'Recapitulatif-dossier', ex = window.XLSX ? '.xlsx' : '.csv', nm = base + ex, q = 1;
+        while(await exists(S.root, nm)) nm = base + ' (' + (++q) + ')' + ex;
+        var blob;
+        if(window.XLSX){ var ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch:40 },{ wch:16 },{ wch:10 },{ wch:12 },{ wch:36 }]; var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Récapitulatif'); blob = new Blob([XLSX.write(wb, { bookType:'xlsx', type:'array' })], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); }
+        else blob = new Blob(['﻿' + rows.map(function(r){ return r.map(function(c){ return '"' + String(c).replace(/"/g, '""') + '"'; }).join(';'); }).join('\n')], { type:'text/csv' });
+        var th = await S.root.getFileHandle(nm, { create:true }), tw = await th.createWritable(); await tw.write(blob); await tw.close();
+        S.did = true; S.made.push({ t:'create', name:nm }); st.st = 'ok'; lg('Créé : ' + nm);
+      }
+    }catch(e){ S.steps.forEach(function(s){ if(s.st === 'wa' || s.st === 'pe') s.st = 'er'; }); lg('Erreur : ' + ((e && e.message) || e) + ' — étapes suivantes non exécutées.'); }
+    S.busy = false; draw();
+  }
+  async function undo(){
+    if(S.busy) return; S.busy = true; S.log.push('— Annulation —'); draw();
+    var arr = S.made.slice().reverse(), left = [];
+    for(var i = 0; i < arr.length; i++){
+      var a = arr[i];
+      try{
+        if(a.t === 'create'){ await S.root.removeEntry(a.name); S.log.push('Retiré (fichier créé par HelpNaud) : ' + a.name); }
+        else {
+          var dir = await S.root.getDirectoryHandle(a.dir), fh = await dir.getFileHandle(a.to);
+          if(await exists(S.root, a.from)){ S.log.push('Non annulé (nom déjà pris) : ' + a.from); left.push(a); continue; }
+          await moveFile(fh, a.to, dir, S.root, a.from);
+          S.log.push('Remis en place : ' + a.from);
+        }
+      }catch(e){ S.log.push('Non annulé : ' + (a.from || a.name) + ' (' + ((e && e.message) || e) + ')'); left.push(a); }
+    }
+    var dirs = {}; arr.forEach(function(a){ if(a.dir) dirs[a.dir] = 1; });
+    for(var d in dirs){ try{ await S.root.removeEntry(d); S.log.push('Dossier vide retiré : ' + d); }catch(e){} }
+    S.made = left.reverse(); S.busy = false; draw();
+  }
+  B.addEventListener('click', function(e){
+    var t = e.target.closest('[data-fw]'); if(!t) return; var a = t.getAttribute('data-fw');
+    if(a === 'close') close(); else if(a === 'pick') pick(); else if(a === 'run') run(); else if(a === 'stop'){ S.stop = true; if(S.ask){ var r = S.ask.res; r('stop'); } } else if(a === 'undo') undo();
+    else if(a.indexOf('ask:') === 0 && S.ask){ S.ask.res(a.slice(4)); }
+  });
+  B.addEventListener('change', function(e){
+    var t = e.target;
+    if(t.name === 'fwm'){ S.mode = t.value; plan(); draw(); }
+    else if(t.hasAttribute('data-fwm')){ S.moves[+t.getAttribute('data-fwm')].on = t.checked; draw(); }
+    else if(t.id === 'fw-tab'){ S.tableOn = t.checked; }
+  });
+  M.addEventListener('click', function(e){ if(e.target === M && !S.busy) close(); });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && M.classList.contains('on') && !S.busy) close(); });
+  window.hnFolderWork = { open:open };
+  /* bouton d'accès dans Co-work */
+  function addBtn(){
+    var w = document.getElementById('cowork-tools-quicklaunch-wrap'); if(!w || document.getElementById('hnfw-open')) return;
+    var b = document.createElement('button'); b.type = 'button'; b.id = 'hnfw-open'; b.className = 'btn'; b.title = 'Travailler sur un dossier de votre ordinateur'; b.textContent = '📁 Dossier'; b.style.marginLeft = '6px'; b.addEventListener('click', open);
+    w.parentNode.insertBefore(b, w.nextSibling);
+  }
+  addBtn(); setTimeout(addBtn, 1500);
 })();
 </script>
 
