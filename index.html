@@ -3860,8 +3860,154 @@
           <span class="cowork-card-title">Interroger un fichier</span>
           <span class="cowork-card-desc">Joignez un PDF/Excel/CSV/image et posez des questions libres, sans rien enregistrer dans l'app.</span>
         </button>
+        <button type="button" class="cowork-card" data-tool="research">
+          <span class="cowork-icon">🧭</span>
+          <span class="cowork-card-title">Recherche complexe et documentaire</span>
+          <span class="cowork-card-desc">Croise le web, votre bibliothèque et vos fichiers ; rapport structuré avec sources citées, à archiver.</span>
+        </button>
         </div>
-      <div class="card cowork-panel" id="cowork-panel-draft" hidden>
+      <div class="card cowork-panel" id="cowork-panel-research" hidden>
+  <div class="cowork-panel-head"><h2>Recherche complexe et documentaire</h2></div>
+  <p class="hint" style="margin:0 0 10px">Posez une question de fond : HelpNaud croise plusieurs sources (web, bibliothèque, vos fichiers) et rédige un rapport structuré, avec les sources citées.</p>
+  <textarea id="rs-q" rows="4" placeholder="Ex. : Quelles sont les différences entre les régimes d’amortissement fiscal au Canada et en France pour une PME, et quelles pistes d’optimisation ?"></textarea>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:10px 0">
+    <label style="display:flex;gap:6px;align-items:center;margin:0">Niveau :
+      <select id="rs-mode"><option value="exec">Exécutif (synthèse courte)</option><option value="deep" selected>Approfondi (rapport détaillé)</option><option value="comp">Comparatif (tableau et recommandation)</option></select></label>
+    <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="rs-web" checked> 🌐 Web multi-sources</label>
+    <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="rs-lib" checked> 📚 Bibliothèque HelpNaud</label>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <button class="btn" id="rs-attach" type="button">📎 Joindre des fichiers (PDF, Excel/CSV, texte, image)</button>
+    <input type="file" id="rs-file" multiple accept=".pdf,.csv,.xlsx,.xls,.txt,.md,image/png,image/jpeg,image/webp,image/gif" hidden>
+    <span class="hint" style="margin:0">Jusqu’à 6 fichiers.</span>
+  </div>
+  <div id="rs-chips" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
+    <button class="btn primary" id="rs-go" type="button">Lancer la recherche</button>
+    <span class="hint" id="rs-cost" style="margin:0"></span>
+    <span class="copy-status" id="rs-status"></span>
+  </div>
+  <div id="rs-out" hidden style="margin-top:14px">
+    <div id="rs-body" style="line-height:1.55;font-size:14.5px"></div>
+    <div id="rs-meta" class="hint" style="margin-top:6px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn" id="rs-pdf" type="button">Télécharger PDF</button>
+      <button class="btn" id="rs-copy" type="button">Copier</button>
+      <button class="btn" id="rs-arch" type="button">📥 Archiver dans Bibliothèque</button>
+      <button class="btn" id="rs-new" type="button">Nouvelle recherche</button>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var $ = function(i){ return document.getElementById(i); };
+  if(!$('rs-go')) return;
+  var files = [], raw = '', title = '', busy = false;
+  var COST = { exec:2, deep:6, comp:3 };
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
+  function inl(t){ return esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'); }
+  function md(t){
+    var L = String(t || '').split('\n'), h = '', ul = false, i = 0;
+    function cl(){ if(ul){ h += '</ul>'; ul = false; } }
+    while(i < L.length){
+      var l = L[i];
+      if(/^\s*\|.*\|\s*$/.test(l) && i + 1 < L.length && /^\s*\|[\s:|-]+\|\s*$/.test(L[i + 1])){
+        cl(); var hd = l.trim().replace(/^\||\|$/g, '').split('|'), rows = []; i += 2;
+        while(i < L.length && /^\s*\|.*\|\s*$/.test(L[i])){ rows.push(L[i].trim().replace(/^\||\|$/g, '').split('|')); i++; }
+        h += '<div style="overflow:auto"><table style="border-collapse:collapse;margin:8px 0;font-size:13.5px"><thead><tr>' + hd.map(function(c){ return '<th style="border:1px solid var(--line);padding:5px 8px;text-align:left">' + inl(c.trim()) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.map(function(r){ return '<tr>' + r.map(function(c){ return '<td style="border:1px solid var(--line);padding:5px 8px">' + inl(c.trim()) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+        continue;
+      }
+      var m;
+      if((m = /^(#{1,4})\s+(.*)$/.exec(l))){ cl(); var lv = Math.min(4, m[1].length + 1); h += '<h' + lv + ' style="margin:14px 0 4px">' + inl(m[2]) + '</h' + lv + '>'; }
+      else if((m = /^\s*[-*•]\s+(.*)$/.exec(l)) || (m = /^\s*\d+[.)]\s+(.*)$/.exec(l))){ if(!ul){ h += '<ul style="margin:4px 0;padding-left:20px">'; ul = true; } h += '<li>' + inl(m[1]) + '</li>'; }
+      else if(!l.trim()){ cl(); }
+      else { cl(); h += '<p style="margin:6px 0">' + inl(l) + '</p>'; }
+      i++;
+    }
+    cl(); return h;
+  }
+  function cost(){ return 2 + ($('rs-web').checked ? 2 : 0) + ($('rs-mode').value === 'deep' ? 4 : 0); }
+  function paintCost(){ var n = cost(); $('rs-cost').textContent = '≈ ' + n + ' crédit' + (n > 1 ? 's' : '') + ' environ (recherche web +2, mode approfondi +4, pièces jointes en supplément). Une recherche longue peut prendre quelques minutes.'; }
+  function chips(){ $('rs-chips').innerHTML = files.map(function(f, i){ return '<span style="border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12.5px">' + esc(f.name) + ' <button type="button" data-rs-rm="' + i + '" style="border:0;background:none;cursor:pointer" aria-label="Retirer">×</button></span>'; }).join(''); paintCost(); }
+  function status(t){ $('rs-status').textContent = t || ''; }
+  function addFiles(list){
+    Array.prototype.forEach.call(list, function(f){
+      if(files.length >= 6){ status('Maximum 6 fichiers.'); return; }
+      if(files.some(function(x){ return x.name === f.name && x.size === f.size && x.lastModified === f.lastModified; })){ status('« ' + f.name + ' » est déjà joint.'); return; }
+      files.push(f);
+    }); chips();
+  }
+  function fileText(f){
+    var e = (/\.([^.]+)$/.exec(f.name) || [,''])[1].toLowerCase();
+    if(/^(png|jpe?g|webp|gif)$/.test(e) || /^image\//.test(f.type)) return Promise.resolve({ img:f });
+    if(e === 'pdf'){
+      if(!window.pdfjsLib) return Promise.resolve({ txt:'(PDF non lu : module indisponible)' });
+      return f.arrayBuffer().then(function(b){ return pdfjsLib.getDocument({ data:b }).promise; }).then(function(pdf){
+        var n = Math.min(pdf.numPages, 30), ps = [];
+        for(var i = 1; i <= n; i++) ps.push(pdf.getPage(i).then(function(p){ return p.getTextContent(); }).then(function(tc){ return tc.items.map(function(it){ return it.str; }).join(' '); }));
+        return Promise.all(ps).then(function(a){ return { txt:a.join('\n') }; });
+      }).catch(function(){ return { txt:'(PDF illisible)' }; });
+    }
+    if(/^(xlsx?|csv)$/.test(e) && window.XLSX){
+      return f.arrayBuffer().then(function(b){ var wb = XLSX.read(b, { type:'array' }); return { txt:wb.SheetNames.slice(0, 4).map(function(n){ return '[Feuille ' + n + ']\n' + XLSX.utils.sheet_to_csv(wb.Sheets[n]).split('\n').slice(0, 300).join('\n'); }).join('\n\n') }; }).catch(function(){ return { txt:'(tableau illisible)' }; });
+    }
+    return f.text().then(function(t){ return { txt:t }; }).catch(function(){ return { txt:'' }; });
+  }
+  function instr(mode){
+    var base = 'Tu rédiges un RAPPORT DE RECHERCHE documentaire en français, en Markdown, à partir des sources disponibles (recherche web, extraits de la bibliothèque HelpNaud, fichiers joints). N’invente aucune source, chiffre ni citation : si une information n’est pas vérifiable, dis-le. Cite les sources dans le texte quand elles existent. Signale les divergences entre sources et les limites. Pour toute question juridique, fiscale ou médicale, rappelle que ce n’est pas un avis professionnel.';
+    if(mode === 'exec') return base + ' FORMAT EXÉCUTIF (une page maximum) : ## Réponse en bref, ## Points clés (5 puces), ## Limites et prochaines étapes.';
+    if(mode === 'comp') return base + ' FORMAT COMPARATIF : ## Contexte, puis un tableau Markdown comparant les options ou sources selon des critères pertinents, ## Analyse des écarts, ## Recommandation, ## Limites.';
+    return base + ' FORMAT APPROFONDI : ## Synthèse, ## Contexte, ## Analyse détaillée (sous-sections), ## Divergences entre sources, ## Limites, ## Pistes à poursuivre.';
+  }
+  function go(){
+    if(busy) return; var q = $('rs-q').value.trim(); if(!q){ status('Décrivez d’abord votre question.'); return; }
+    if(!window.__hnAiCall){ status('IA indisponible : connectez-vous.'); return; }
+    var mode = $('rs-mode').value, useWeb = $('rs-web').checked, useLib = $('rs-lib').checked;
+    busy = true; $('rs-go').disabled = true; status('Recherche en cours… (jusqu’à quelques minutes)');
+    Promise.all(files.map(fileText)).then(function(parts){
+      var imgs = [], docs = [];
+      parts.forEach(function(p, i){ if(p.img) imgs.push(p.img); else if(p.txt) docs.push('--- Fichier : ' + files[i].name + ' ---\n' + p.txt.slice(0, 40000)); });
+      var lib = []; if(useLib && window.__hnLibSearch){ try{ lib = window.__hnLibSearch(q) || []; }catch(e){} }
+      var prompt = instr(mode) + '\n\nQUESTION :\n' + q;
+      if(lib.length) prompt += '\n\nEXTRAITS DE LA BIBLIOTHÈQUE HELPNAUD (à citer par leur titre) :\n' + lib.map(function(x){ return '- ' + x.t + ' : ' + x.x; }).join('\n');
+      if(docs.length) prompt += '\n\nFICHIERS JOINTS :\n' + docs.join('\n\n');
+      try{ localStorage.setItem('helpnaud_research_research', JSON.stringify({ deep:mode === 'deep', web:useWeb, multi:true, pub:false, adapted:'general', strict:false, spec:false, sources:['fichier', 'connaissances'].concat(useWeb ? ['web'] : []) })); }catch(e){}
+      return window.__hnAiCall(prompt, { modelTier:'mediane', researchView:'research', userQ:q, images:imgs.length ? imgs : undefined }, false).then(function(r){ return { r:r, lib:lib, nf:files.length }; });
+    }).then(function(x){
+      raw = (x.r && x.r.text) || ''; if(!raw.trim()) throw new Error('vide');
+      raw = raw.replace(/\n*HNWEBSEARCHBTN\s*$/, '');
+      title = (/^#+\s*(.+)$/m.exec(raw) || [, q])[1].slice(0, 70);
+      $('rs-body').innerHTML = md(raw);
+      $('rs-meta').textContent = 'Bibliothèque : ' + (x.lib.length ? x.lib.map(function(l){ return l.t; }).join(' · ') : 'aucun extrait pertinent') + ' · Fichiers joints : ' + x.nf + ' · Web : ' + (useWeb ? 'oui' : 'non');
+      $('rs-out').hidden = false; status(''); $('rs-out').scrollIntoView({ behavior:'smooth', block:'start' });
+    }).catch(function(e){ status('Recherche impossible' + (e && e.message && e.message !== 'vide' ? ' : ' + e.message : ' (réponse vide)') + '.'); }).then(function(){ busy = false; $('rs-go').disabled = false; });
+  }
+  function pdf(){
+    if(!(window.jspdf && window.jspdf.jsPDF)){ status('Module PDF non chargé : utilisez « Copier ».'); return; }
+    var d = new window.jspdf.jsPDF({ unit:'pt', format:'a4' }), W = 595 - 80, y = 50;
+    raw.split('\n').forEach(function(l){
+      var t = l.replace(/^#+\s*/, '').replace(/\*\*/g, '').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)'), hd = /^#/.test(l);
+      d.setFont('helvetica', hd ? 'bold' : 'normal'); d.setFontSize(hd ? 13 : 10.5);
+      d.splitTextToSize(t || ' ', W).forEach(function(s){ if(y > 790){ d.addPage(); y = 50; } d.text(s, 40, y); y += hd ? 18 : 14; });
+    });
+    d.save('recherche-' + new Date().toISOString().slice(0, 10) + '.pdf');
+  }
+  $('rs-attach').addEventListener('click', function(){ $('rs-file').click(); });
+  $('rs-file').addEventListener('change', function(e){ addFiles(e.target.files); e.target.value = ''; });
+  $('rs-chips').addEventListener('click', function(e){ var b = e.target.closest('[data-rs-rm]'); if(b){ files.splice(+b.getAttribute('data-rs-rm'), 1); chips(); } });
+  $('rs-mode').addEventListener('change', paintCost); $('rs-web').addEventListener('change', paintCost);
+  $('rs-go').addEventListener('click', go);
+  $('rs-pdf').addEventListener('click', pdf);
+  $('rs-copy').addEventListener('click', function(){ try{ navigator.clipboard.writeText(raw); status('Copié ✓'); }catch(e){ status('Copie impossible.'); } });
+  $('rs-arch').addEventListener('click', function(){
+    if(!raw.trim()) return; var t = window.prompt('Titre du document à archiver :', title); if(t === null) return;
+    if(window.__hnLibArchive && window.__hnLibArchive((t.trim() || title), raw)) status('Archivé dans la Bibliothèque ✓'); else status('Bibliothèque indisponible.');
+  });
+  $('rs-new').addEventListener('click', function(){ raw = ''; files = []; chips(); $('rs-q').value = ''; $('rs-out').hidden = true; status(''); $('rs-q').focus(); });
+  paintCost();
+})();
+</script>
+<div class="card cowork-panel" id="cowork-panel-draft" hidden>
         <div class="cowork-panel-head">
           <h2>Rédiger un document</h2>
           <div class="chat-info-wrap">
@@ -5236,9 +5382,9 @@
         <details class="collapsible" id="library-archive-details">
           <summary><h2>Mes documents</h2><svg class="collapsible-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
           <div class="collapsible-body">
-            <p class="hint">Documents générés avec Co-work et archivés ici pour les retrouver facilement.</p>
+            <p class="hint">Documents générés avec Consult et archivés ici pour les retrouver facilement.</p>
             <div class="library-grid" id="library-archive"></div>
-            <p class="hint" id="library-archive-empty" hidden>Aucun document archivé pour le moment. Depuis Co-work → « Rédiger un document », cliquez « Archiver dans Bibliothèque » après avoir généré un texte.</p>
+            <p class="hint" id="library-archive-empty" hidden>Aucun document archivé pour le moment. Depuis Consult → « Rédiger un document » ou Consult → « Recherche complexe et documentaire », cliquez « Archiver dans Bibliothèque » après avoir généré un texte.</p>
           </div>
         </details>
       </div>
@@ -17120,7 +17266,7 @@
   // appendChartToCoworkPptx, et les commandes "/" de Co-work Discussion), donc on y route
   // simplement vers Consult pour ces 3 outils plutôt que de dupliquer la logique d'ouverture à
   // chaque appelant.
-  var HSTAT_RELOCATED_TOOLS = ['draft','chart','query'];
+  var HSTAT_RELOCATED_TOOLS = ['draft','chart','query','research'];
   function openCoworkToolForced(tool){
     coworkActiveTool = null;
     recordCoworkRecentTool(tool);
@@ -34126,6 +34272,7 @@
     });
   });
 
+  window.__hnLibArchive = function(titre, texte){ if(!texte || !String(texte).trim()) return false; libraryArchivedDocs.push({ id:'ad_'+Date.now(), titre:String(titre || 'Document').slice(0, 90), texte:String(texte), createdOn:new Date().toISOString() }); persistLibraryState(); if(typeof renderLibrary === 'function') renderLibrary(); return true; };
   if(coworkDraftArchiveBtn) coworkDraftArchiveBtn.addEventListener('click', function(){
     var text = coworkDraftRawText;
     if(!text || !text.trim()){ showTempStatus(coworkDraftStatus, 'Aucun document à archiver.', 2200); return; }
@@ -42806,7 +42953,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-11k'];
+    var out = ['Version : fichiers-2026-12-11m'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -42841,7 +42988,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-11k · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-11m · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
@@ -52943,6 +53090,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
     { id:'sym',  t:'Caractères spéciaux', d:'Insérez un symbole', ic:['#94a0bb','#56627f','sym'], run:function(){ goAssistant(); clickId(zp() + 'symbols-btn'); } },
     { id:'cr-draft', only:'hstat', t:'Rédiger un document', d:'Outils de Consult : décrivez le texte à écrire', ic:['#5b97ff','#2858d4','doc'], run:function(){ consultTool('draft'); } },
     { id:'cr-chart', only:'hstat', t:'Créer un graphique', d:'Outils de Consult : visualisez vos données', ic:['#38d088','#12924f','chart'], run:function(){ consultTool('chart'); } },
+    { id:'cr-research', only:'hstat', t:'Recherche complexe et documentaire', d:'Outils de Consult : rapport sourcé (web, bibliothèque, fichiers)', ic:['#2d9c93','#16695f','deep'], run:function(){ consultTool('research'); } },
     { id:'cr-query', only:'hstat', t:'Interroger un fichier', d:'Outils de Consult : posez des questions à un PDF, Excel ou une image', ic:['#9a7bff','#5733d6','deep'], run:function(){ consultTool('query'); } }
   ];
   function itemsHtml(list, sel){
