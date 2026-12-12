@@ -4199,11 +4199,11 @@
 
       <div class="card db-panel" id="db-panel-docs" hidden>
         <h2>Documentation de base de données</h2>
-        <p class="hint">HelpNaud utilise une base de données hébergée (Supabase) pour les comptes, les crédits IA, l'équipe FGH-Colab, les liens partagés, les rendez-vous et, si vous l'activez, la synchronisation facultative de vos conversations (titres et messages texte). Vos dossiers de travail (transactions, budgets, documents) restent pour l'instant dans le stockage local (« localStorage ») de ce navigateur, sur cet appareil. Voici le schéma de ces données locales.</p>
+        <p class="hint">HelpNaud utilise une base de données hébergée (Supabase) pour les comptes, les crédits IA, l'équipe FGH-Colab, les liens partagés, les rendez-vous, la synchronisation de vos conversations (titres, messages texte et pièces jointes) et la synchronisation de vos données de travail (dossiers, catalogues, tâches, fiche entreprise, projets). Cette synchronisation est liée à votre compte : elle s'active automatiquement à la connexion et vous pouvez la désactiver dans Réglages. Une copie de travail reste dans le stockage local (« localStorage ») de ce navigateur, pour que HelpNaud fonctionne aussi hors ligne. Voici le schéma de ces données locales.</p>
         <div id="db-docs-schema"></div>
         <div class="card" style="margin-top:16px; background:var(--accent-soft); border-color:var(--accent);">
-          <h3 style="margin:0 0 6px;">À venir — synchronisation de vos dossiers</h3>
-          <p class="hint" style="margin:0;">La synchronisation de ces dossiers de travail vers la base hébergée, pour un accès depuis plusieurs appareils, est prévue. <strong>Ceci n'est pas encore fonctionnel</strong> — c'est une planification, pas une fonctionnalité active. Le schéma ci-dessus est un bon point de départ : chaque dossier deviendrait une table « transactions » liée à un compte, avec les mêmes colonnes qu'aujourd'hui.</p>
+          <h3 style="margin:0 0 6px;">Synchronisation de vos dossiers — active</h3>
+          <p class="hint" style="margin:0;">Vos dossiers de travail sont synchronisés avec la base hébergée : vous les retrouvez sur tous vos appareils connectés au même compte. La fusion se fait <strong>élément par élément</strong> (un dossier = un élément) : modifier le dossier A ici et le dossier B ailleurs ne perd rien. Si le même élément est modifié des deux côtés, la version la plus récente l'emporte et l'autre est gardée de côté. Les changements venus d'ailleurs sont appliqués au démarrage ou sur demande (bandeau « Actualiser »), jamais pendant que vous travaillez. Les conversations Chat, Co-work et Consult suivent le même principe ; les conversations F-i-Stat restent privées et ne sont jamais synchronisées. Le schéma ci-dessus décrit les données locales ; côté serveur, chaque élément est lié à votre compte.</p>
         </div>
       </div>
 
@@ -42806,7 +42806,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-11j'];
+    var out = ['Version : fichiers-2026-12-11k'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -42841,7 +42841,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-11j · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-11k · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
