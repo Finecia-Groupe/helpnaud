@@ -42806,7 +42806,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-11h'];
+    var out = ['Version : fichiers-2026-12-11i'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -42841,7 +42841,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-11h · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-11i · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
@@ -51742,7 +51742,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
 (function(){
   'use strict';
   var PK = 'helpnaud_prof_prefs', FK = 'helpnaud_focus', PH = 'helpnaud_user_photo';
-  var SECS = [['profil','👤','Profil'],['factu','💳','Facturation'],['usage','📊','Utilisation'],['notif','🔔','Notifications'],['compte','🪪','Compte'],['parental','👨‍👩‍👧','Contrôle parental'],['confiance','🤝','Contact de confiance'],['temps','⏱️','Temps et concentration'],['perso','✍️','Personnalisation'],['conf','🔒','Confidentialité'],['arch','🗃️','Chats archivés'],['stock','💾','Stockage'],['gest','🗂️','Gestion des données'],['cook','🍪','Cookies'],['mkt','📣','Confidentialité marketing'],['liens','🔗','Liens partagés'],['comp','🐾','Compagnons'],['capa','✨','Capacités'],['code','🧑‍💻','Code'],['conn','🧩','Connecteurs'],['voix','🎙️','Voix et dictée'],['nav','🌐','Navigateur pour les liens'],['hapt','📳','Retour haptique'],['look','🎨','Apparence'],['proj','📺','Projection'],['clav','⌨️','Clavier HelpNaud'],['aide','🛟','Aide'],['lang','🌐','Langue'],['logout','↪','Se déconnecter']];
+  var SECS = [['profil','👤','Profil'],['factu','💳','Facturation'],['usage','📊','Utilisation'],['notif','🔔','Notifications'],['compte','🪪','Compte'],['parental','👨‍👩‍👧','Contrôle parental'],['confiance','🤝','Contact de confiance'],['bien','🌿','Bien-être et vie'],['perso','✍️','Personnalisation'],['conf','🔒','Confidentialité'],['arch','🗃️','Chats archivés'],['stock','💾','Stockage'],['gest','🗂️','Gestion des données'],['cook','🍪','Cookies'],['mkt','📣','Confidentialité marketing'],['liens','🔗','Liens partagés'],['comp','🐾','Compagnons'],['capa','✨','Capacités'],['code','🧑‍💻','Code'],['conn','🧩','Connecteurs'],['voix','🎙️','Voix et dictée'],['nav','🌐','Navigateur pour les liens'],['hapt','📳','Retour haptique'],['look','🎨','Apparence'],['proj','📺','Projection'],['clav','⌨️','Clavier HelpNaud'],['aide','🛟','Aide'],['lang','🌐','Langue'],['logout','↪','Se déconnecter']];
   var cur = 'profil', root = null, invite = false, usageTab = 'apercu', famOpen = '', trustOpen = false, famMode = 'email', fam = null, famLoading = false, famSel = '', EPF = '/.netlify/functions/family', peEdit = '', peMem = false, PE = 'helpnaud_perso', PHR = 'helpnaud_refphotos';
   var loadingB = false, billing = null, EPB = '/.netlify/functions/stripe-checkout';
   function bapi(body){ return Promise.resolve(window.__hnAiToken ? window.__hnAiToken() : null).then(function(tk){ if(!tk) return { ok:false, message:'Connectez-vous pour continuer.' }; return fetch(EPB, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + tk }, body:JSON.stringify(body) }).then(function(r){ return r.json().catch(function(){ return {}; }); }).catch(function(){ return { ok:false, message:'Connexion impossible. Vérifiez votre réseau.' }; }); }); }
@@ -51913,6 +51913,28 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
     keys.forEach(function(k){ try{ localStorage.removeItem(k); n++; }catch(e){} });
     return n;
   }
+  /* ----- Rétrospective : bilan périodique généré à la demande, avec accord explicite ----- */
+  var RK = 'helpnaud_retro', retroBusy = false, retroPer = 'mois';
+  var RP = { semaine:['la semaine', 7], mois:['le mois', 31], annee:['l’année', 366] };
+  function retroLoad(){ return J(RK, null); }
+  function retroOn(){ var o = peGet(); return o.mem !== false && !!o.retro; }
+  function retroSource(days){
+    var since = Date.now() - days * 86400000, rows = [];
+    dsAll().filter(function(x){ return !x.archived || true; }).forEach(function(x){ if(x.upd && x.upd >= since){ var f = (x.rec.messages || []).filter(function(m){ return m && m.role === 'user' && typeof m.content === 'string'; })[0]; rows.push({ t:String(x.title || '').slice(0, 80), q:f ? f.content.replace(/\s+/g, ' ').slice(0, 110) : '', d:x.upd, sp:x.label }); } });
+    rows.sort(function(a, b){ return b.d - a.d; }); return rows.slice(0, 40);
+  }
+  function retroGen(){
+    if(retroBusy || !window.__hnAiCall) return; var per = RP[retroPer] || RP.mois, src = retroSource(per[1]), o = peGet();
+    if(!src.length){ toast('Aucune conversation sur cette période : rien à résumer.'); return; }
+    retroBusy = true; render();
+    var ctx = (o.notes.length ? 'Éléments mémorisés par l’utilisateur : ' + o.notes.slice(0, 10).map(function(n){ return n.t; }).join(' ; ') + '. ' : '');
+    var lines = src.map(function(r){ return '- [' + r.sp + ', ' + new Date(r.d).toLocaleDateString('fr-CA') + '] ' + r.t + (r.q ? ' — ' + r.q : ''); }).join('\n');
+    window.__hnAiCall('Tu rédiges une « Rétrospective » bienveillante et concrète pour un utilisateur de HelpNaud, sur ' + per[0] + ' écoulé(e), à partir UNIQUEMENT des titres et extraits ci-dessous ; n’invente rien. ' + ctx + 'Conversations :\n' + lines + '\n\nRéponds uniquement avec un objet JSON : {"resume":"2 à 3 phrases","themes":["3 à 5 sujets récurrents"],"avancees":["2 à 4 choses menées à bien ou avancées"],"pistes":["2 à 4 idées à poursuivre"]}. Français, ton chaleureux, sans émoji.', { modelTier:'mediane' }, true).then(function(r){
+      var d = r && r.data; if(!d || typeof d !== 'object') throw new Error('format');
+      var cl = function(a){ return (Array.isArray(a) ? a : []).filter(function(x){ return typeof x === 'string'; }).map(function(x){ return x.slice(0, 220); }).slice(0, 6); };
+      S(RK, { at:Date.now(), per:retroPer, n:src.length, resume:String(d.resume || '').slice(0, 700), themes:cl(d.themes), avancees:cl(d.avancees), pistes:cl(d.pistes) });
+    }).catch(function(){ toast('Rétrospective indisponible pour le moment.'); }).then(function(){ retroBusy = false; if(cur === 'retro') render(); });
+  }
   function exportData(){
     var out = { exporte_le:new Date().toISOString(), portee:'Données et préférences enregistrées sur cet appareil', donnees:{} };
     try{ for(var i = 0; i < localStorage.length; i++){ var k = localStorage.key(i); if(!/^(helpnaud|hn_|hn-)/i.test(k)) continue; if(/token|secret|pin|auth|password|key|sb-/i.test(k)) continue; var v = localStorage.getItem(k); try{ out.donnees[k] = JSON.parse(v); }catch(e){ out.donnees[k] = v; } } }catch(e){}
@@ -52059,9 +52081,27 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
       }
     } else if(k === 'perso'){
       h += persoHtml();
+    } else if(k === 'bien'){
+      h += '<h3>Bien-être et vie</h3><p class="hint">Des outils pour prendre du recul et préserver votre concentration.</p>';
+      h += '<div class="hnp-row"><div class="hnp-l"><b>⏱️ Temps et concentration</b><small>Rappels de pause et mode concentration.</small></div><button type="button" class="btn" data-hnp-go="temps">Ouvrir ›</button></div>';
+      h += '<div class="hnp-row"><div class="hnp-l"><b>🌅 Rétrospective</b><small>Un bilan de vos conversations sur la semaine, le mois ou l’année.</small></div><button type="button" class="btn" data-hnp-go="retro">Ouvrir ›</button></div>';
+    } else if(k === 'retro'){
+      var rv = retroLoad(), ron = retroOn();
+      h += '<div class="hnp-row" style="border-top:0"><button type="button" class="btn" data-hnp-go="bien">‹ Retour</button>' + (ron && rv ? '<button type="button" class="btn hnp-danger" data-hnp-rt="del">Supprimer</button>' : '') + '</div><h3>Rétrospective</h3>';
+      if(!ron){
+        h += '<div style="text-align:center;padding:28px 8px"><div style="font-size:42px">🧠</div><h4>Activer la mémoire pour utiliser Rétrospective</h4><p class="hint">Autoriser HelpNaud à utiliser vos éléments mémorisés ainsi que les titres et le début de vos conversations (Chat, Co-work et Consult) pour établir des bilans. Rien n’est envoyé tant que vous ne demandez pas de bilan. <a href="' + helpUrl('memoire') + '" target="_blank" rel="noopener">En savoir plus</a>.</p><button type="button" class="btn primary" data-hnp-rt="on">Activer la mémoire</button></div>';
+      } else {
+        h += '<p class="hint">Génère un bilan à partir des titres et extraits de vos conversations de la période (1 crédit). Le bilan est enregistré uniquement sur cet appareil.</p>';
+        h += '<div class="hnp-row"><div class="hnp-l"><b>Période</b></div><select id="hnp-rt-per" style="border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:var(--surface)"><option value="semaine"' + (retroPer === 'semaine' ? ' selected' : '') + '>Semaine</option><option value="mois"' + (retroPer === 'mois' ? ' selected' : '') + '>Mois</option><option value="annee"' + (retroPer === 'annee' ? ' selected' : '') + '>Année</option></select><button type="button" class="btn primary" data-hnp-rt="gen"' + (retroBusy ? ' disabled' : '') + '>' + (retroBusy ? '… Génération' : 'Générer le bilan · 1 crédit') + '</button></div>';
+        if(rv){
+          var li = function(a){ return a && a.length ? '<ul>' + a.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''; };
+          h += '<div class="hnp-box2"><small>Bilan de ' + esc((RP[rv.per] || RP.mois)[0]) + ' · ' + new Date(rv.at).toLocaleDateString('fr-CA') + ' · ' + (rv.n || 0) + ' conversation' + ((rv.n || 0) > 1 ? 's' : '') + '</small><p>' + esc(rv.resume) + '</p>' + (rv.themes && rv.themes.length ? '<b>Sujets récurrents</b>' + li(rv.themes) : '') + (rv.avancees && rv.avancees.length ? '<b>Avancées</b>' + li(rv.avancees) : '') + (rv.pistes && rv.pistes.length ? '<b>Pistes à poursuivre</b>' + li(rv.pistes) : '') + '</div>';
+        } else h += '<p class="hint">Aucun bilan pour le moment.</p>';
+        h += '<div class="hnp-row"><div class="hnp-l"><b>Autoriser Rétrospective</b><small>Retirez l’accord pour désactiver la fonction (le bilan enregistré est alors supprimé).</small></div><button type="button" class="btn" data-hnp-rt="off">Désactiver</button></div>';
+      }
     } else if(k === 'temps'){
       var c = focusCfg(), dl = ['D','L','M','M','J','V','S'];
-      h += '<h3>Temps et concentration</h3><p class="hint">Réglages enregistrés sur cet appareil.</p>';
+      h += '<div class="hnp-row" style="border-top:0"><button type="button" class="btn" data-hnp-go="bien">‹ Retour</button></div><h3>Temps et concentration</h3><p class="hint">Réglages enregistrés sur cet appareil.</p>';
       h += '<div class="hnp-row"><div class="hnp-l">Rappels de pause<small>Un message toutes les ' + c.every + ' minutes d’utilisation active.</small></div>' + sw('hnp-pause', c.pause) + '</div>';
       h += '<div class="hnp-row"><div class="hnp-l">Intervalle (minutes)</div><input type="number" id="hnp-every" min="15" max="180" step="5" value="' + c.every + '" style="width:90px"></div>';
       h += '<div class="hnp-row"><div class="hnp-l">Heures silencieuses<small>Aucun rappel de pause pendant ces heures.</small></div>' + sw('hnp-quiet', c.quiet) + '</div>';
@@ -52327,7 +52367,7 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
     h += '<small>Messages</small><div style="font-size:28px;font-weight:700">' + c2.total + '</div>' + (c2.empty ? '<p class="hint">Aucun message sur cette période.</p>' : c2.svg + c2.leg);
     return h;
   }
-  var PE_DEF = { quick:false, sugg:true, hist:true, voice:true, lib:true, conn:false, loc:true, train:false, mkmeas:false, mkperso:false, ckmeas:false, ckpub:false };
+  var PE_DEF = { quick:false, sugg:true, hist:true, voice:true, lib:true, conn:false, loc:true, train:false, mkmeas:false, mkperso:false, ckmeas:false, ckpub:false, retro:false };
   function peOn(k){ var o = peGet(); return o[k] === undefined ? PE_DEF[k] : !!o[k]; }
   function peGet(){ var o = J(PE, {}); if(!o || typeof o !== 'object') o = {}; if(!Array.isArray(o.notes)) o.notes = []; if(o.mem === undefined) o.mem = true; return o; }
   var peTimer = 0;
@@ -52440,14 +52480,14 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
   }
   function render(){
     if(!root) return;
-    root.querySelector('.hnp-nav').innerHTML = SECS.map(function(s){ if(s[0] === 'logout'){ var inn = signedIn(); return '<button type="button" data-hnp-sec="logout" class="hnp-logout"><span>' + (inn ? '↪' : '↩') + '</span><span>' + (inn ? 'Se déconnecter' : 'Se connecter') + '</span></button>'; } return '<button type="button" data-hnp-sec="' + s[0] + '" class="' + (s[0] === (cur === 'modules' ? 'factu' : cur) && root.getAttribute('data-m') !== 'list' ? 'on' : (s[0] === (cur === 'modules' ? 'factu' : cur) && window.innerWidth > 860 ? 'on' : '')) + '"><span>' + s[1] + '</span><span>' + s[2] + '</span><span class="hnp-chev">›</span></button>'; }).join('');
+    root.querySelector('.hnp-nav').innerHTML = SECS.map(function(s){ if(s[0] === 'logout'){ var inn = signedIn(); return '<button type="button" data-hnp-sec="logout" class="hnp-logout"><span>' + (inn ? '↪' : '↩') + '</span><span>' + (inn ? 'Se déconnecter' : 'Se connecter') + '</span></button>'; } return '<button type="button" data-hnp-sec="' + s[0] + '" class="' + (s[0] === (cur === 'modules' ? 'factu' : (cur === 'temps' || cur === 'retro') ? 'bien' : cur) && root.getAttribute('data-m') !== 'list' ? 'on' : (s[0] === (cur === 'modules' ? 'factu' : (cur === 'temps' || cur === 'retro') ? 'bien' : cur) && window.innerWidth > 860 ? 'on' : '')) + '"><span>' + s[1] + '</span><span>' + s[2] + '</span><span class="hnp-chev">›</span></button>'; }).join('');
     if(cur === 'factu' && billing === null && !loadingB){ loadingB = true; loadBilling(); setTimeout(function(){ loadingB = false; }, 8000); }
     if((cur === 'parental' || cur === 'confiance') && fam === null && signedIn()) loadFam();
     if(cur === 'usage' && stat === null && signedIn()) loadStats();
     root.querySelector('.hnp-pane').innerHTML = secHtml(cur);
     if(root.querySelector('[data-rot]')) startRot();
     try{ var ce = $('hnp-country'), re = $('hnp-region'); if(ce && re && window.__hnGeo){ window.__hnGeo.bind(ce, re); } }catch(e){}
-    var t = root.querySelector('.hnp-head h2'); var s = SECS.filter(function(x){ return x[0] === cur; })[0] || (cur === 'modules' ? ['modules', '', 'Modules'] : null);
+    var t = root.querySelector('.hnp-head h2'); var s = SECS.filter(function(x){ return x[0] === cur; })[0] || (cur === 'modules' ? ['modules', '', 'Modules'] : cur === 'temps' ? ['temps', '', 'Temps et concentration'] : cur === 'retro' ? ['retro', '', 'Rétrospective'] : null);
     t.textContent = (root.getAttribute('data-m') === 'det' && s) ? s[2] : 'Paramètres';
   }
   function build(){
@@ -52528,10 +52568,18 @@ body.hn-voice-off .mic-btn, body.hn-voice-off .voicemode-toggle-btn, body.hn-voi
     var lgTries = 0; (function lgWait(){ if(signedIn() || ++lgTries > 27){ doLogout(); return; } setTimeout(lgWait, 300); })();
   } }catch(e){}
   function onClick(e){
-    var t = e.target.closest('[data-hnp],[data-hnp-theme],[data-hnp-sec],[data-hnp-mod],[data-hnp-day],[data-hnp-copy],[data-hnp-off],[data-hnp-go],[data-hnp-tab],[data-hnp-fam],[data-hnp-fa],[data-hnp-st],[data-hnp-pe],[data-hnp-selb],[data-hnp-selo],[data-hnp-act],[data-hnp-cp],[data-hnp-ds]'); if(!t){ closeSel(); return; }
+    var t = e.target.closest('[data-hnp],[data-hnp-theme],[data-hnp-sec],[data-hnp-mod],[data-hnp-day],[data-hnp-copy],[data-hnp-off],[data-hnp-go],[data-hnp-tab],[data-hnp-fam],[data-hnp-fa],[data-hnp-st],[data-hnp-pe],[data-hnp-selb],[data-hnp-selo],[data-hnp-act],[data-hnp-cp],[data-hnp-ds],[data-hnp-rt]'); if(!t){ closeSel(); return; }
     if(t.hasAttribute('data-hnp-selb') || t.hasAttribute('data-hnp-selo')){ selAct(t); return; }
     if(t.hasAttribute('data-hnp-cp')){ if(acctId && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(acctId).then(function(){ toast('Identifiant copié.'); }); return; }
     if(t.hasAttribute('data-hnp-act')){ var ac = t.getAttribute('data-hnp-act'); if(ac === 'export') exportData(); else if(ac === 'passkey') toast('Les clés d’accès arrivent bientôt.'); else if(ac === 'lib'){ closePanel(); var lb = document.querySelector('.nav-btn[data-view="library"]'); if(lb) lb.click(); } else if(ac === 'fb'){ closePanel(); var fb = document.getElementById('btn-feedback'); if(fb) fb.click(); } return; }
+    if(t.hasAttribute('data-hnp-rt')){
+      var rtv = t.getAttribute('data-hnp-rt');
+      if(rtv === 'on'){ var oo = peGet(); oo.mem = true; oo.retro = true; pePut(oo); toast('Mémoire activée pour Rétrospective.'); render(); return; }
+      if(rtv === 'off'){ var o3 = peGet(); o3.retro = false; pePut(o3); try{ localStorage.removeItem(RK); }catch(e){} toast('Rétrospective désactivée.'); render(); return; }
+      if(rtv === 'del'){ if(!confirm('Supprimer le bilan enregistré ?')) return; try{ localStorage.removeItem(RK); }catch(e){} toast('Bilan supprimé.'); render(); return; }
+      if(rtv === 'gen'){ var se = document.getElementById('hnp-rt-per'); if(se) retroPer = se.value; retroGen(); return; }
+      return;
+    }
     if(t.hasAttribute('data-hnp-ds')){
       var dv = t.getAttribute('data-hnp-ds');
       if(dv === 'archall'){ var na = dsAll().filter(function(x){ return !x.archived; }); if(!na.length){ toast('Aucun chat à archiver.'); return; } if(!confirm('Archiver ' + na.length + ' conversation' + (na.length > 1 ? 's' : '') + ' ? Vous pourrez les restaurer dans « Chats archivés ».')) return; var d1 = dsSetArch(na, true); toast(d1 + ' conversation' + (d1 > 1 ? 's' : '') + ' archivée' + (d1 > 1 ? 's' : '') + '.'); render(); return; }
