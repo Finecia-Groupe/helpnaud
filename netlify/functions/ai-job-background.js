@@ -34,7 +34,12 @@ exports.handler = async function (event) {
     let lastW = 0, pending = null, writing = false;
     const flushP = async () => { if (writing || pending == null) return; writing = true; const txt = pending; pending = null; try { await patch(id, '&status=eq.running', { partial: txt.slice(-60000) }); } catch (e) {} writing = false; if (pending != null && Date.now() - lastW > 1200) { lastW = Date.now(); flushP(); } };
     const onPartial = (txt) => { pending = txt; if (Date.now() - lastW > 1200) { lastW = Date.now(); flushP(); } };
-    const res = await ai.run({ httpMethod: 'POST', headers: {}, body: '' }, { bg: true, uid: job.user_id, body: job.body, onPartial });
+    /* Journal d'activité : étapes réelles (pièces jointes, recherche web, rédaction) écrites dans « steps » (colonne facultative : si absente, on l'ignore). */
+    const steps = []; let stepsOk = true;
+    const pushSteps = async () => { if (!stepsOk) return; try { await patch(id, '&status=eq.running', { steps: steps.slice(-12) }); } catch (e) { stepsOk = false; } };
+    const onStep = (k, d) => { if (k !== 'search_done' && steps.some(x => x.k === k)) return; steps.push({ k, at: Date.now(), d: d || null }); pushSteps(); };
+    const onPartial2 = (txt) => { if (!steps.some(x => x.k === 'write')) onStep('write', {}); onPartial(txt); };
+    const res = await ai.run({ httpMethod: 'POST', headers: {}, body: '' }, { bg: true, uid: job.user_id, body: job.body, onPartial: onPartial2, onStep });
     let out = null; try { out = JSON.parse(res.body || '{}'); } catch (e) { out = {}; }
     const ok = res.statusCode === 200 && out && typeof out.text === 'string';
     /* La réponse rejoint la conversation côté serveur AVANT « done » : tous les appareils du compte la reçoivent, même si l'onglet d'origine est fermé. */
