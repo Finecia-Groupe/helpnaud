@@ -5407,9 +5407,9 @@
   <h2>En savoir plus sur Top</h2>
   <p style="margin:0;color:var(--muted,#667)">Top est l’assistant d’accueil de HelpNaud. Voici, clairement, ce qu’il fait, ce qu’il ne fait pas, et ce qui arrive à vos données.</p>
   <h3>Ce que Top fait aujourd’hui</h3>
-  <ul><li>Résumer ou comparer des documents que vous joignez (PDF, Word, Excel, images).</li><li>Créer des tableaux Excel avec des formules.</li><li>Concevoir un site vitrine avec H-Web : aperçu, modifications, puis téléchargement du site (HTML, ZIP, PNG ou PDF) ou publication sur Netlify lorsqu’elle est activée sur votre compte.</li><li>Préparer le brouillon d’une demande : résiliation, devis, courrier, comparaison d’options de voyage.</li><li>Vous orienter vers les fonctions de HelpNaud : Rétrospective, rappels de pause, travail sur un dossier de votre ordinateur — quand elles sont disponibles pour vous.</li></ul>
+  <ul><li>Résumer ou comparer des documents que vous joignez (PDF, Word, Excel, images).</li><li>Créer des tableaux Excel avec des formules.</li><li>Concevoir un site vitrine avec H-Web : aperçu, modifications, puis téléchargement du site (HTML, ZIP, PNG ou PDF) ou publication sur Netlify ou Cloudflare Pages lorsqu’elle est activée sur votre compte.</li><li>Préparer le brouillon d’une demande : résiliation, devis, courrier, comparaison d’options de voyage.</li><li>Vous orienter vers les fonctions de HelpNaud : Rétrospective, rappels de pause, travail sur un dossier de votre ordinateur — quand elles sont disponibles pour vous.</li></ul>
   <h3>Ce que Top ne fait pas encore</h3>
-  <ul><li>Publier directement chez d’autres hébergeurs que Netlify (bientôt) ou acheter un nom de domaine : pour l’instant, vous téléchargez le site et l’installez chez votre hébergeur.</li><li>Il n’envoie aucun message, ne contacte personne, ne résilie rien et ne réserve rien à votre place : il prépare, vous agissez.</li><li>L’envoi, la prise de rendez-vous ou la réservation passeront plus tard par des intégrations avec des services. Avant toute action de ce type, Top présentera les détails et vous demandera de confirmer ; le résultat ne sera affiché qu’une fois confirmé par le service concerné.</li></ul>
+  <ul><li>Publier directement chez d’autres hébergeurs que Netlify et Cloudflare Pages (bientôt) ou acheter un nom de domaine : pour l’instant, vous téléchargez le site et l’installez chez votre hébergeur.</li><li>Il n’envoie aucun message, ne contacte personne, ne résilie rien et ne réserve rien à votre place : il prépare, vous agissez.</li><li>L’envoi, la prise de rendez-vous ou la réservation passeront plus tard par des intégrations avec des services. Avant toute action de ce type, Top présentera les détails et vous demandera de confirmer ; le résultat ne sera affiché qu’une fois confirmé par le service concerné.</li></ul>
   <h3>Vos données et vos choix</h3>
   <ul><li>Vos messages sont transmis au fournisseur d’IA uniquement pour produire la réponse.</li><li>La <b>mémoire</b> est facultative : vous l’activez ou la coupez dans Paramètres.</li><li>Les <b>applications connectées</b> ne sont utilisées qu’avec votre autorisation, réglable dans Paramètres › Connecteurs.</li><li>Vos conversations sont synchronisées avec votre compte, sauf F-i-Stat qui reste privé ; vous pouvez tout archiver ou supprimer dans Paramètres › Gestion des données.</li><li>Pour le détail des règles, consultez la page Confidentialité.</li></ul>
   <h3>À savoir</h3>
@@ -5481,7 +5481,7 @@
       { t:'✍️ Demandes et courriers', d:'Résiliation, demande de devis (plombier, mécanicien), recherche d’un avocat ou d’un comptable agréé : Top prépare le texte et la liste de questions à poser.', ex:[EX_B[0], EX_B[2], ['Aide-moi à trouver un comptable agréé', 'Aide-moi à choisir un comptable agréé : critères à vérifier, questions à poser lors du premier appel, et message de première prise de contact. Ne contacte personne : donne-moi seulement le texte.']], ext:true },
       { t:'✈️ Voyage', d:'Compare des options (dates, budget, avantages, pièges) et prépare une liste de vérifications.', ex:[EX_B[1]], ext:true }
     ];
-    c.push({ t:'🌐 Site web (H-Web)', d:'Conçoit un site vitrine à partir de la description de votre entreprise : aperçu, modifications, puis téléchargement (HTML, ZIP, PNG ou PDF). Publication sur Netlify (si activée sur votre compte) ou chez votre hébergeur.', act:['Ouvrir H-Web', 'web'], ex:[EX_W] });
+    c.push({ t:'🌐 Site web (H-Web)', d:'Conçoit un site vitrine à partir de la description de votre entreprise : aperçu, modifications, puis téléchargement (HTML, ZIP, PNG ou PDF). Publication sur Netlify ou Cloudflare Pages (si activée sur votre compte) ou chez votre hébergeur.', act:['Ouvrir H-Web', 'web'], ex:[EX_W] });
     if(hasRetro()) c.push({ t:'🌅 Rétrospective', d:'Un bilan de vos conversations sur la semaine, le mois ou l’année.', act:['Ouvrir', 'retro'] });
     if(hasRapp()) c.push({ t:'⏱️ Rappels de pause', d:'Rappels réguliers pour préserver votre concentration.', act:['Ouvrir', 'rapp'] });
     if(hasDir()) c.push({ t:'📁 Dossier de l’ordinateur', d:'Range un dossier par mois ou par type et crée un tableau récapitulatif, après votre validation.', act:['Ouvrir', 'dir'] });
@@ -43301,7 +43301,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-13c'];
+    var out = ['Version : fichiers-2026-12-13d'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -43336,7 +43336,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-13c · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-13d · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
@@ -58513,9 +58513,14 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     </div>
 
     <div class="hwp-c" id="hwp-other">
-      <h3>Connecter un autre hébergeur <span class="hwp-tag">Bientôt</span></h3>
-      <p class="hwp-n">Nous ajouterons progressivement des intégrations pour publier et mettre à jour le site directement depuis H-Web. Aucune n’est disponible aujourd’hui : dites-nous quel hébergeur vous utilisez, nous commencerons par le plus demandé.</p>
-      <div class="hwp-r"><select id="hwp-host" aria-label="Votre hébergeur"><option value="">Choisir mon hébergeur…</option><option>Hostinger</option><option>OVHcloud</option><option>GoDaddy</option><option>Cloudflare Pages</option><option>Vercel</option><option>GitHub Pages</option><option>WordPress.com</option><option value="autre">Autre</option></select>
+      <h3>Connecter un autre hébergeur</h3>
+      <p class="hwp-n">Publiez et mettez à jour le site directement depuis H-Web. Cloudflare Pages est le premier hébergeur disponible ; d’autres s’ajouteront progressivement.</p>
+      <div style="border:1px solid var(--line,#ddd);border-radius:12px;padding:12px 14px;margin-top:8px">
+        <h3 style="font-size:15px">Cloudflare Pages</h3>
+        <div id="hwp-cf-body"></div>
+      </div>
+      <p class="hwp-n" style="margin-top:12px">Un autre hébergeur ? Dites-nous lequel vous utilisez : nous commencerons par le plus demandé <span class="hwp-tag">Bientôt</span></p>
+      <div class="hwp-r"><select id="hwp-host" aria-label="Votre hébergeur"><option value="">Choisir mon hébergeur…</option><option>Hostinger</option><option>OVHcloud</option><option>GoDaddy</option><option>Vercel</option><option>GitHub Pages</option><option>WordPress.com</option><option value="autre">Autre</option></select>
         <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="hwp-notify"> Me prévenir quand il sera disponible</label></div>
       <p class="hwp-n hwp-ok" id="hwp-host-ok" hidden>Merci, votre choix est enregistré sur cet appareil.</p>
     </div>
@@ -58527,7 +58532,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
 (function(){
   'use strict';
   var EP = '/.netlify/functions/hweb-publish', M = document.getElementById('hn-hpub'); if(!M) return;
-  var $ = function(i){ return document.getElementById(i); }, body = $('hwp-nl-body'), proj = null, poll = null, busy = false;
+  var $ = function(i){ return document.getElementById(i); }, body = $('hwp-nl-body'), cfb = $('hwp-cf-body'), proj = null, poll = null, busy = false;
   function html(){ try{ return window.__hn && window.__hn.hwebHtml ? window.__hn.hwebHtml() : ''; }catch(e){ return ''; } }
   function esc(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
   function call(o){
@@ -58554,17 +58559,34 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     body.innerHTML = h;
   }
   function none(msg){ body.innerHTML = '<p class="hwp-n">' + esc(msg) + '</p>'; }
+  var CFS = { ready:'Cloudflare confirme un déploiement de production.', submitted:'Envoyé à Cloudflare. Utilisez « Vérifier le site Cloudflare » dans un instant.', unknown:'Cloudflare ne confirme pas encore un déploiement de production.' };
+  function cfNone(msg){ cfb.innerHTML = '<p class="hwp-n">' + esc(msg) + '</p>'; }
+  function cfRender(st, msg, err){
+    var h = '';
+    if(st && st.url) h += '<p class="hwp-n">Adresse : <a href="' + esc(st.url) + '" target="_blank" rel="noopener noreferrer">' + esc(st.url) + '</a></p>';
+    h += '<label class="hwp-n" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="hwp-cfconf"><span>Je confirme la mise en ligne publique de ce site sur Cloudflare Pages. Le nom de domaine se gère dans Cloudflare.</span></label>' +
+      '<div class="hwp-r"><button class="btn primary" type="button" data-hwp="cf-publish"' + (html() ? '' : ' disabled') + '>Publier ou mettre à jour sur Cloudflare</button><button class="btn" type="button" data-hwp="cf-check">Vérifier le site Cloudflare</button></div>' +
+      '<p class="hwp-n ' + (err ? 'hwp-err' : 'hwp-ok') + '" id="hwp-cfmsg" role="status">' + esc(msg || '') + '</p>';
+    cfb.innerHTML = h;
+  }
+  function cfMsg(t, err){ var m = $('hwp-cfmsg'); if(m){ m.textContent = t; m.className = 'hwp-n ' + (err ? 'hwp-err' : 'hwp-ok'); } }
+  function cfCheck(keep){
+    return call({ action:'status', provider:'cloudflare-pages', projectId:proj }).then(function(st){ cfRender(st, keep ? '' : (CFS[st.publishState] || ''), false); })
+      .catch(function(e){ cfRender(null, e.message, true); });
+  }
   function status(keepMsg){
     return call({ action:'status', projectId:proj }).then(function(st){ render(st, keepMsg && $('hwp-msg') ? $('hwp-msg').textContent : '', false); return st; })
       .catch(function(e){ render(null, e.message, true); });
   }
   function load(){
-    none('Chargement…');
+    none('Chargement…'); cfNone('Chargement…');
     call({ action:'list' }).then(function(r){
       var p = (r.projects || [])[0];
-      if(!p){ none('La publication Netlify n’est pas encore activée pour votre compte : elle est mise en place par l’administrateur HelpNaud, avec un projet Netlify dédié à votre site. En attendant, utilisez « Utiliser mon hébergement ».'); return; }
-      proj = p.projectId; if(p.published) status(); else render({ publishState:'none' });
-    }).catch(function(e){ none(e.status === 401 ? e.message : e.message || 'Impossible de contacter le service de publication.'); });
+      if(!p){ proj = null; none('La publication Netlify n’est pas encore activée pour votre compte : elle est mise en place par l’administrateur HelpNaud, avec un projet Netlify dédié à votre site. En attendant, utilisez « Utiliser mon hébergement ».'); cfNone('Cloudflare Pages n’est pas encore rattaché à votre compte : l’administrateur HelpNaud rattache un projet Pages dédié (Direct Upload), après votre accord. En attendant, utilisez « Utiliser mon hébergement ».'); return; }
+      proj = p.projectId;
+      if(p.netlify){ if(p.published) status(); else render({ publishState:'none' }); } else none('Netlify n’est pas rattaché à ce site.');
+      if(p.cloudflare) cfRender(null, '', false); else cfNone('Cloudflare Pages n’est pas encore rattaché à votre compte : l’administrateur HelpNaud rattache un projet Pages dédié (Direct Upload), après votre accord. En attendant, utilisez « Utiliser mon hébergement ».');
+    }).catch(function(e){ var t = e.status === 401 ? e.message : e.message || 'Impossible de contacter le service de publication.'; none(t); cfNone(t); });
   }
   function watch(n){
     clearTimeout(poll);
@@ -58581,6 +58603,16 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     if(k === 'dl-html'){ var a = $('cowork-website-download'); if(a) a.click(); return; }
     if(k === 'dl-zip'){ var z = $('cowork-website-download-zip'); if(z) z.click(); return; }
     if(k === 'check'){ status(false); return; }
+    if(k === 'cf-check'){ cfMsg('Vérification du site…', false); cfCheck(false); return; }
+    if(k === 'cf-publish'){
+      if(busy) return;
+      var hh = html(); if(!hh){ cfMsg('Générez d’abord un site.', true); return; }
+      if(!($('hwp-cfconf') && $('hwp-cfconf').checked)){ cfMsg('Cochez la confirmation pour mettre le site en ligne.', true); return; }
+      busy = true; cfMsg('Envoi à Cloudflare…', false);
+      call({ action:'publish', provider:'cloudflare-pages', projectId:proj, confirmed:true, html:hh }).then(function(r){ cfRender(r, CFS[r.publishState] || 'Envoyé à Cloudflare.', false); })
+        .catch(function(e){ cfMsg(e.message, true); }).then(function(){ busy = false; });
+      return;
+    }
     if(busy) return;
     var conf = $('hwp-conf') && $('hwp-conf').checked;
     if(k === 'publish'){
