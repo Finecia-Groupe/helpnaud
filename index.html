@@ -5407,9 +5407,9 @@
   <h2>En savoir plus sur Top</h2>
   <p style="margin:0;color:var(--muted,#667)">Top est l’assistant d’accueil de HelpNaud. Voici, clairement, ce qu’il fait, ce qu’il ne fait pas, et ce qui arrive à vos données.</p>
   <h3>Ce que Top fait aujourd’hui</h3>
-  <ul><li>Résumer ou comparer des documents que vous joignez (PDF, Word, Excel, images).</li><li>Créer des tableaux Excel avec des formules.</li><li>Préparer le brouillon d’une demande : résiliation, devis, courrier, comparaison d’options de voyage.</li><li>Vous orienter vers les fonctions de HelpNaud : Rétrospective, rappels de pause, travail sur un dossier de votre ordinateur — quand elles sont disponibles pour vous.</li></ul>
+  <ul><li>Résumer ou comparer des documents que vous joignez (PDF, Word, Excel, images).</li><li>Créer des tableaux Excel avec des formules.</li><li>Concevoir un site vitrine avec H-Web : aperçu, modifications, puis téléchargement du site (HTML, ZIP, PNG ou PDF).</li><li>Préparer le brouillon d’une demande : résiliation, devis, courrier, comparaison d’options de voyage.</li><li>Vous orienter vers les fonctions de HelpNaud : Rétrospective, rappels de pause, travail sur un dossier de votre ordinateur — quand elles sont disponibles pour vous.</li></ul>
   <h3>Ce que Top ne fait pas encore</h3>
-  <ul><li>Il n’envoie aucun message, ne contacte personne, ne résilie rien et ne réserve rien à votre place : il prépare, vous agissez.</li><li>L’envoi, la prise de rendez-vous ou la réservation passeront plus tard par des intégrations avec des services. Avant toute action de ce type, Top présentera les détails et vous demandera de confirmer ; le résultat ne sera affiché qu’une fois confirmé par le service concerné.</li></ul>
+  <ul><li>Publier votre site en ligne ou gérer un nom de domaine : vous le téléchargez et l’hébergez où vous voulez.</li><li>Il n’envoie aucun message, ne contacte personne, ne résilie rien et ne réserve rien à votre place : il prépare, vous agissez.</li><li>L’envoi, la prise de rendez-vous ou la réservation passeront plus tard par des intégrations avec des services. Avant toute action de ce type, Top présentera les détails et vous demandera de confirmer ; le résultat ne sera affiché qu’une fois confirmé par le service concerné.</li></ul>
   <h3>Vos données et vos choix</h3>
   <ul><li>Vos messages sont transmis au fournisseur d’IA uniquement pour produire la réponse.</li><li>La <b>mémoire</b> est facultative : vous l’activez ou la coupez dans Paramètres.</li><li>Les <b>applications connectées</b> ne sont utilisées qu’avec votre autorisation, réglable dans Paramètres › Connecteurs.</li><li>Vos conversations sont synchronisées avec votre compte, sauf F-i-Stat qui reste privé ; vous pouvez tout archiver ou supprimer dans Paramètres › Gestion des données.</li><li>Pour le détail des règles, consultez la page Confidentialité.</li></ul>
   <h3>À savoir</h3>
@@ -5436,8 +5436,15 @@
     ['Compare des options de voyage', 'Compare des options de voyage vers [destination] du [date] au [date], pour [nombre] personne(s) et un budget de [montant] : avantages, inconvénients, points à vérifier.'],
     ['Aide-moi à rédiger une demande de devis pour un plombier', 'Aide-moi à rédiger une demande de devis pour un plombier : [nature des travaux], [adresse / ville], disponibilités [dates]. Donne-moi seulement le texte à envoyer.']
   ];
+  var EX_W = ['Un site web pour mon entreprise', 'Mon entreprise : [nom], secteur : [secteur]. Activités : [services]. Ton voulu : [professionnel / chaleureux]. Ce qui nous distingue : [atouts]. Ne pas inventer de coordonnées, de tarifs ni de témoignages.'];
+  function openWeb(t){
+    var b = document.querySelector('.nav-btn[data-view="hweb"]'); if(b) b.click();
+    setTimeout(function(){ var i = document.getElementById('cowork-website-input'); if(!i) return; if(t){ i.value = t; i.dispatchEvent(new Event('input', { bubbles:true })); } i.scrollIntoView({ block:'center' }); i.focus(); }, 250);
+  }
+  var WEBRE = /\b(cr[ée]{1,2}r?|concevoir|fai(?:s|re)|g[ée]n[ée]r(?:er|e)|construire|r[ée]aliser|monter)\b[^.?!]{0,40}\b(site|page)\s+(web|internet)\b|\bsite\s+web\s+pour\b/i;
   function bubbles(){
     var b = [['Bonjour !'], ['Quelles tâches puis-je prendre en charge pour vous ?']];
+    b.push(['Je peux concevoir et créer un site web pour vous.', null, 'web']);
     EX_A.forEach(function(x){ b.push([x[0], x[1]]); });
     if(hasRapp()) b.push(['Je peux vous rappeler de faire des pauses.', null, 'rapp']);
     if(hasRetro()) b.push(['Je peux vous faire un bilan de votre semaine.', null, 'retro']);
@@ -5461,10 +5468,10 @@
       if(send){ var f = document.getElementById('chat-form'); if(f && f.requestSubmit) f.requestSubmit(); } else { try{ i.setSelectionRange(t.length, t.length); }catch(e){} } }, 250);
   }
   function openPanel(sec){ var b = document.getElementById('hn-prof-btn'); if(b) b.click(); setTimeout(function(){ var n = document.querySelector('[data-hnp-sec="' + sec + '"]'); if(n) n.click(); }, 250); }
-  $('tp-bub').addEventListener('click', function(){ var x = this._x; if(!x) return; if(x[1]) fill(x[1]); else if(x[2] === 'dir') window.hnFolderWork.open(); else if(x[2] === 'retro'){ openPanel('bien'); setTimeout(function(){ var g = document.querySelector('[data-hnp-go="retro"]'); if(g) g.click(); }, 500); } else if(x[2] === 'rapp'){ openPanel('bien'); setTimeout(function(){ var g = document.querySelector('[data-hnp-go="temps"]'); if(g) g.click(); }, 500); } });
+  $('tp-bub').addEventListener('click', function(){ var x = this._x; if(!x) return; if(x[1]) fill(x[1]); else if(x[2] === 'web') openWeb(EX_W[1]); else if(x[2] === 'dir') window.hnFolderWork.open(); else if(x[2] === 'retro'){ openPanel('bien'); setTimeout(function(){ var g = document.querySelector('[data-hnp-go="retro"]'); if(g) g.click(); }, 500); } else if(x[2] === 'rapp'){ openPanel('bien'); setTimeout(function(){ var g = document.querySelector('[data-hnp-go="temps"]'); if(g) g.click(); }, 500); } });
   $('tp-in').addEventListener('input', function(){ $('tp-send').disabled = !this.value.trim(); });
   $('tp-in').addEventListener('keydown', function(e){ if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); $('tp-form').requestSubmit(); } });
-  $('tp-form').addEventListener('submit', function(e){ e.preventDefault(); var t = $('tp-in').value.trim(); if(!t) return; $('tp-in').value = ''; $('tp-send').disabled = true; toChat(t, true); });
+  $('tp-form').addEventListener('submit', function(e){ e.preventDefault(); var t = $('tp-in').value.trim(); if(!t) return; $('tp-in').value = ''; $('tp-send').disabled = true; if(WEBRE.test(t)) openWeb(t); else toChat(t, true); });
   function esc(t){ return String(t).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
   var EXT = '<div class="tp-ext">Préparation seulement : Top rédige le brouillon, vous l’envoyez. L’envoi ou la réservation passeront plus tard par une intégration, toujours après votre confirmation des détails.</div>';
   function cards(){
@@ -5474,6 +5481,7 @@
       { t:'✍️ Demandes et courriers', d:'Résiliation, demande de devis (plombier, mécanicien), recherche d’un avocat ou d’un comptable agréé : Top prépare le texte et la liste de questions à poser.', ex:[EX_B[0], EX_B[2], ['Aide-moi à trouver un comptable agréé', 'Aide-moi à choisir un comptable agréé : critères à vérifier, questions à poser lors du premier appel, et message de première prise de contact. Ne contacte personne : donne-moi seulement le texte.']], ext:true },
       { t:'✈️ Voyage', d:'Compare des options (dates, budget, avantages, pièges) et prépare une liste de vérifications.', ex:[EX_B[1]], ext:true }
     ];
+    c.push({ t:'🌐 Site web (H-Web)', d:'Conçoit un site vitrine à partir de la description de votre entreprise : aperçu, modifications, puis téléchargement (HTML, ZIP, PNG ou PDF). La publication en ligne se fait chez votre hébergeur.', act:['Ouvrir H-Web', 'web'], ex:[EX_W] });
     if(hasRetro()) c.push({ t:'🌅 Rétrospective', d:'Un bilan de vos conversations sur la semaine, le mois ou l’année.', act:['Ouvrir', 'retro'] });
     if(hasRapp()) c.push({ t:'⏱️ Rappels de pause', d:'Rappels réguliers pour préserver votre concentration.', act:['Ouvrir', 'rapp'] });
     if(hasDir()) c.push({ t:'📁 Dossier de l’ordinateur', d:'Range un dossier par mois ou par type et crée un tableau récapitulatif, après votre validation.', act:['Ouvrir', 'dir'] });
@@ -5484,8 +5492,8 @@
   }
   $('tp-cards').addEventListener('click', function(e){
     var b = e.target.closest('[data-tp-ex]'), a = e.target.closest('[data-tp-act]');
-    if(b){ var p = b.getAttribute('data-tp-ex').split(':'); var ex = this._c[+p[0]].ex[+p[1]]; toChat(ex[1], false); }
-    else if(a){ var k = a.getAttribute('data-tp-act'); if(k === 'dir') window.hnFolderWork.open(); else { openPanel('bien'); setTimeout(function(){ var g = document.querySelector('[data-hnp-go="' + (k === 'retro' ? 'retro' : 'temps') + '"]'); if(g) g.click(); }, 500); } }
+    if(b){ var p = b.getAttribute('data-tp-ex').split(':'); var cd = this._c[+p[0]], ex = cd.ex[+p[1]]; if(cd.act && cd.act[1] === 'web') openWeb(ex[1]); else toChat(ex[1], false); }
+    else if(a){ var k = a.getAttribute('data-tp-act'); if(k === 'web') openWeb(''); else if(k === 'dir') window.hnFolderWork.open(); else { openPanel('bien'); setTimeout(function(){ var g = document.querySelector('[data-hnp-go="' + (k === 'retro' ? 'retro' : 'temps') + '"]'); if(g) g.click(); }, 500); } }
   });
   $('tp-discover').addEventListener('click', function(){ cards(); $('tp-home').hidden = true; $('tp-list').hidden = false; stopB(); window.scrollTo(0, 0); });
   $('tp-back').addEventListener('click', function(){ $('tp-list').hidden = true; $('tp-home').hidden = false; bubs = []; showB(); });
@@ -43292,7 +43300,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-13a'];
+    var out = ['Version : fichiers-2026-12-13b'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -43327,7 +43335,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-13a · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-13b · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
