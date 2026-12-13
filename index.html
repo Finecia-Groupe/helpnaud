@@ -12108,11 +12108,11 @@
         var from = (rec && rec.n < dropped.length && rec.text) ? rec.n : 0, cur = from ? rec.text : '';
         var lines = dropped.slice(from).map(line), chunks = [], buf = '';
         lines.forEach(function(l){ if(buf.length + l.length > MAXC && buf){ chunks.push(buf); buf = ''; } buf += (buf ? '\n' : '') + l; }); if(buf) chunks.push(buf);
-        var i = 0; prog(el, 3);
+        var i = 0, showBar = chunks.length > 1; if(showBar) prog(el, 3);
         function next(){
-          if(i >= chunks.length){ o = load(); o[key] = { n:dropped.length, text:cur, at:Date.now() }; save(o); prog(el, 100); return Promise.resolve(inject(cur)); }
+          if(i >= chunks.length){ o = load(); o[key] = { n:dropped.length, text:cur, at:Date.now() }; save(o); if(showBar) prog(el, 100); return Promise.resolve(inject(cur)); }
           var pr = 'Tu résumes le début d’une conversation entre un utilisateur et HelpNaud pour pouvoir la poursuivre. ' + (cur ? 'Résumé existant : ' + cur + '\n\n' : '') + 'Nouveaux échanges :\n' + chunks[i] + '\n\nRédige le résumé mis à jour (250 mots maximum), en français : sujets traités, décisions, chiffres, noms et fichiers importants, questions restées ouvertes. N’invente rien.';
-          return window.__hnAiCall(pr, { modelTier:'lumiere' }, false).then(function(r){ var t = r && r.text; if(!t || !String(t).trim()) throw new Error('vide'); cur = String(t).trim().slice(0, 2500); i++; prog(el, Math.round(i / chunks.length * 100)); return next(); });
+          return window.__hnAiCall(pr, { modelTier:'lumiere' }, false).then(function(r){ var t = r && r.text; if(!t || !String(t).trim()) throw new Error('vide'); cur = String(t).trim().slice(0, 2500); i++; if(showBar) prog(el, Math.round(i / chunks.length * 100)); return next(); });
         }
         return next().catch(function(){ return msgs; });
       }catch(e){ return Promise.resolve(msgs); }
@@ -14676,7 +14676,15 @@
       }
       var sec = Math.floor((Date.now() - u.t0) / 1000), e = hnJobEst(u), pf = row.querySelector('.pf');
       if(!document.getElementById('hn-prog-css')){ var st = document.createElement('style'); st.id = 'hn-prog-css'; st.textContent = '@keyframes hnprog{0%{margin-left:-35%}100%{margin-left:100%}}'; document.head.appendChild(st); }
-      row.querySelector('.pt').textContent = '⏳ ' + e.lab + ' · ' + Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
+      var compact = !u.big, bars = row.children[1], ppEl = row.querySelector('.pp');
+      if(compact){
+        var cl = u.log && u.log.length ? u.log[u.log.length - 1].label : 'Réflexion';
+        row.querySelector('.pt').innerHTML = '<span class="hn-dots" aria-hidden="true"></span> ' + cl + ' <span style="opacity:.65">' + hnDur(Date.now() - u.t0) + '</span>';
+        row.style.border = '0'; row.style.background = 'none'; row.style.padding = '0 4px'; row.style.height = '26px'; row.style.fontSize = '14px'; row.style.color = 'var(--muted,#667)';
+        if(bars) bars.style.display = 'none'; if(ppEl) ppEl.style.display = 'none';
+        if(!document.getElementById('hn-dots-css')){ var sd = document.createElement('style'); sd.id = 'hn-dots-css'; sd.textContent = '.hn-dots{display:inline-block;width:16px;height:16px;vertical-align:-3px;background:radial-gradient(circle,#d97757 35%,transparent 40%) 0 0/8px 8px;animation:hndots 1s steps(4) infinite;border-radius:3px}@keyframes hndots{0%{opacity:1;transform:rotate(0)}100%{opacity:1;transform:rotate(360deg)}}'; document.head.appendChild(sd); }
+        var tb0 = row.querySelector('.tg'); if(tb0) tb0.style.marginLeft = '0';
+      } else row.querySelector('.pt').textContent = '⏳ ' + e.lab + ' · ' + Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
       var tb = row.querySelector('.tg');
       if(!tb){ tb = document.createElement('button'); tb.type = 'button'; tb.className = 'tg'; tb.style.cssText = 'flex:none;border:0;background:none;color:inherit;font-size:12px;cursor:pointer;padding:0 0 0 4px'; tb.onclick = function(){ var uu = hnJobUIs[id]; if(uu){ uu.open = !uu.open; hnJobRender(); } }; row.appendChild(tb); }
       tb.textContent = u.open ? 'Masquer ‹' : 'Activité ›';
@@ -14684,7 +14692,8 @@
       if(!lg){ lg = document.createElement('div'); lg.setAttribute('data-k', 'L' + id); lg.style.cssText = 'margin:2px 0 4px;padding:6px 12px;border:1px solid rgba(120,130,150,.3);border-radius:12px;font-size:12.5px;line-height:1.45'; }
       if(lg.previousSibling !== row) hnJobStrip.insertBefore(lg, row.nextSibling);
       lg.hidden = !u.open; if(u.open) lg.innerHTML = hnJobLogHtml(u.log);
-      if(e.p == null){ pf.style.width = '35%'; pf.style.animation = 'hnprog 1.6s linear infinite'; pf.style.transition = 'none'; row.querySelector('.pp').textContent = ''; }
+      if(compact){}
+      else if(e.p == null){ pf.style.width = '35%'; pf.style.animation = 'hnprog 1.6s linear infinite'; pf.style.transition = 'none'; row.querySelector('.pp').textContent = ''; }
       else { pf.style.animation = 'none'; pf.style.marginLeft = '0'; pf.style.transition = 'width .9s ease'; pf.style.width = Math.max(3, e.p) + '%'; row.querySelector('.pp').textContent = e.p + ' %'; }
     });
     doneIds.forEach(function(id){
@@ -14747,7 +14756,7 @@
     });
   }
   function hnJobFinish(id){
-    var u = hnJobUIs[id]; if(!u || !u.log) return; var now = Date.now();
+    var u = hnJobUIs[id]; if(!u || !u.log || !u.big) return; var now = Date.now();
     u.log.forEach(function(x){ if(!x.t1) x.t1 = now; });
     hnJobDone[id] = { log:u.log, t0:u.t0, t1:now, open:false };
     setTimeout(function(){ delete hnJobDone[id]; hnJobRender(); }, 30000);
@@ -14922,9 +14931,11 @@
   function hnJobWait(jobId, opts, input, wantJson){
     opts = opts || {};
     return new Promise(function(resolve, reject){
-      var rec = { id:jobId, ctx:opts.jobCtx || null, t:Date.now(), json:!!wantJson, tier:opts.modelTier || '', rv:opts.researchView || '', input:input };
+      var lastLen = 0; try{ var li = Array.isArray(input) ? input[input.length - 1] : input; lastLen = String(li && li.content != null ? li.content : li || '').length; }catch(e){}
+      var big = !!(hnJobTot(input) || (opts.images && opts.images.length) || lastLen > 2500);
+      var rec = { id:jobId, ctx:opts.jobCtx || null, t:Date.now(), json:!!wantJson, tier:opts.modelTier || '', rv:opts.researchView || '', input:input, big:big };
       try{ hnJobAdd(rec); }catch(e){}
-      hnJobLive[jobId] = true; hnJobUI(jobId, { state:'run', t0:rec.t, tot:hnJobTot(input) });
+      hnJobLive[jobId] = true; hnJobUI(jobId, { state:'run', t0:rec.t, tot:hnJobTot(input), big:big });
       try{ if(typeof opts.onAsync === 'function') opts.onAsync(); }catch(e){}
       try{ var pend = opts.onPending || opts.onText; if(typeof pend === 'function') pend({ text:'⏳ Analyse en cours… Demande complexe ou longue : elle peut prendre quelques minutes. La réponse s’ajoutera ici dès qu’elle sera prête, même si vous actualisez la page.' }); }catch(e){}
       hnJobPoll(jobId, rec.t, function(res){
@@ -14962,7 +14973,7 @@
     hnJobsLoad().forEach(function(rec){
       if(!rec || !rec.id || hnJobLive[rec.id]) return;
       if(Date.now() - (rec.t || 0) > 20 * 60000){ hnJobDel(rec.id); return; }
-      hnJobLive[rec.id] = true; hnJobUI(rec.id, { state:'run', t0:rec.t || Date.now(), tot:hnJobTot(rec.input) });
+      hnJobLive[rec.id] = true; hnJobUI(rec.id, { state:'run', t0:rec.t || Date.now(), tot:hnJobTot(rec.input), big:!!rec.big || !!hnJobTot(rec.input) });
       hnJobPoll(rec.id, rec.t || Date.now(), function(res){
         delete hnJobLive[rec.id]; hnJobFinish(rec.id); hnJobUI(rec.id, null); hnJobDel(rec.id); try{ aiServerSync(res.credits); }catch(e){}
         if(hnJobDeliver(rec.ctx, res.text, rec.id)){ try{ window.hnNote('Votre analyse est prête : la réponse a été ajoutée à la conversation.'); }catch(e){} }
@@ -43096,7 +43107,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-12c'];
+    var out = ['Version : fichiers-2026-12-12d'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -43131,7 +43142,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-12c · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-12d · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
