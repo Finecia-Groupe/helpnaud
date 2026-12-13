@@ -2049,6 +2049,10 @@
         <span class="nav-icon-wrap"><svg viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".4" fill="currentColor"/></svg></span>
         <span data-i18n="nav.anomalies">Anomalies</span>
       </button>
+      <button class="nav-btn" data-view="top">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="6.2"/><path d="M5.6 10.2c1.2-3.2 4.2-4.4 7.2-4 2.6.4 4.6 1.8 5.6 4-3.4 1.4-9.6 1.4-12.8 0z"/><path d="M10 14v.4M14 14v.4" stroke-linecap="round"/><path d="M10 16.4c1.2.9 2.8.9 4 0"/><path d="M12 5.2c.2-.8.8-1.2 1.4-1"/></svg>
+        <span>Top</span>
+      </button>
       <button class="nav-btn" data-view="assistant">
         <svg viewBox="0 0 24 24"><path d="M4 4.5h16v12H9l-4.2 3.4a.4.4 0 0 1-.65-.31V4.5z"/></svg>
         <span data-i18n="nav.assistant">Assistant</span>
@@ -2133,6 +2137,7 @@
       <button data-view="documents"><svg viewBox="0 0 24 24"><path d="M6 2.5h8l5 5v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-18a1 1 0 0 1 1-1z"/><path d="M14 2.5v5h5"/></svg><span data-i18n="navm.documents">Docs</span></button>
       <button data-view="catalogue"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/><path d="M4 11.5v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg><span data-i18n="nav.catalogue">Catalogue</span></button>
       <button data-view="anomalies"><span class="nav-icon-wrap"><svg viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4.5"/></svg></span><span data-i18n="navm.anomalies">Alertes</span></button>
+      <button data-view="top"><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="6.2"/><path d="M5.6 10.2c1.2-3.2 4.2-4.4 7.2-4 2.6.4 4.6 1.8 5.6 4-3.4 1.4-9.6 1.4-12.8 0z"/><path d="M10 14v.4M14 14v.4" stroke-linecap="round"/><path d="M10 16.4c1.2.9 2.8.9 4 0"/><path d="M12 5.2c.2-.8.8-1.2 1.4-1"/></svg><span>Top</span></button>
       <button data-view="assistant"><svg viewBox="0 0 24 24"><path d="M4 4.5h16v12H9l-4.2 3.4a.4.4 0 0 1-.65-.31V4.5z"/></svg><span data-i18n="navm.assistant">Chat</span></button>
       <button data-view="cowork"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="7.5" height="7.5" rx="1.4"/><rect x="13.5" y="4" width="7.5" height="7.5" rx="1.4"/><rect x="3" y="14.5" width="7.5" height="7.5" rx="1.4"/><rect x="13.5" y="14.5" width="7.5" height="7.5" rx="1.4"/></svg><span data-i18n="nav.cowork">Co-work</span></button>
       <button data-view="hstat"><svg viewBox="0 0 240 240" width="18" height="18" style="stroke:none;" role="img" aria-label="Consult"><circle cx="120" cy="120" r="95" fill="none" stroke="#2D9C93" stroke-width="14"/><polygon points="120,35 148,120 120,108" fill="#16304A"/><polygon points="120,205 92,120 120,132" fill="#C89B3C"/><circle cx="120" cy="120" r="11" fill="#16304A"/></svg><span data-i18n="navm.hstat">Consult</span></button>
@@ -5326,6 +5331,173 @@
         <p class="hint" id="task-empty-hint" hidden style="margin-top:10px;">Aucune tâche planifiée pour le moment.</p>
       </div>
     </section>
+
+<style>
+#view-top .tp-wrap{max-width:600px;margin:0 auto;padding:18px 16px 40px;text-align:center}
+#view-top .tp-stage{position:relative;height:330px;display:flex;align-items:flex-end;justify-content:center;background:linear-gradient(#fafafa,#f4f5f8);border-radius:24px;overflow:hidden}
+#view-top .tp-bubble{position:absolute;top:22px;left:50%;transform:translateX(-50%);max-width:82%;background:#f1f2f4;color:#111827;border-radius:22px;padding:14px 20px;font-size:19px;font-weight:600;line-height:1.3;cursor:pointer;transition:opacity .45s;opacity:0;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+#view-top .tp-bubble.on{opacity:1}
+#view-top .tp-bubble:after{content:"";position:absolute;left:50%;bottom:-9px;width:18px;height:18px;margin-left:-9px;background:inherit;border-radius:0 0 8px 0;transform:rotate(45deg)}
+#view-top .tp-char{width:230px;height:auto;margin-bottom:-4px}
+#view-top .tp-head{animation:tpbob 3.2s ease-in-out infinite;transform-origin:110px 150px}
+#view-top .tp-hand{animation:tpwave 2.4s ease-in-out infinite;transform-origin:56px 208px}
+#view-top .tp-eye{animation:tpblink 5s infinite;transform-origin:center;transform-box:fill-box}
+@keyframes tpbob{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-3px) rotate(1.2deg)}}
+@keyframes tpwave{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(10deg)}}
+@keyframes tpblink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@media (prefers-reduced-motion:reduce){#view-top .tp-head,#view-top .tp-hand,#view-top .tp-eye{animation:none}}
+#view-top h2{font-size:22px;margin:22px 0 8px}
+#view-top .tp-p{color:var(--muted,#667);font-size:15px;line-height:1.6;margin:0 auto 16px;max-width:520px}
+#view-top .tp-comp{display:flex;gap:8px;align-items:flex-end;margin:0 0 14px;text-align:left}
+#view-top .tp-comp textarea{flex:1;min-height:46px;max-height:140px;border:1px solid var(--line,#ddd);border-radius:18px;padding:12px 14px;font:inherit;resize:vertical;background:var(--surface,#fff);color:inherit}
+#view-top .tp-send{flex:none;border:0;border-radius:999px;background:#16304A;color:#fff;height:46px;padding:0 18px;font-weight:600;cursor:pointer}
+#view-top .tp-send[disabled]{opacity:.45;cursor:default}
+#view-top .tp-cta{display:block;width:100%;border:0;border-radius:999px;background:#0f1115;color:#fff;font-size:17px;font-weight:600;padding:15px;cursor:pointer}
+#view-top .tp-fine{color:var(--muted,#8a8f98);font-size:13px;line-height:1.55;margin:14px auto 0;max-width:500px}
+#view-top .tp-fine a,#view-top .tp-link{color:inherit;text-decoration:underline;cursor:pointer;background:none;border:0;font:inherit;padding:0}
+#view-top .tp-back{border:0;background:none;color:inherit;cursor:pointer;font:inherit;margin-bottom:8px;float:left}
+#view-top .tp-cards{display:grid;gap:12px;text-align:left;clear:both;margin-top:8px}
+#view-top .tp-card{border:1px solid var(--line,#e2e4ea);border-radius:18px;padding:14px 16px;background:var(--surface,#fff)}
+#view-top .tp-card h3{margin:0 0 4px;font-size:16px}
+#view-top .tp-card p{margin:0 0 8px;color:var(--muted,#667);font-size:14px;line-height:1.5}
+#view-top .tp-ex{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+#view-top .tp-ex .btn{font-size:13px}
+#view-top .tp-ext{background:#fdf3dc;color:#7a4e00;border-radius:12px;padding:7px 10px;font-size:12.5px;line-height:1.45;margin-top:8px}
+#hn-top-more{position:fixed;inset:0;z-index:100001;background:rgba(20,16,12,.45);display:none;align-items:center;justify-content:center;padding:12px}
+#hn-top-more.on{display:flex}
+#hn-top-more .tm-b{background:var(--surface,#fff);color:var(--ink,#222);border-radius:20px;max-width:560px;width:100%;max-height:90vh;overflow:auto;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.3);line-height:1.6;font-size:14.5px}
+#hn-top-more h2{margin:0 0 4px;font-size:20px}#hn-top-more h3{margin:16px 0 4px;font-size:15.5px}#hn-top-more ul{margin:4px 0;padding-left:20px}
+</style>
+<section class="view" id="view-top" hidden>
+  <div class="tp-wrap" id="tp-home">
+    <div class="tp-stage"><div class="tp-bubble" id="tp-bub" role="status" aria-live="polite"></div>
+      <svg class="tp-char" viewBox="0 0 220 250" role="img" aria-label="Top, l’assistant de HelpNaud">
+        <path d="M40 250c2-34 20-52 52-58l18 12 18-12c32 6 50 24 52 58z" fill="#16304A"/>
+        <path d="M92 192l18 14 18-14-6 22h-24z" fill="#fff"/>
+        <path d="M104 206h12l5 38-11 8-11-8z" fill="#2d9c93"/><path d="M103 204h14l-2 9h-10z" fill="#1f7a73"/>
+        <g class="tp-hand"><path d="M56 208c-16-8-24-24-22-42" fill="none" stroke="#16304A" stroke-width="16" stroke-linecap="round"/><circle cx="34" cy="158" r="11" fill="#e8ebfa" stroke="#14213D" stroke-width="3.2"/><path d="M28 150l-2-9M34 148l0-10M40 150l3-8" fill="none" stroke="#14213D" stroke-width="3" stroke-linecap="round"/></g>
+        <g class="tp-head">
+          <path d="M60 128c-12-10-6-34 12-38 4-14 22-22 36-14 14-8 34 0 38 16 16 4 22 24 10 38 8 16-2 36-20 38-8 10-26 12-36 4-18 4-34-10-30-26-6-4-8-12-10-18z" fill="#e4e8f8" stroke="#c4ccec" stroke-width="2"/>
+          <path d="M148 120c10-2 16 4 14 14-1 8-8 12-14 10" fill="#e4e8f8" stroke="#14213D" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M72 120c-10-2-14 6-12 12 2 6 8 8 12 6" fill="#e4e8f8" stroke="#14213D" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M68 92c6-22 40-30 64-22 18 6 22 16 14 24-14 6-54 8-78-2z" fill="#16304A" stroke="#14213D" stroke-width="3.2" stroke-linejoin="round"/>
+          <path d="M104 66c2-6 8-8 12-4" fill="none" stroke="#14213D" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M84 108c4-4 10-5 15-3M120 105c5-2 11-1 15 3" fill="none" stroke="#14213D" stroke-width="3" stroke-linecap="round"/>
+          <ellipse class="tp-eye" cx="92" cy="124" rx="7" ry="9.5" fill="#14213D"/><ellipse class="tp-eye" cx="128" cy="124" rx="7" ry="9.5" fill="#14213D"/>
+          <circle cx="94" cy="120" r="2.2" fill="#fff"/><circle cx="130" cy="120" r="2.2" fill="#fff"/>
+          <path d="M110 128v14m0 0h-5" fill="none" stroke="#14213D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M96 156c8 8 22 8 30 0" fill="none" stroke="#14213D" stroke-width="3.2" stroke-linecap="round"/>
+        </g>
+      </svg>
+    </div>
+    <h2>Faites connaissance avec votre Top</h2>
+    <p class="tp-p">Top est votre assistant d’accueil dans HelpNaud : il vous aide à démarrer vite et vous propose des tâches à lancer en un clic — analyser un document, préparer un tableau Excel, rédiger une demande. Il prépare tout et ne fait rien d’extérieur sans votre confirmation.</p>
+    <form class="tp-comp" id="tp-form"><textarea id="tp-in" rows="1" placeholder="Dites à Top ce qu’il vous faut…" aria-label="Message à Top"></textarea><button class="tp-send" id="tp-send" type="submit" disabled>Envoyer</button></form>
+    <button type="button" class="tp-cta" id="tp-discover">Découvrir les assistants</button>
+    <p class="tp-fine">Top utilise vos échanges pour répondre et, seulement si vous les avez activées, la mémoire et les applications connectées. Vous gardez le contrôle dans Paramètres. <button type="button" class="tp-link" id="tp-more">En savoir plus</button></p>
+  </div>
+  <div class="tp-wrap" id="tp-list" hidden>
+    <button type="button" class="tp-back" id="tp-back">‹ Retour</button>
+    <h2 style="clear:both">Découvrir les assistants</h2>
+    <p class="tp-p">Choisissez « Essayer » : une conversation s’ouvre avec une suggestion prête à modifier, que vous envoyez quand vous voulez.</p>
+    <div class="tp-cards" id="tp-cards"></div>
+  </div>
+</section>
+<div id="hn-top-more" role="dialog" aria-modal="true" aria-label="En savoir plus sur Top"><div class="tm-b">
+  <h2>En savoir plus sur Top</h2>
+  <p style="margin:0;color:var(--muted,#667)">Top est l’assistant d’accueil de HelpNaud. Voici, clairement, ce qu’il fait, ce qu’il ne fait pas, et ce qui arrive à vos données.</p>
+  <h3>Ce que Top fait aujourd’hui</h3>
+  <ul><li>Résumer ou comparer des documents que vous joignez (PDF, Word, Excel, images).</li><li>Créer des tableaux Excel avec des formules.</li><li>Préparer le brouillon d’une demande : résiliation, devis, courrier, comparaison d’options de voyage.</li><li>Vous orienter vers les fonctions de HelpNaud : Rétrospective, rappels de pause, travail sur un dossier de votre ordinateur — quand elles sont disponibles pour vous.</li></ul>
+  <h3>Ce que Top ne fait pas encore</h3>
+  <ul><li>Il n’envoie aucun message, ne contacte personne, ne résilie rien et ne réserve rien à votre place : il prépare, vous agissez.</li><li>L’envoi, la prise de rendez-vous ou la réservation passeront plus tard par des intégrations avec des services. Avant toute action de ce type, Top présentera les détails et vous demandera de confirmer ; le résultat ne sera affiché qu’une fois confirmé par le service concerné.</li></ul>
+  <h3>Vos données et vos choix</h3>
+  <ul><li>Vos messages sont transmis au fournisseur d’IA uniquement pour produire la réponse.</li><li>La <b>mémoire</b> est facultative : vous l’activez ou la coupez dans Paramètres.</li><li>Les <b>applications connectées</b> ne sont utilisées qu’avec votre autorisation, réglable dans Paramètres › Connecteurs.</li><li>Vos conversations sont synchronisées avec votre compte, sauf F-i-Stat qui reste privé ; vous pouvez tout archiver ou supprimer dans Paramètres › Gestion des données.</li><li>Pour le détail des règles, consultez la page Confidentialité.</li></ul>
+  <h3>À savoir</h3>
+  <p style="margin:0">Une réponse d’IA peut contenir des erreurs. Pour une décision importante (fiscale, juridique, médicale, financière), vérifiez auprès d’un professionnel.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button type="button" class="btn" data-tm="mem">Ouvrir la mémoire</button><button type="button" class="btn" data-tm="conn">Ouvrir les connecteurs</button><button type="button" class="btn" data-tm="data">Gestion des données</button><button type="button" class="btn primary" data-tm="close" style="margin-left:auto">Fermer</button></div>
+</div></div>
+<script>
+(function(){
+  var V = document.getElementById('view-top'); if(!V) return;
+  var $ = function(i){ return document.getElementById(i); };
+  function pe(){ try{ return JSON.parse(localStorage.getItem('helpnaud_perso') || '{}') || {}; }catch(e){ return {}; } }
+  function foc(){ try{ return JSON.parse(localStorage.getItem('helpnaud_focus') || '{}') || {}; }catch(e){ return {}; } }
+  var hasDir = function(){ return !!(window.hnFolderWork && typeof window.showDirectoryPicker === 'function'); };
+  var hasRetro = function(){ var o = pe(); return o.mem !== false && !!o.retro; };
+  var hasRapp = function(){ return !!foc().pause; };
+  /* Exemples : « Fonctions existantes » (A), puis « Nouvelles actions » (B, préparation seulement) */
+  var EX_A = [
+    ['Résume ce PDF', 'Résume le document que je vais joindre : points clés, chiffres importants et échéances.'],
+    ['Compare ces deux fichiers', 'Compare les deux fichiers que je vais joindre : ressemblances, différences et points d’attention.'],
+    ['Crée un tableau Excel avec des formules', 'Crée un tableau Excel avec des formules pour suivre : [décrivez votre besoin].']
+  ];
+  var EX_B = [
+    ['Prépare ma demande de résiliation', 'Prépare ma demande de résiliation pour [service / contrat], avec les mentions utiles et un ton courtois. Ne l’envoie pas : donne-moi seulement le brouillon.'],
+    ['Compare des options de voyage', 'Compare des options de voyage vers [destination] du [date] au [date], pour [nombre] personne(s) et un budget de [montant] : avantages, inconvénients, points à vérifier.'],
+    ['Aide-moi à rédiger une demande de devis pour un plombier', 'Aide-moi à rédiger une demande de devis pour un plombier : [nature des travaux], [adresse / ville], disponibilités [dates]. Donne-moi seulement le texte à envoyer.']
+  ];
+  function bubbles(){
+    var b = [['Bonjour !'], ['Quelles tâches puis-je prendre en charge pour vous ?']];
+    EX_A.forEach(function(x){ b.push([x[0], x[1]]); });
+    if(hasRapp()) b.push(['Je peux vous rappeler de faire des pauses.', null, 'rapp']);
+    if(hasRetro()) b.push(['Je peux vous faire un bilan de votre semaine.', null, 'retro']);
+    if(hasDir()) b.push(['Je peux ranger un dossier de votre ordinateur.', null, 'dir']);
+    EX_B.forEach(function(x){ b.push([x[0], x[1]]); });
+    return b;
+  }
+  var bi = 0, bt = null, bubs = [];
+  function showB(){
+    clearTimeout(bt); if(V.hidden || document.hidden) return;
+    if(!bubs.length) bubs = bubbles(); var x = bubs[bi % bubs.length], el = $('tp-bub');
+    el.classList.remove('on');
+    setTimeout(function(){ el.textContent = x[0]; el._x = x; el.classList.add('on'); }, 350);
+    bi++; bt = setTimeout(showB, 5000 + Math.floor(Math.random() * 2001));
+  }
+  function stopB(){ clearTimeout(bt); }
+  function fill(t){ var i = $('tp-in'); i.value = t; i.dispatchEvent(new Event('input')); i.focus(); }
+  function toChat(t, send){
+    var b = document.querySelector('.nav-btn[data-view="assistant"]'); if(b) b.click();
+    setTimeout(function(){ var i = document.getElementById('chat-input'); if(!i) return; i.value = t; i.dispatchEvent(new Event('input', { bubbles:true })); i.focus();
+      if(send){ var f = document.getElementById('chat-form'); if(f && f.requestSubmit) f.requestSubmit(); } else { try{ i.setSelectionRange(t.length, t.length); }catch(e){} } }, 250);
+  }
+  function openPanel(sec){ var b = document.getElementById('hn-prof-btn'); if(b) b.click(); setTimeout(function(){ var n = document.querySelector('[data-hnp-sec="' + sec + '"]'); if(n) n.click(); }, 250); }
+  $('tp-bub').addEventListener('click', function(){ var x = this._x; if(!x) return; if(x[1]) fill(x[1]); else if(x[2] === 'dir') window.hnFolderWork.open(); else if(x[2] === 'retro'){ openPanel('bien'); setTimeout(function(){ var g = document.querySelector('[data-hnp-go="retro"]'); if(g) g.click(); }, 500); } else if(x[2] === 'rapp'){ openPanel('bien'); setTimeout(function(){ var g = document.querySelector('[data-hnp-go="temps"]'); if(g) g.click(); }, 500); } });
+  $('tp-in').addEventListener('input', function(){ $('tp-send').disabled = !this.value.trim(); });
+  $('tp-in').addEventListener('keydown', function(e){ if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); $('tp-form').requestSubmit(); } });
+  $('tp-form').addEventListener('submit', function(e){ e.preventDefault(); var t = $('tp-in').value.trim(); if(!t) return; $('tp-in').value = ''; $('tp-send').disabled = true; toChat(t, true); });
+  function esc(t){ return String(t).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
+  var EXT = '<div class="tp-ext">Préparation seulement : Top rédige le brouillon, vous l’envoyez. L’envoi ou la réservation passeront plus tard par une intégration, toujours après votre confirmation des détails.</div>';
+  function cards(){
+    var c = [
+      { t:'📄 Analyste de documents', d:'Résume un document, compare deux fichiers, repère les chiffres et les échéances.', ex:EX_A.slice(0, 2) },
+      { t:'📊 Tableaux Excel', d:'Construit un tableau avec des formules, prêt à télécharger.', ex:[EX_A[2]] },
+      { t:'✍️ Demandes et courriers', d:'Résiliation, demande de devis (plombier, mécanicien), recherche d’un avocat ou d’un comptable agréé : Top prépare le texte et la liste de questions à poser.', ex:[EX_B[0], EX_B[2], ['Aide-moi à trouver un comptable agréé', 'Aide-moi à choisir un comptable agréé : critères à vérifier, questions à poser lors du premier appel, et message de première prise de contact. Ne contacte personne : donne-moi seulement le texte.']], ext:true },
+      { t:'✈️ Voyage', d:'Compare des options (dates, budget, avantages, pièges) et prépare une liste de vérifications.', ex:[EX_B[1]], ext:true }
+    ];
+    if(hasRetro()) c.push({ t:'🌅 Rétrospective', d:'Un bilan de vos conversations sur la semaine, le mois ou l’année.', act:['Ouvrir', 'retro'] });
+    if(hasRapp()) c.push({ t:'⏱️ Rappels de pause', d:'Rappels réguliers pour préserver votre concentration.', act:['Ouvrir', 'rapp'] });
+    if(hasDir()) c.push({ t:'📁 Dossier de l’ordinateur', d:'Range un dossier par mois ou par type et crée un tableau récapitulatif, après votre validation.', act:['Ouvrir', 'dir'] });
+    $('tp-cards').innerHTML = c.map(function(x, i){
+      return '<div class="tp-card"><h3>' + esc(x.t) + '</h3><p>' + esc(x.d) + '</p><div class="tp-ex">' + (x.ex || []).map(function(e, j){ return '<button type="button" class="btn" data-tp-ex="' + i + ':' + j + '">Essayer : ' + esc(e[0]) + '</button>'; }).join('') + (x.act ? '<button type="button" class="btn" data-tp-act="' + x.act[1] + '">' + x.act[0] + '</button>' : '') + '</div>' + (x.ext ? EXT : '') + '</div>';
+    }).join('');
+    $('tp-cards')._c = c;
+  }
+  $('tp-cards').addEventListener('click', function(e){
+    var b = e.target.closest('[data-tp-ex]'), a = e.target.closest('[data-tp-act]');
+    if(b){ var p = b.getAttribute('data-tp-ex').split(':'); var ex = this._c[+p[0]].ex[+p[1]]; toChat(ex[1], false); }
+    else if(a){ var k = a.getAttribute('data-tp-act'); if(k === 'dir') window.hnFolderWork.open(); else { openPanel('bien'); setTimeout(function(){ var g = document.querySelector('[data-hnp-go="' + (k === 'retro' ? 'retro' : 'temps') + '"]'); if(g) g.click(); }, 500); } }
+  });
+  $('tp-discover').addEventListener('click', function(){ cards(); $('tp-home').hidden = true; $('tp-list').hidden = false; stopB(); window.scrollTo(0, 0); });
+  $('tp-back').addEventListener('click', function(){ $('tp-list').hidden = true; $('tp-home').hidden = false; bubs = []; showB(); });
+  var M = $('hn-top-more');
+  $('tp-more').addEventListener('click', function(){ M.classList.add('on'); });
+  M.addEventListener('click', function(e){ if(e.target === M){ M.classList.remove('on'); return; } var t = e.target.closest('[data-tm]'); if(!t) return; var k = t.getAttribute('data-tm'); M.classList.remove('on'); if(k === 'mem') openPanel('perso'); else if(k === 'conn') openPanel('conn'); else if(k === 'data') openPanel('gest'); });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') M.classList.remove('on'); });
+  new MutationObserver(function(){ if(V.hidden) stopB(); else { $('tp-list').hidden = true; $('tp-home').hidden = false; bubs = []; bi = 0; showB(); } }).observe(V, { attributes:true, attributeFilter:['hidden'] });
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden && !V.hidden) showB(); });
+  window.hnTop = { open:function(){ var b = document.querySelector('.nav-btn[data-view="top"]'); if(b) b.click(); } };
+})();
+</script>
 
     <section class="view" id="view-library" hidden>
       <header class="topbar">
@@ -40776,7 +40948,7 @@
   });
 
   /* ================= Nav ================= */
-  var views = ['spaces','home','dashboard','documents','catalogue','anomalies','assistant','cowork','hstat','report','resolutions','tasks','library','database','hweb','hntools','fghlab','ifhelp','taiso','itaf','cybersec','settings'];
+  var views = ['spaces','home','dashboard','documents','catalogue','anomalies','top','assistant','cowork','hstat','report','resolutions','tasks','library','database','hweb','hntools','fghlab','ifhelp','taiso','itaf','cybersec','settings'];
   function scrollAppToTop(){
     // Remonte en haut de la page à chaque changement de vue (Tableau, Docs, Catalogue,
     // Alertes, Chat, Co-work, Rapport, Infos) : sans ça, l'utilisateur reste scrollé là où
@@ -43120,7 +43292,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-12g'];
+    var out = ['Version : fichiers-2026-12-13a'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -43155,7 +43327,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-12g · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-13a · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
