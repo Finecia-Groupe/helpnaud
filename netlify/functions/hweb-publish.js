@@ -8,6 +8,10 @@
 const crypto = require('crypto');
 const net = require('net');
 const url = require('url');
+const fs = require('fs/promises');
+const os = require('os');
+const path = require('path');
+const cp = require('child_process');
 const L = require('./stripe-lib.js');
 const { rest, eq } = L;
 
@@ -49,6 +53,52 @@ function coversDomain(c, d, now) {
   return c.domains.some(n => typeof n === 'string' && (n.toLowerCase() === d || (n.startsWith('*.') && n.slice(2).toLowerCase() === d.split('.').slice(1).join('.'))));
 }
 
+/* ---------- Cloudflare Pages (Direct Upload via Wrangler épinglé) ----------
+ * Le projet Pages dédié est rattaché par un administrateur : hweb_sites.cloudflare_pages = { accountId, projectName, secretRef }.
+ * secretRef = NOM d'une variable d'environnement Netlify (ex. HWEB_CF_TOKEN_ATELIER) qui contient le jeton « Cloudflare Pages : Edit » limité à ce compte.
+ * Le jeton n'est jamais demandé dans le chat ni stocké dans le navigateur. Wrangler doit être installé et épinglé à la construction
+ * (chemin ABSOLU dans HWEB_WRANGLER_PATH) ; sans lui, la publication Cloudflare répond « service non installé » (aucun faux succès). */
+function cfAdapter(o) {
+  o = o || {};
+  const fetchImpl = o.fetchImpl || fetch, execute = o.execute || ((cmd, args, opt) => new Promise((ok, ko) => cp.execFile(cmd, args, opt, (e, so, se) => e ? ko(e) : ok({ so, se })))),
+    resolveToken = o.resolveToken || (ref => /^HWEB_CF_TOKEN_[A-Z0-9_]{1,60}$/.test(ref || '') ? process.env[ref] || null : null);
+  const wrangler = o.wranglerPath || process.env.HWEB_WRANGLER_PATH || '';
+  async function inspect(conn) {
+    const c = conn || {};
+    if (!/^[a-f0-9]{32}$/i.test(c.accountId || '') || !/^[a-z0-9][a-z0-9-]{0,57}[a-z0-9]$/.test(c.projectName || '') || typeof c.secretRef !== 'string' || !c.secretRef) throw new PErr(409, 'Configuration Cloudflare Pages incomplète.');
+    const token = await resolveToken(c.secretRef);
+    if (!token) throw new PErr(409, 'Reconfigurez l’accès Cloudflare Pages.');
+    const r = await fetchImpl('https://api.cloudflare.com/client/v4/accounts/' + c.accountId + '/pages/projects/' + c.projectName, { headers: { Authorization: 'Bearer ' + token }, redirect: 'error', signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new PErr(502, 'Cloudflare Pages a refusé la vérification (HTTP ' + r.status + ').');
+    const b = await r.json(), pr = b && b.result;
+    if (!b.success || !pr || pr.name !== c.projectName || !/^[a-z0-9-]+\.pages\.dev$/.test(pr.subdomain || '') || !/^[a-z0-9][a-z0-9._/-]{0,127}$/i.test(pr.production_branch || '') || pr.production_branch.includes('..')) throw new PErr(502, 'Cloudflare n’a pas confirmé le projet ou sa branche de production.');
+    return { accountId: c.accountId, projectName: c.projectName, token, project: pr };
+  }
+  return {
+    async status(conn) {
+      const x = await inspect(conn), prod = x.project.canonical_deployment;
+      // Un déploiement d'aperçu ne doit jamais être présenté comme le site en ligne.
+      const ready = prod && prod.environment === 'production' && prod.latest_stage && prod.latest_stage.status === 'success';
+      return { publishState: ready ? 'ready' : 'unknown', url: 'https://' + x.project.subdomain };
+    },
+    async publish(conn, html) {
+      if (!wrangler || !path.isAbsolute(wrangler)) throw new PErr(503, 'Le service de déploiement Cloudflare Pages n’est pas encore installé sur le serveur.');
+      const x = await inspect(conn);
+      if (x.project.source && x.project.source.type) throw new PErr(409, 'Choisissez un projet Cloudflare Pages dédié en Direct Upload.');
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hweb-pages-'));
+      try {
+        const assets = path.join(dir, 'assets'); await fs.mkdir(assets);
+        await fs.writeFile(path.join(assets, 'index.html'), html, { flag: 'wx', mode: 0o600 });
+        await execute(wrangler, ['pages', 'deploy', assets, '--project-name=' + x.projectName, '--branch=' + x.project.production_branch], { cwd: dir, timeout: 22000, maxBuffer: 128000,
+          env: { PATH: process.env.PATH || '', XDG_CONFIG_HOME: path.join(dir, '.wrangler-config'), CLOUDFLARE_ACCOUNT_ID: x.accountId, CLOUDFLARE_API_TOKEN: x.token, WRANGLER_SEND_METRICS: 'false', CI: 'true' } });
+        return { publishState: 'submitted', url: 'https://' + x.project.subdomain };
+      } catch (e) {
+        throw new PErr(502, 'Publication Cloudflare non confirmée. Vérifiez l’état du site avant de réessayer.');
+      } finally { await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+    }
+  };
+}
+
 /* Verrou par projet (PostgreSQL) : prise conditionnelle de 60 s ; libération en fin d'opération. */
 async function withProject(userId, projectId, cb) {
   const base = 'hweb_sites?user_id=eq.' + eq(userId) + '&project_id=eq.' + eq(projectId);
@@ -68,7 +118,6 @@ async function handle(event, deps) {
   deps = deps || {};
   const userFromToken = deps.userFromToken || L.userFromToken, request = deps.request, withProj = deps.withProject || withProject, listRows = deps.listRows;
   if (event.httpMethod !== 'POST') return reply(405, { error: 'Méthode non autorisée.' });
-  if (!process.env.HWEB_NETLIFY_TOKEN && !request) return reply(503, { error: 'La publication Netlify n’est pas encore configurée sur le serveur.' });
   const auth = (event.headers && (event.headers.authorization || event.headers.Authorization)) || '';
   const token = /^Bearer\s+(.+)$/i.exec(auth) ? RegExp.$1.trim() : '';
   if (!token) return reply(401, { error: 'Connectez-vous pour continuer.' });
@@ -78,13 +127,24 @@ async function handle(event, deps) {
   let cmd; try { cmd = JSON.parse(event.body || '{}'); } catch (e) { return reply(400, { error: 'Requête JSON invalide.' }); }
   const action = cmd && cmd.action;
   if (action === 'list') {
-    const rows = await (listRows || (uid => rest('GET', 'hweb_sites?user_id=eq.' + eq(uid) + '&select=project_id,label,last_deploy&order=created_at', null)))(user.id);
-    return reply(200, { projects: (rows || []).map(r => ({ projectId: r.project_id, label: r.label || null, published: !!(r.last_deploy && r.last_deploy.id) })) });
+    const rows = await (listRows || (uid => rest('GET', 'hweb_sites?user_id=eq.' + eq(uid) + '&select=project_id,label,last_deploy,netlify_site_id,cloudflare_pages&order=created_at', null)))(user.id);
+    return reply(200, { projects: (rows || []).map(r => ({ projectId: r.project_id, label: r.label || null, published: !!(r.last_deploy && r.last_deploy.id), netlify: !!r.netlify_site_id, cloudflare: !!r.cloudflare_pages })) });
   }
   const projectId = cmd && cmd.projectId;
   if (!['publish', 'status', 'domain'].includes(action) || typeof projectId !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(projectId)) return reply(400, { error: 'Action ou projet invalide.' });
-  const nf = request || netlify(process.env.HWEB_NETLIFY_TOKEN);
+  const provider = cmd.provider === undefined ? 'netlify' : cmd.provider;
+  if (!['netlify', 'cloudflare-pages'].includes(provider)) return reply(400, { error: 'Hébergeur inconnu.' });
+  if (provider === 'netlify' && !process.env.HWEB_NETLIFY_TOKEN && !request) return reply(503, { error: 'La publication Netlify n’est pas encore configurée sur le serveur.' });
+  const nf = request || (provider === 'netlify' ? netlify(process.env.HWEB_NETLIFY_TOKEN) : null);
   return withProj(user.id, projectId, async (project, checkpoint) => {
+    if (provider === 'cloudflare-pages') {
+      if (!project) return reply(404, { error: 'Projet H-Web introuvable.' });
+      if (!project.cloudflare_pages) return reply(409, { error: 'Cloudflare Pages n’est pas encore rattaché à votre compte.' });
+      const cf = deps.cloudflare || cfAdapter();
+      if (action === 'status') return reply(200, await cf.status(project.cloudflare_pages));
+      if (action !== 'publish' || cmd.confirmed !== true) return reply(400, { error: 'Confirmez la mise en ligne. Le domaine Cloudflare se gère dans Cloudflare.' });
+      return reply(200, await cf.publish(project.cloudflare_pages, validHtml(cmd.html)));   // la destination vient toujours du serveur, jamais du navigateur
+    }
     if (!project || !project.netlify_site_id) return reply(404, { error: 'Projet H-Web introuvable ou publication non activée pour ce compte.' });
     const path = '/sites/' + encodeURIComponent(project.netlify_site_id);
     if (action === 'publish') {
@@ -120,7 +180,7 @@ async function handle(event, deps) {
     return reply(200, { url: siteUrl(s), domain: d, domainState, publishState: dep ? dep.state : 'none' });
   });
 }
-exports.handle = handle; exports.parseDomain = parseDomain; exports.validHtml = validHtml;
+exports._hits = hits; exports.cfAdapter = cfAdapter; exports.handle = handle; exports.parseDomain = parseDomain; exports.validHtml = validHtml;
 exports.handler = async function (event) {
   try { return await handle(event); }
   catch (e) { return e instanceof PErr ? reply(e.status, { error: e.message }) : reply(502, { error: 'Le service de publication est temporairement indisponible.' }); }
