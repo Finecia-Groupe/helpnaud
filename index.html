@@ -12092,9 +12092,9 @@
     function save(o){ var ks = Object.keys(o); if(ks.length > 40){ ks.sort(function(a, b){ return (o[a].at || 0) - (o[b].at || 0); }).slice(0, ks.length - 40).forEach(function(k){ delete o[k]; }); } try{ localStorage.setItem(KEY, JSON.stringify(o)); }catch(e){} }
     function hash(t){ var h = 0; for(var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
     function line(m){ var c = String(m.content || '').replace(/```hn-question[\s\S]*?```/g, '').replace(/\s+/g, ' ').trim().slice(0, 1500); return (m.role === 'user' ? 'Utilisateur : ' : 'HelpNaud : ') + c; }
-    function prog(el, pct){
-      try{ var t = el && el.querySelector('.msg-text'); if(!t) return; t.classList.remove('md'); delete t.dataset.raw;
-        t.innerHTML = '<div style="color:var(--muted,#667)">Compression de notre conversation en cours pour pouvoir continuer à discuter…</div><div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span style="flex:1;max-width:320px;height:6px;border-radius:3px;background:rgba(120,130,150,.25);overflow:hidden"><i style="display:block;height:100%;width:' + pct + '%;background:#475467;border-radius:3px;transition:width .6s"></i></span><small>' + pct + ' %</small></div>'; }catch(e){}
+    function prog(el){
+      try{ var t = el && el.querySelector('.msg-text'); if(!t || t.textContent.length > 60) return; t.classList.remove('md'); delete t.dataset.raw;
+        t.innerHTML = '<span style="color:var(--muted,#667)">Préparation du contexte…</span>'; }catch(e){}
     }
     window.hnCompactMsgs = function(scope, full, keep, msgs, el){
       try{
@@ -12108,13 +12108,13 @@
         var from = (rec && rec.n < dropped.length && rec.text) ? rec.n : 0, cur = from ? rec.text : '';
         var lines = dropped.slice(from).map(line), chunks = [], buf = '';
         lines.forEach(function(l){ if(buf.length + l.length > MAXC && buf){ chunks.push(buf); buf = ''; } buf += (buf ? '\n' : '') + l; }); if(buf) chunks.push(buf);
-        var i = 0, showBar = chunks.length > 1; if(showBar) prog(el, 3);
+        var i = 0, slow = setTimeout(function(){ prog(el); }, 1200);
         function next(){
-          if(i >= chunks.length){ o = load(); o[key] = { n:dropped.length, text:cur, at:Date.now() }; save(o); if(showBar) prog(el, 100); return Promise.resolve(inject(cur)); }
+          if(i >= chunks.length){ o = load(); o[key] = { n:dropped.length, text:cur, at:Date.now() }; save(o); clearTimeout(slow); return Promise.resolve(inject(cur)); }
           var pr = 'Tu résumes le début d’une conversation entre un utilisateur et HelpNaud pour pouvoir la poursuivre. ' + (cur ? 'Résumé existant : ' + cur + '\n\n' : '') + 'Nouveaux échanges :\n' + chunks[i] + '\n\nRédige le résumé mis à jour (250 mots maximum), en français : sujets traités, décisions, chiffres, noms et fichiers importants, questions restées ouvertes. N’invente rien.';
-          return window.__hnAiCall(pr, { modelTier:'lumiere' }, false).then(function(r){ var t = r && r.text; if(!t || !String(t).trim()) throw new Error('vide'); cur = String(t).trim().slice(0, 2500); i++; if(showBar) prog(el, Math.round(i / chunks.length * 100)); return next(); });
+          return window.__hnAiCall(pr, { modelTier:'lumiere' }, false).then(function(r){ var t = r && r.text; if(!t || !String(t).trim()) throw new Error('vide'); cur = String(t).trim().slice(0, 2500); i++; return next(); });
         }
-        return next().catch(function(){ return msgs; });
+        return next().catch(function(){ clearTimeout(slow); return msgs; });
       }catch(e){ return Promise.resolve(msgs); }
     };
   })();
@@ -14676,23 +14676,30 @@
       }
       var sec = Math.floor((Date.now() - u.t0) / 1000), e = hnJobEst(u), pf = row.querySelector('.pf');
       if(!document.getElementById('hn-prog-css')){ var st = document.createElement('style'); st.id = 'hn-prog-css'; st.textContent = '@keyframes hnprog{0%{margin-left:-35%}100%{margin-left:100%}}'; document.head.appendChild(st); }
-      var compact = !u.big, bars = row.children[1], ppEl = row.querySelector('.pp');
+      var compact = !u.big, bars = row.children[1], ppEl = row.querySelector('.pp'), tgEl = row.querySelector('.tg');
+      if(!document.getElementById('hn-dots-css')){ var sd = document.createElement('style'); sd.id = 'hn-dots-css'; sd.textContent = '.hn-dots3 i{display:inline-block;width:5px;height:5px;margin:0 2px;border-radius:50%;background:#98a2b3;animation:hndp 1.2s infinite ease-in-out}.hn-dots3 i:nth-child(2){animation-delay:.2s}.hn-dots3 i:nth-child(3){animation-delay:.4s}@keyframes hndp{0%,80%,100%{opacity:.25}40%{opacity:1}}'; document.head.appendChild(sd); }
+      if(bars) bars.style.display = 'none'; if(ppEl) ppEl.style.display = 'none';
+      row.style.border = '0'; row.style.background = 'none'; row.style.padding = '0 4px'; row.style.height = '24px'; row.style.fontSize = '13.5px'; row.style.color = 'var(--muted,#667)';
       if(compact){
-        var cl = u.log && u.log.length ? u.log[u.log.length - 1].label : 'Réflexion';
-        row.querySelector('.pt').innerHTML = '<span class="hn-dots" aria-hidden="true"></span> ' + cl + ' <span style="opacity:.65">' + hnDur(Date.now() - u.t0) + '</span>';
-        row.style.border = '0'; row.style.background = 'none'; row.style.padding = '0 4px'; row.style.height = '26px'; row.style.fontSize = '14px'; row.style.color = 'var(--muted,#667)';
-        if(bars) bars.style.display = 'none'; if(ppEl) ppEl.style.display = 'none';
-        if(!document.getElementById('hn-dots-css')){ var sd = document.createElement('style'); sd.id = 'hn-dots-css'; sd.textContent = '.hn-dots{display:inline-block;width:16px;height:16px;vertical-align:-3px;background:radial-gradient(circle,#d97757 35%,transparent 40%) 0 0/8px 8px;animation:hndots 1s steps(4) infinite;border-radius:3px}@keyframes hndots{0%{opacity:1;transform:rotate(0)}100%{opacity:1;transform:rotate(360deg)}}'; document.head.appendChild(sd); }
-        var tb0 = row.querySelector('.tg'); if(tb0) tb0.style.marginLeft = '0';
-      } else row.querySelector('.pt').textContent = '⏳ ' + e.lab + ' · ' + Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
+        /* question rapide : rien tant que l'attente est courte ; trois points discrets ensuite ; retirés dès que du texte arrive */
+        row.style.display = (sec >= 2 && !u.chars) ? '' : 'none';
+        row.querySelector('.pt').innerHTML = '<span class="hn-dots3"><i></i><i></i><i></i></span>';
+        if(tgEl) tgEl.style.display = 'none';
+      } else {
+        var cur = u.log && u.log.length ? u.log[u.log.length - 1] : null, lab = cur ? cur.label : 'Réflexion';
+        if(cur && cur.k === 'think' && e && e.lab && /Question|Synth/.test(e.lab)) lab = e.lab.replace(/ en cours$/, '');
+        row.style.display = '';
+        row.querySelector('.pt').innerHTML = '<span class="hn-dots3"><i></i><i></i><i></i></span> ' + lab + ' en cours · ' + Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
+        if(tgEl) tgEl.style.display = '';
+      }
       var tb = row.querySelector('.tg');
       if(!tb){ tb = document.createElement('button'); tb.type = 'button'; tb.className = 'tg'; tb.style.cssText = 'flex:none;border:0;background:none;color:inherit;font-size:12px;cursor:pointer;padding:0 0 0 4px'; tb.onclick = function(){ var uu = hnJobUIs[id]; if(uu){ uu.open = !uu.open; hnJobRender(); } }; row.appendChild(tb); }
       tb.textContent = u.open ? 'Masquer ‹' : 'Activité ›';
       var lg = hnJobStrip.querySelector('[data-k="L' + id + '"]');
       if(!lg){ lg = document.createElement('div'); lg.setAttribute('data-k', 'L' + id); lg.style.cssText = 'margin:2px 0 4px;padding:6px 12px;border:1px solid rgba(120,130,150,.3);border-radius:12px;font-size:12.5px;line-height:1.45'; }
       if(lg.previousSibling !== row) hnJobStrip.insertBefore(lg, row.nextSibling);
-      lg.hidden = !u.open; if(u.open) lg.innerHTML = hnJobLogHtml(u.log);
-      if(compact){}
+      lg.hidden = !u.open || !u.big; if(u.open && u.big) lg.innerHTML = hnJobLogHtml(u.log);
+      if(true){}
       else if(e.p == null){ pf.style.width = '35%'; pf.style.animation = 'hnprog 1.6s linear infinite'; pf.style.transition = 'none'; row.querySelector('.pp').textContent = ''; }
       else { pf.style.animation = 'none'; pf.style.marginLeft = '0'; pf.style.transition = 'width .9s ease'; pf.style.width = Math.max(3, e.p) + '%'; row.querySelector('.pp').textContent = e.p + ' %'; }
     });
@@ -14758,8 +14765,8 @@
   function hnJobFinish(id){
     var u = hnJobUIs[id]; if(!u || !u.log || !u.big) return; var now = Date.now();
     u.log.forEach(function(x){ if(!x.t1) x.t1 = now; });
-    hnJobDone[id] = { log:u.log, t0:u.t0, t1:now, open:false };
-    setTimeout(function(){ delete hnJobDone[id]; hnJobRender(); }, 30000);
+    hnJobDone = {}; hnJobDone[id] = { log:u.log, t0:u.t0, t1:now, open:false };
+    setTimeout(function(){ if(hnJobDone[id]){ delete hnJobDone[id]; hnJobRender(); } }, 12000);
   }
   function hnDur(ms){ var s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + 's' : Math.floor(s / 60) + 'min ' + ('0' + (s % 60)).slice(-2) + 's'; }
   function hnJobLogHtml(log){
@@ -43107,7 +43114,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-12d'];
+    var out = ['Version : fichiers-2026-12-12e'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -43142,7 +43149,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-12d · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-12e · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
