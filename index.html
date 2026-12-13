@@ -5407,9 +5407,9 @@
   <h2>En savoir plus sur Top</h2>
   <p style="margin:0;color:var(--muted,#667)">Top est l’assistant d’accueil de HelpNaud. Voici, clairement, ce qu’il fait, ce qu’il ne fait pas, et ce qui arrive à vos données.</p>
   <h3>Ce que Top fait aujourd’hui</h3>
-  <ul><li>Résumer ou comparer des documents que vous joignez (PDF, Word, Excel, images).</li><li>Créer des tableaux Excel avec des formules.</li><li>Concevoir un site vitrine avec H-Web : aperçu, modifications, puis téléchargement du site (HTML, ZIP, PNG ou PDF).</li><li>Préparer le brouillon d’une demande : résiliation, devis, courrier, comparaison d’options de voyage.</li><li>Vous orienter vers les fonctions de HelpNaud : Rétrospective, rappels de pause, travail sur un dossier de votre ordinateur — quand elles sont disponibles pour vous.</li></ul>
+  <ul><li>Résumer ou comparer des documents que vous joignez (PDF, Word, Excel, images).</li><li>Créer des tableaux Excel avec des formules.</li><li>Concevoir un site vitrine avec H-Web : aperçu, modifications, puis téléchargement du site (HTML, ZIP, PNG ou PDF) ou publication sur Netlify lorsqu’elle est activée sur votre compte.</li><li>Préparer le brouillon d’une demande : résiliation, devis, courrier, comparaison d’options de voyage.</li><li>Vous orienter vers les fonctions de HelpNaud : Rétrospective, rappels de pause, travail sur un dossier de votre ordinateur — quand elles sont disponibles pour vous.</li></ul>
   <h3>Ce que Top ne fait pas encore</h3>
-  <ul><li>Publier votre site en ligne ou gérer un nom de domaine : vous le téléchargez et l’hébergez où vous voulez.</li><li>Il n’envoie aucun message, ne contacte personne, ne résilie rien et ne réserve rien à votre place : il prépare, vous agissez.</li><li>L’envoi, la prise de rendez-vous ou la réservation passeront plus tard par des intégrations avec des services. Avant toute action de ce type, Top présentera les détails et vous demandera de confirmer ; le résultat ne sera affiché qu’une fois confirmé par le service concerné.</li></ul>
+  <ul><li>Publier directement chez d’autres hébergeurs que Netlify (bientôt) ou acheter un nom de domaine : pour l’instant, vous téléchargez le site et l’installez chez votre hébergeur.</li><li>Il n’envoie aucun message, ne contacte personne, ne résilie rien et ne réserve rien à votre place : il prépare, vous agissez.</li><li>L’envoi, la prise de rendez-vous ou la réservation passeront plus tard par des intégrations avec des services. Avant toute action de ce type, Top présentera les détails et vous demandera de confirmer ; le résultat ne sera affiché qu’une fois confirmé par le service concerné.</li></ul>
   <h3>Vos données et vos choix</h3>
   <ul><li>Vos messages sont transmis au fournisseur d’IA uniquement pour produire la réponse.</li><li>La <b>mémoire</b> est facultative : vous l’activez ou la coupez dans Paramètres.</li><li>Les <b>applications connectées</b> ne sont utilisées qu’avec votre autorisation, réglable dans Paramètres › Connecteurs.</li><li>Vos conversations sont synchronisées avec votre compte, sauf F-i-Stat qui reste privé ; vous pouvez tout archiver ou supprimer dans Paramètres › Gestion des données.</li><li>Pour le détail des règles, consultez la page Confidentialité.</li></ul>
   <h3>À savoir</h3>
@@ -5481,7 +5481,7 @@
       { t:'✍️ Demandes et courriers', d:'Résiliation, demande de devis (plombier, mécanicien), recherche d’un avocat ou d’un comptable agréé : Top prépare le texte et la liste de questions à poser.', ex:[EX_B[0], EX_B[2], ['Aide-moi à trouver un comptable agréé', 'Aide-moi à choisir un comptable agréé : critères à vérifier, questions à poser lors du premier appel, et message de première prise de contact. Ne contacte personne : donne-moi seulement le texte.']], ext:true },
       { t:'✈️ Voyage', d:'Compare des options (dates, budget, avantages, pièges) et prépare une liste de vérifications.', ex:[EX_B[1]], ext:true }
     ];
-    c.push({ t:'🌐 Site web (H-Web)', d:'Conçoit un site vitrine à partir de la description de votre entreprise : aperçu, modifications, puis téléchargement (HTML, ZIP, PNG ou PDF). La publication en ligne se fait chez votre hébergeur.', act:['Ouvrir H-Web', 'web'], ex:[EX_W] });
+    c.push({ t:'🌐 Site web (H-Web)', d:'Conçoit un site vitrine à partir de la description de votre entreprise : aperçu, modifications, puis téléchargement (HTML, ZIP, PNG ou PDF). Publication sur Netlify (si activée sur votre compte) ou chez votre hébergeur.', act:['Ouvrir H-Web', 'web'], ex:[EX_W] });
     if(hasRetro()) c.push({ t:'🌅 Rétrospective', d:'Un bilan de vos conversations sur la semaine, le mois ou l’année.', act:['Ouvrir', 'retro'] });
     if(hasRapp()) c.push({ t:'⏱️ Rappels de pause', d:'Rappels réguliers pour préserver votre concentration.', act:['Ouvrir', 'rapp'] });
     if(hasDir()) c.push({ t:'📁 Dossier de l’ordinateur', d:'Range un dossier par mois ou par type et crée un tableau récapitulatif, après votre validation.', act:['Ouvrir', 'dir'] });
@@ -37309,7 +37309,8 @@
     copyText: copyTextToClipboard,
     showStatus: showTempStatus,
     sample: function(){ return sampleCap; },
-    ready: function(){ return sampleReady; }
+    ready: function(){ return sampleReady; },
+    hwebHtml: function(){ return coworkWebsiteGeneratedHtml; }
   };
 
   if(coworkWebsiteDownloadZip) coworkWebsiteDownloadZip.addEventListener('click', function(){
@@ -43300,7 +43301,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-13b'];
+    var out = ['Version : fichiers-2026-12-13c'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -43335,7 +43336,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-13b · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-13c · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
@@ -58474,6 +58475,145 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     w.parentNode.insertBefore(b, w.nextSibling);
   }
   addBtn(); setTimeout(addBtn, 1500);
+})();
+</script>
+
+<style>
+#hn-hpub{position:fixed;inset:0;z-index:100002;background:rgba(20,16,12,.45);display:none;align-items:center;justify-content:center;padding:12px}
+#hn-hpub.on{display:flex}
+#hn-hpub .hwp-b{background:var(--surface,#fff);color:var(--ink,#222);border-radius:20px;max-width:640px;width:100%;max-height:92vh;overflow:auto;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.3);line-height:1.55;font-size:14.5px}
+#hn-hpub h2{margin:0 0 4px;font-size:20px}#hn-hpub h3{margin:0 0 4px;font-size:16px}
+#hn-hpub .hwp-c{border:1px solid var(--line,#ddd);border-radius:14px;padding:14px 16px;margin-top:12px}
+#hn-hpub .hwp-n{color:var(--muted,#667);font-size:13px;margin:4px 0}
+#hn-hpub .hwp-r{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#hn-hpub .hwp-r input[type=text],#hn-hpub .hwp-r select{flex:1 1 200px;min-width:0}
+#hn-hpub .hwp-ok{color:#1f7a4d;font-weight:600}#hn-hpub .hwp-err{color:#b3261e}
+#hn-hpub .hwp-tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line,#ccc);margin-left:6px;color:var(--muted,#667);font-weight:500}
+</style>
+<div id="hn-hpub" role="dialog" aria-modal="true" aria-labelledby="hwp-t">
+  <div class="hwp-b">
+    <h2 id="hwp-t">Publier le site</h2>
+    <p class="hwp-n" id="hwp-nosite" hidden>Générez d’abord un site dans H-Web : les options de publication s’appliquent au site affiché dans l’aperçu.</p>
+
+    <div class="hwp-c" id="hwp-nl">
+      <h3>Publier sur Netlify</h3>
+      <p class="hwp-n">Mettez le site en ligne, puis publiez vos modifications à la même adresse.</p>
+      <div id="hwp-nl-body"></div>
+    </div>
+
+    <div class="hwp-c" id="hwp-own">
+      <h3>Utiliser mon hébergement</h3>
+      <p class="hwp-n">Téléchargez le site HTML et installez-le chez un hébergeur compatible avec les sites statiques. Vous gardez la main sur le transfert et sur la configuration de votre domaine.</p>
+      <ol class="hwp-n" style="padding-left:20px;margin:4px 0">
+        <li>Téléchargez <b>index.html</b> (ou le .zip avec la feuille de style).</li>
+        <li>Déposez le fichier dans l’espace web de votre hébergeur (à la racine du site).</li>
+        <li>Pointez votre nom de domaine vers cet hébergeur, chez votre fournisseur de domaine.</li>
+      </ol>
+      <div class="hwp-r"><button class="btn" type="button" data-hwp="dl-html">Télécharger index.html</button><button class="btn" type="button" data-hwp="dl-zip">Télécharger le .zip</button></div>
+    </div>
+
+    <div class="hwp-c" id="hwp-other">
+      <h3>Connecter un autre hébergeur <span class="hwp-tag">Bientôt</span></h3>
+      <p class="hwp-n">Nous ajouterons progressivement des intégrations pour publier et mettre à jour le site directement depuis H-Web. Aucune n’est disponible aujourd’hui : dites-nous quel hébergeur vous utilisez, nous commencerons par le plus demandé.</p>
+      <div class="hwp-r"><select id="hwp-host" aria-label="Votre hébergeur"><option value="">Choisir mon hébergeur…</option><option>Hostinger</option><option>OVHcloud</option><option>GoDaddy</option><option>Cloudflare Pages</option><option>Vercel</option><option>GitHub Pages</option><option>WordPress.com</option><option value="autre">Autre</option></select>
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="hwp-notify"> Me prévenir quand il sera disponible</label></div>
+      <p class="hwp-n hwp-ok" id="hwp-host-ok" hidden>Merci, votre choix est enregistré sur cet appareil.</p>
+    </div>
+
+    <div class="hwp-r" style="justify-content:flex-end;margin-top:16px"><button class="btn primary" type="button" data-hwp="close">Fermer</button></div>
+  </div>
+</div>
+<script>
+(function(){
+  'use strict';
+  var EP = '/.netlify/functions/hweb-publish', M = document.getElementById('hn-hpub'); if(!M) return;
+  var $ = function(i){ return document.getElementById(i); }, body = $('hwp-nl-body'), proj = null, poll = null, busy = false;
+  function html(){ try{ return window.__hn && window.__hn.hwebHtml ? window.__hn.hwebHtml() : ''; }catch(e){ return ''; } }
+  function esc(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
+  function call(o){
+    return (window.__hnAiToken ? window.__hnAiToken() : Promise.resolve(null)).then(function(t){
+      if(!t){ var e = new Error('Connectez-vous pour publier votre site.'); e.status = 401; throw e; }
+      return fetch(EP, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + t }, body:JSON.stringify(o) });
+    }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok){ var e = new Error(j.error || 'Le service de publication est indisponible.'); e.status = r.status; throw e; } return j; }); });
+  }
+  var STATE = { ready:'En ligne', uploading:'Transfert en cours…', uploaded:'Transfert en cours…', pending:'Publication en cours…', building:'Publication en cours…', processing:'Publication en cours…', preparing:'Publication en cours…', prepared:'Publication en cours…', error:'La publication a échoué.', failed:'La publication a échoué.', canceled:'La publication a été annulée.', none:'Pas encore publié.' };
+  function stateTxt(s){ return STATE[s] || 'Publication en cours…'; }
+  function render(st, msg, err){
+    var has = !!html(), pub = st && st.publishState && st.publishState !== 'none';
+    var h = '';
+    if(st && st.url) h += '<p class="hwp-n">Adresse : <a href="' + esc(st.url) + '" target="_blank" rel="noopener noreferrer">' + esc(st.url) + '</a>' + (st.publishState === 'ready' ? '' : '') + '</p>';
+    h += '<p class="hwp-n" id="hwp-st">' + esc(stateTxt(st && st.publishState)) + '</p>';
+    h += '<label class="hwp-n" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="hwp-conf"><span>Je confirme la mise en ligne publique de ce site : toute personne qui connaît l’adresse pourra le voir.</span></label>';
+    h += '<div class="hwp-r"><button class="btn primary" type="button" data-hwp="publish"' + (has ? '' : ' disabled') + '>' + (pub ? 'Publier les modifications' : 'Mettre en ligne') + '</button><button class="btn" type="button" data-hwp="check">Vérifier l’état</button></div>';
+    h += '<details style="margin-top:10px"><summary class="hwp-n" style="cursor:pointer">Utiliser mon nom de domaine</summary>' +
+      '<p class="hwp-n">Saisissez un domaine que vous détenez (ex. vitrine.exemple.ca). Il faut ensuite configurer le DNS chez votre fournisseur selon les instructions « Gestion des domaines » de Netlify ; le domaine racine et « www » demandent des enregistrements distincts.</p>' +
+      '<div class="hwp-r"><input type="text" id="hwp-dom" placeholder="vitrine.exemple.ca" value="' + esc(st && st.domain || '') + '" autocomplete="off"><button class="btn" type="button" data-hwp="dom">Connecter</button><button class="btn" type="button" data-hwp="dom-off"' + (st && st.domain ? '' : ' disabled') + '>Retirer</button></div>' +
+      (st && st.domain ? '<p class="hwp-n">' + (st.domainState === 'certificate_confirmed' ? 'Certificat HTTPS en cours de validité pour ce nom. Vérifiez quand même le DNS et l’accès dans un navigateur avant d’annoncer le site.' : st.domainState === 'unknown' ? 'État du certificat indisponible pour le moment.' : 'Domaine enregistré : en attente de la configuration DNS et du certificat HTTPS.') + '</p>' : '') +
+      '</details>';
+    h += '<p class="hwp-n ' + (err ? 'hwp-err' : 'hwp-ok') + '" id="hwp-msg" role="status">' + esc(msg || '') + '</p>';
+    body.innerHTML = h;
+  }
+  function none(msg){ body.innerHTML = '<p class="hwp-n">' + esc(msg) + '</p>'; }
+  function status(keepMsg){
+    return call({ action:'status', projectId:proj }).then(function(st){ render(st, keepMsg && $('hwp-msg') ? $('hwp-msg').textContent : '', false); return st; })
+      .catch(function(e){ render(null, e.message, true); });
+  }
+  function load(){
+    none('Chargement…');
+    call({ action:'list' }).then(function(r){
+      var p = (r.projects || [])[0];
+      if(!p){ none('La publication Netlify n’est pas encore activée pour votre compte : elle est mise en place par l’administrateur HelpNaud, avec un projet Netlify dédié à votre site. En attendant, utilisez « Utiliser mon hébergement ».'); return; }
+      proj = p.projectId; if(p.published) status(); else render({ publishState:'none' });
+    }).catch(function(e){ none(e.status === 401 ? e.message : e.message || 'Impossible de contacter le service de publication.'); });
+  }
+  function watch(n){
+    clearTimeout(poll);
+    poll = setTimeout(function(){ call({ action:'status', projectId:proj }).then(function(st){
+      var s = $('hwp-st'); if(s) s.textContent = stateTxt(st.publishState);
+      if(st.publishState === 'ready'){ render(st, 'Site en ligne.', false); return; }
+      if(['error','failed','canceled'].indexOf(st.publishState) >= 0){ render(st, stateTxt(st.publishState) + ' Réessayez.', true); return; }
+      if(n < 20) watch(n + 1); else { render(st, 'La publication prend plus de temps que prévu : utilisez « Vérifier l’état » dans un instant.', true); }
+    }).catch(function(){ if(n < 20) watch(n + 1); }); }, 3000);
+  }
+  function msg(t, err){ var m = $('hwp-msg'); if(m){ m.textContent = t; m.className = 'hwp-n ' + (err ? 'hwp-err' : 'hwp-ok'); } }
+  function act(k){
+    if(k === 'close'){ M.classList.remove('on'); clearTimeout(poll); return; }
+    if(k === 'dl-html'){ var a = $('cowork-website-download'); if(a) a.click(); return; }
+    if(k === 'dl-zip'){ var z = $('cowork-website-download-zip'); if(z) z.click(); return; }
+    if(k === 'check'){ status(false); return; }
+    if(busy) return;
+    var conf = $('hwp-conf') && $('hwp-conf').checked;
+    if(k === 'publish'){
+      var h = html(); if(!h){ msg('Générez d’abord un site.', true); return; }
+      if(!conf){ msg('Cochez la confirmation pour mettre le site en ligne.', true); return; }
+      busy = true; msg('Envoi du site…', false);
+      call({ action:'publish', projectId:proj, confirmed:true, html:h }).then(function(r){ msg(stateTxt(r.publishState), r.publishState === 'error'); watch(0); })
+        .catch(function(e){ msg(e.message, true); }).then(function(){ busy = false; });
+    } else if(k === 'dom' || k === 'dom-off'){
+      if(!conf){ msg('Cochez la confirmation pour changer le domaine.', true); return; }
+      var d = k === 'dom' ? ($('hwp-dom').value || '').trim() : null; if(k === 'dom' && !d){ msg('Saisissez un nom de domaine.', true); return; }
+      busy = true; msg('Mise à jour du domaine…', false);
+      call({ action:'domain', projectId:proj, confirmed:true, domain:d }).then(function(){ return status(false); }).then(function(){ msg(d ? 'Domaine enregistré. Configurez maintenant le DNS chez votre fournisseur.' : 'Domaine retiré.', false); })
+        .catch(function(e){ msg(e.message, true); }).then(function(){ busy = false; });
+    }
+  }
+  M.addEventListener('click', function(e){ if(e.target === M){ act('close'); return; } var b = e.target.closest('[data-hwp]'); if(b && !b.disabled) act(b.getAttribute('data-hwp')); });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && M.classList.contains('on')) act('close'); });
+  function wait(){ try{ return JSON.parse(localStorage.getItem('helpnaud_hweb_hostwait') || '{}') || {}; }catch(e){ return {}; } }
+  function saveWait(){ var o = { host:$('hwp-host').value, notify:$('hwp-notify').checked }; try{ localStorage.setItem('helpnaud_hweb_hostwait', JSON.stringify(o)); }catch(e){} $('hwp-host-ok').hidden = !(o.host || o.notify); }
+  $('hwp-host').addEventListener('change', saveWait); $('hwp-notify').addEventListener('change', saveWait);
+  function open(){
+    var w = wait(); $('hwp-host').value = w.host || ''; $('hwp-notify').checked = !!w.notify; $('hwp-host-ok').hidden = true;
+    $('hwp-nosite').hidden = !!html(); M.classList.add('on'); load();
+  }
+  function addBtn(){
+    var w = $('hweb-download-wrap'); if(!w || $('hweb-publish-open')) return;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.id = 'hweb-publish-open'; b.textContent = '🚀 Publier';
+    b.title = 'Mettre le site en ligne : Netlify, votre hébergement ou un autre hébergeur'; b.addEventListener('click', open);
+    w.parentNode.insertBefore(b, w.nextSibling);
+  }
+  addBtn(); setTimeout(addBtn, 1500);
+  window.hnHwebPublish = { open:open };
 })();
 </script>
 
