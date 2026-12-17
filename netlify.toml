@@ -32,6 +32,17 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     X-Frame-Options = "DENY"
 
+# Requête SQL (HelpNaud Database) : moteur SQLite WebAssembly local ; types MIME explicites
+[[headers]]
+  for = "/helpnaud-sql/*.mjs"
+  [headers.values]
+    Content-Type = "text/javascript; charset=utf-8"
+[[headers]]
+  for = "/helpnaud-sql/*.wasm"
+  [headers.values]
+    Content-Type = "application/wasm"
+    Cache-Control = "public, max-age=86400"
+
 # Traductions de l'interface : seuls le manifeste et les fichiers de langue sont publics
 [[headers]]
   for = "/i18n/manifest.json"
