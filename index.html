@@ -2109,6 +2109,10 @@
         <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z"/><circle cx="12" cy="11" r="2"/><path d="M12 13v3"/></svg>
         <span>Agent cybersec</span>
       </button>
+      <button class="nav-btn" data-view="hsec">
+        <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z"/><path d="M9 11.5h6M9 14h4"/></svg>
+        <span>H-Sécurité</span>
+      </button>
       <button class="nav-btn" data-view="itaf">
         <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></svg>
         <span>iTAF</span>
@@ -2150,6 +2154,7 @@
       <button data-view="hweb"><svg viewBox="0 0 240 240" width="18" height="18" style="stroke:none;" role="img" aria-label="H-Web"><rect x="25" y="40" width="190" height="160" rx="18" fill="none" stroke="#16304A" stroke-width="14"/><line x1="25" y1="85" x2="215" y2="85" stroke="#16304A" stroke-width="14"/><circle cx="55" cy="62" r="7" fill="#C89B3C"/><circle cx="80" cy="62" r="7" fill="#2D9C93"/><circle cx="120" cy="146" r="46" fill="none" stroke="#2D9C93" stroke-width="10"/><line x1="74" y1="146" x2="166" y2="146" stroke="#2D9C93" stroke-width="10"/><path d="M120 100c-20 20-20 72 0 92M120 100c20 20 20 72 0 92" fill="none" stroke="#2D9C93" stroke-width="7"/></svg><span data-i18n="navm.hweb">H-Web</span></button>
       <button data-view="hntools"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 1-5.4 5.4L4 17l1.5 1.5 5.3-5.3a4 4 0 0 1 5.4-5.4l-2.2 2.2 1.5 1.5 2.2-2.2z"/></svg><span data-i18n="navm.hntools">Outils</span></button>
       <button data-view="taiso"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span>TAISO</span></button>
+      <button data-view="hsec"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z"/><path d="M9 11.5h6M9 14h4"/></svg><span>H-Sécurité</span></button>
       <button data-view="itaf"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></svg><span>iTAF</span></button>
       <button data-view="cybersec"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z"/><circle cx="12" cy="11" r="2"/><path d="M12 13v3"/></svg><span>Agent cybersec</span></button>
       <!-- FGH-Lab : module interne FINECIA GROUPE, masqué par défaut — voir applyFghlabVisibility(). -->
@@ -5600,6 +5605,7 @@
     <section class="view" id="view-taiso" hidden></section>
     <section class="view" id="view-itaf" hidden></section>
     <section class="view" id="view-cybersec" hidden></section>
+    <section class="view" id="view-hsec" hidden></section>
 
     <section class="view" id="view-settings" hidden>
       <header class="topbar">
@@ -41052,7 +41058,7 @@
   });
 
   /* ================= Nav ================= */
-  var views = ['spaces','home','dashboard','documents','catalogue','anomalies','top','assistant','cowork','hstat','report','resolutions','tasks','library','database','hweb','hntools','fghlab','ifhelp','taiso','itaf','cybersec','settings'];
+  var views = ['spaces','home','dashboard','documents','catalogue','anomalies','top','assistant','cowork','hstat','report','resolutions','tasks','library','database','hweb','hntools','fghlab','ifhelp','taiso','itaf','cybersec','hsec','settings'];
   function scrollAppToTop(){
     // Remonte en haut de la page à chaque changement de vue (Tableau, Docs, Catalogue,
     // Alertes, Chat, Co-work, Rapport, Infos) : sans ça, l'utilisateur reste scrollé là où
@@ -58741,6 +58747,263 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   }
   addBtn(); setTimeout(addBtn, 1500);
   window.hnHwebPublish = { open:open };
+})();
+</script>
+
+<style id="hsec-css">
+#view-hsec{min-width:0;max-width:100%}#view-hsec .hs-wrap{max-width:min(980px,100%);width:100%;min-width:0;box-sizing:border-box;margin:0 auto;padding:18px 16px 60px}#view-hsec .hs-tabs{max-width:100%}#view-hsec .hs-stage{box-sizing:border-box;max-width:100%}
+#view-hsec .hs-head{display:flex;gap:12px;align-items:center;margin-bottom:6px}
+#view-hsec .hs-logo{width:46px;height:46px;border-radius:14px;background:#10243a;color:#fff;display:grid;place-items:center;flex:none}
+#view-hsec .hs-logo svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#view-hsec h2{margin:0;font-size:22px}
+#view-hsec .hs-sub{margin:2px 0 0;color:#5b6773;font-size:14px}
+#view-hsec .hs-note{margin:12px 0;padding:10px 12px;border-radius:12px;background:#fff7e6;border:1px solid #f0d9a6;color:#5c4a14;font-size:13px;line-height:1.45}
+#view-hsec .hs-tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px}
+#view-hsec .hs-tab{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:104px;padding:10px 12px;border-radius:14px;border:1.5px solid #d6dde4;background:#fff;color:#33414f;font:600 11px/1.2 ui-monospace,Menlo,Consolas,monospace;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;position:relative}
+#view-hsec .hs-tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#view-hsec .hs-tab[aria-selected="true"]{border-color:#e8742a;box-shadow:0 0 0 2px rgba(232,116,42,.18);color:#111}
+#view-hsec .hs-tab.hs-done::after{content:"✓";position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;background:#2f9e6b;color:#fff;font-size:11px;display:grid;place-items:center}
+#view-hsec .hs-tab[disabled]{opacity:.55;cursor:default}
+#view-hsec .hs-pill{display:inline-flex;align-items:center;gap:8px;margin:6px 0 10px;padding:6px 12px 6px 6px;border-radius:12px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.08);font-weight:700;font-size:15px}
+#view-hsec .hs-pill b{width:26px;height:26px;border-radius:8px;background:#e8742a;color:#fff;display:grid;place-items:center;font-size:14px}
+#view-hsec .hs-stage{position:relative;min-height:440px;border-radius:18px;background:#f1f2f3;border:1px solid #e1e5e9;padding:18px;display:flex;gap:22px;align-items:center;justify-content:center;flex-wrap:wrap;overflow:hidden}
+#view-hsec .hs-phone{width:240px;min-height:360px;border:9px solid #111;border-radius:36px;background:#fbfaf7;padding:14px 12px;position:relative;box-shadow:0 14px 30px rgba(0,0,0,.18);transition:background .4s}
+#view-hsec .hs-phone::before{content:"";display:block;width:84px;height:20px;border-radius:12px;background:#111;margin:-4px auto 12px}
+#view-hsec .hs-phone.ok{background:#e4f4ea}
+#view-hsec .hs-phone.dark{background:#17263a;color:#fff}
+#view-hsec .hs-app{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;margin-bottom:10px}
+#view-hsec .hs-ico{width:28px;height:28px;border-radius:8px;background:#111;color:#fff;display:grid;place-items:center;flex:none}
+#view-hsec .hs-ico svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#view-hsec .hs-msg{background:#fff;border-radius:14px;padding:10px 12px;font-weight:600;font-size:13px;line-height:1.4;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+#view-hsec .hs-btns{display:flex;gap:8px;margin-top:10px}
+#view-hsec .hs-b{flex:1;border:0;border-radius:10px;padding:9px 6px;font-weight:700;font-size:13px;cursor:pointer;background:#ece9e4;color:#222}
+#view-hsec .hs-b.go{background:#e8742a;color:#fff}
+#view-hsec .hs-b.ok{background:#3aa86a;color:#fff}
+#view-hsec .hs-b[disabled]{opacity:.5;cursor:default}
+#view-hsec .hs-result{margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.7);color:#1f6a43;font-weight:600;font-size:13px}
+#view-hsec .hs-globe{width:170px;height:170px;border-radius:50%;border:4px solid #111;background:#cfe3f7;position:relative;overflow:hidden;margin:0 auto}
+#view-hsec .hs-globe i{position:absolute;background:#8fbf9a;border-radius:50%}
+#view-hsec .hs-pin{position:absolute;left:50%;top:48%;width:18px;height:18px;margin:-18px 0 0 -9px;background:#d9382c;border-radius:50% 50% 50% 0;transform:rotate(-45deg)}
+#view-hsec .hs-pin::after{content:"";position:absolute;inset:5px;background:#fff;border-radius:50%}
+#view-hsec .hs-geo{text-align:center;margin-top:10px}
+#view-hsec .hs-geo b{display:block;font-size:20px}
+#view-hsec .hs-geo span{font:700 28px ui-monospace,Menlo,monospace;color:#d9382c}
+#view-hsec .hs-side{min-width:220px;max-width:330px;text-align:center}
+#view-hsec .hs-laptop{width:230px;margin:0 auto}
+#view-hsec .hs-laptop .scr{height:130px;border:6px solid #1a1a1a;border-radius:10px 10px 0 0;background:#0a0a0a;display:grid;place-items:center;color:#7fd6a5;font-weight:700}
+#view-hsec .hs-laptop .base{height:10px;background:#c9ccd0;border-radius:0 0 12px 12px;margin:0 -14px}
+#view-hsec .hs-file{width:130px;height:160px;margin:0 auto;border:3px solid #111;background:#fff;border-radius:6px 28px 6px 6px;padding:12px;text-align:left;font:12px ui-monospace,monospace;position:relative}
+#view-hsec .hs-file u{display:block;height:6px;background:#ccd0d4;border-radius:3px;margin:9px 0;text-decoration:none}
+#view-hsec .hs-dl{position:absolute;right:-26px;top:50px;width:46px;height:46px;border-radius:50%;background:#e4574a;color:#fff;display:grid;place-items:center;font-size:20px}
+#view-hsec .hs-grave{color:#d9382c;font-weight:800;font-size:18px;margin-top:12px}
+#view-hsec .hs-call-av{width:84px;height:84px;border-radius:50%;background:#0b141f;display:grid;place-items:center;margin:26px auto 10px;box-shadow:0 0 0 8px rgba(255,255,255,.07)}
+#view-hsec .hs-call-av svg{width:38px;height:38px;fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#view-hsec .hs-call-n{text-align:center;font-weight:700;font-size:17px}
+#view-hsec .hs-call-s{text-align:center;opacity:.75;font:12px ui-monospace,monospace;margin-top:3px}
+#view-hsec .hs-round{display:flex;justify-content:space-around;margin-top:70px}
+#view-hsec .hs-round span{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:22px}
+#view-hsec .hs-wave{display:flex;gap:4px;justify-content:center;align-items:center;height:40px;margin-top:14px}
+#view-hsec .hs-wave i{width:5px;border-radius:3px;background:#7fd6a5;animation:hsw 1s ease-in-out infinite}
+@keyframes hsw{0%,100%{height:8px}50%{height:34px}}
+#view-hsec .hs-chat{display:flex;flex-direction:column;gap:8px;width:290px;text-align:left}
+#view-hsec .hs-bub{padding:8px 12px;border-radius:14px;font-weight:600;font-size:13px;line-height:1.35;opacity:0;transform:translateY(6px);animation:hsin .45s forwards}
+#view-hsec .hs-bub small{display:block;font-size:11px;opacity:.7;margin-bottom:2px}
+#view-hsec .hs-bub.ai{background:#111;color:#fff}
+#view-hsec .hs-bub.me{background:#fff;color:#111;margin-left:34px;box-shadow:0 1px 4px rgba(0,0,0,.1)}
+@keyframes hsin{to{opacity:1;transform:none}}
+#view-hsec .hs-cards{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+#view-hsec .hs-card{width:170px;height:200px;border-radius:18px;background:#5d6166;color:#f5e8d2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-weight:700;opacity:0;animation:hsin .5s forwards}
+#view-hsec .hs-card span{font-size:44px;line-height:1}
+#view-hsec .hs-timer{font:800 96px/1 system-ui,sans-serif;letter-spacing:-.03em;text-align:center}
+#view-hsec .hs-timer.zero{color:#e4574a}
+#view-hsec .hs-cap{color:#6b7580;font-weight:700;text-align:center;margin:6px 0}
+#view-hsec .hs-robot{width:96px;height:112px;margin:0 auto}
+#view-hsec .hs-acts{list-style:none;margin:10px 0 0;padding:0;text-align:left;font-weight:600}
+#view-hsec .hs-acts li{padding:6px 0;opacity:0;animation:hsin .45s forwards}
+#view-hsec .hs-acts li::before{content:"✓ ";color:#2f9e6b}
+#view-hsec .hs-win{width:270px;border-radius:14px;background:#fff;border:2px solid #ccd3da;overflow:hidden;text-align:left;box-shadow:0 6px 16px rgba(0,0,0,.08)}
+#view-hsec .hs-win.adm{background:#e3eefb;border-color:#5b8fc9}
+#view-hsec .hs-bar{display:flex;gap:5px;align-items:center;padding:7px 9px;background:#f2f3f5;font-size:11px;color:#777}
+#view-hsec .hs-bar s{width:9px;height:9px;border-radius:50%;background:#ee6a5f;text-decoration:none}
+#view-hsec .hs-bar s:nth-child(2){background:#f5bd4f}
+#view-hsec .hs-bar s:nth-child(3){background:#61c554}
+#view-hsec .hs-bar em{font-style:normal;margin-left:6px;background:#e6e8eb;padding:2px 8px;border-radius:6px}
+#view-hsec .hs-adm-h{background:#8ea6c2;color:#fff;font-weight:700;padding:8px 12px}
+#view-hsec .hs-row{display:flex;justify-content:space-between;padding:8px 12px;color:#6a7f99;font-weight:600;font-size:13px}
+#view-hsec .hs-prod{display:flex;gap:8px;padding:10px 12px}
+#view-hsec .hs-prod div{flex:1;background:#f4f5f6;border-radius:8px;padding:8px;font-size:12px;font-weight:700}
+#view-hsec .hs-prod div span{display:block;height:34px;border-radius:6px;background:#dfe3e7;margin-bottom:6px}
+#view-hsec .hs-lock{display:block;margin:6px auto 12px;width:max-content;background:#5b8fc9;color:#fff;border-radius:999px;padding:7px 16px;font-weight:700;font-size:13px}
+#view-hsec .hs-adm-b{display:flex;gap:8px;padding:6px 12px}
+#view-hsec .hs-adm-b span{flex:1;text-align:center;border-radius:8px;padding:7px 4px;font-size:12px;font-weight:700;background:#c9d3de;color:#fff}
+#view-hsec .hs-adm-b span.x{background:#f0cdbd}
+#view-hsec .hs-okmsg{color:#2f9e6b;font-weight:700;font-size:13px;padding:0 12px 10px}
+#view-hsec .hs-sess{width:min(420px,100%);background:#fff;border-radius:16px;box-shadow:0 6px 18px rgba(0,0,0,.1);overflow:hidden;text-align:left}
+#view-hsec .hs-sess h4{margin:0;padding:12px 16px;background:#f3f1ee;font-size:15px}
+#view-hsec .hs-sess div{display:flex;justify-content:space-between;gap:10px;padding:12px 16px;border-top:1px solid #eee;font-weight:700}
+#view-hsec .hs-sess .bad{color:#d9382c}
+#view-hsec .hs-sess .on{color:#2f9e6b}
+#view-hsec .hs-sess .off{color:#8b929a}
+#view-hsec .hs-ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+#view-hsec .hs-ctrl button{border:1px solid #cfd6dd;background:#fff;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer}
+#view-hsec .hs-ctrl .hs-cap2{flex:1;min-width:200px;background:#111;color:#fff;border-radius:12px;padding:10px 14px;font-weight:700}
+#view-hsec .hs-dots{display:flex;gap:5px}
+#view-hsec .hs-dots i{width:8px;height:8px;border-radius:50%;background:#cbd2d9}
+#view-hsec .hs-dots i.on{background:#e8742a}
+#view-hsec .hs-sec{margin-top:22px;padding:14px 16px;border:1px solid #e1e5e9;border-radius:14px;background:#fff}
+#view-hsec .hs-sec h3{margin:0 0 8px;font-size:16px}
+#view-hsec .hs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+#view-hsec .hs-grid label{display:block;font-size:13px;font-weight:600}
+#view-hsec .hs-grid input[type=number],#view-hsec .hs-grid input[type=text]{width:100%;margin-top:4px;padding:7px 9px;border:1px solid #cfd6dd;border-radius:8px}
+#view-hsec .hs-chk{display:flex;gap:8px;align-items:flex-start;padding:6px 0;font-size:13px;font-weight:600}
+#view-hsec .hs-soon{font-size:11px;font-weight:700;background:#eef0f3;color:#5b6773;border-radius:6px;padding:1px 6px;margin-left:6px}
+#view-hsec .hs-log{max-height:180px;overflow:auto;font:12px ui-monospace,Menlo,monospace;color:#33414f}
+#view-hsec .hs-log div{padding:3px 0;border-bottom:1px dashed #e3e6ea}
+@media (max-width:640px){#view-hsec .hs-stage{padding:12px;min-height:0}#view-hsec .hs-timer{font-size:72px}#view-hsec .hs-chat{width:100%}}
+@media (prefers-reduced-motion:reduce){#view-hsec *{animation-duration:.01s!important}}
+</style>
+<script>
+(function(){
+  'use strict';
+  var root = document.getElementById('view-hsec'); if(!root) return;
+  var KEY = 'helpnaud_hsec_cfg';
+  var DEF = { delay:5, freeze:true, noexport:true, kick:true, countries:'', notif:true, mail:false, call:false };
+  function cfgGet(){ try{ var c = JSON.parse(localStorage.getItem(KEY)||'{}'); var o={}; for(var k in DEF) o[k] = (k in c) ? c[k] : DEF[k]; o.delay = Math.max(1, Math.min(30, parseInt(o.delay,10)||5)); return o; }catch(e){ return JSON.parse(JSON.stringify(DEF)); } }
+  function cfgSet(c){ try{ localStorage.setItem(KEY, JSON.stringify(c)); }catch(e){} }
+  function esc(t){ return String(t==null?'':t).replace(/[&<>"']/g,function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; }); }
+  var ICON = {
+    user:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/></svg>',
+    bolt:'<svg viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></svg>',
+    bot:'<svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5M9.5 13v.5M14.5 13v.5M9.5 16.2c1.4.8 3.6.8 5 0"/></svg>',
+    moon:'<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
+    list:'<svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>',
+    shield:'<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z"/><path d="M9 11.5h6M9 14h4"/></svg>'
+  };
+  var TABS = [
+    { id:'entre',  label:'Il est entré', icon:ICON.user, steps:null },
+    { id:'reflex', label:'Réflexes',     icon:ICON.bolt, steps:null },
+    { id:'assist', label:'Assistant',    icon:ICON.bot,  n:2, title:'l’assistant attend ton accord' },
+    { id:'seul',   label:'Tout seul',    icon:ICON.moon, n:3, title:'il agit quand tu n’es pas là' },
+    { id:'calme',  label:'Au calme',     icon:ICON.list, steps:null }
+  ];
+  var cur = 'assist', stepI = 0, timer = null, playing = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), anim = [], done = {};
+  var logEl = [];
+  function log(t){ var d = new Date(); logEl.unshift(('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2)+' · '+t); logEl = logEl.slice(0,40); var l = root.querySelector('#hs-log'); if(l) l.innerHTML = logEl.map(function(x){ return '<div>'+esc(x)+'</div>'; }).join('') || ''; }
+
+  function phoneMsg(txt, mode, res){
+    return '<div class="hs-phone'+(mode==='ok'?' ok':'')+'"><div class="hs-app"><span class="hs-ico">'+ICON.bot+'</span>Assistant sécurité</div>'
+      +'<div class="hs-msg">'+esc(txt)+'</div>'
+      +'<div class="hs-btns"><button class="hs-b '+(mode==='ok'?'ok':'go')+'" data-hs="block" '+(mode?'disabled':'')+'>'+(mode==='ok'?'Bloqué ✓':'Bloquer')+'</button><button class="hs-b" data-hs="ignore" '+(mode?'disabled':'')+'>Ignorer</button></div>'
+      +(res?'<div class="hs-result">'+esc(res)+'</div>':'')+'</div>';
+  }
+  function callScreen(state){
+    if(state==='in') return '<div class="hs-phone dark"><div class="hs-call-s" style="margin-top:6px">appel entrant…</div><div class="hs-call-av">'+ICON.bot+'</div><div class="hs-call-n">Assistant sécurité</div><div class="hs-call-s">numéro de démonstration</div><div class="hs-round"><span style="background:#e4574a">✕</span><span style="background:#3aa86a">✆</span></div></div>';
+    return '<div class="hs-phone dark"><div class="hs-call-s" style="margin-top:6px">en appel</div><div class="hs-call-av">'+ICON.bot+'</div><div class="hs-call-n">Assistant sécurité</div><div class="hs-call-s">00:0'+(state||1)+'</div><div class="hs-wave">'+[0,1,2,3,4,5,6,7,8,9,10,11].map(function(i){ return '<i style="animation-delay:-'+(i*0.11).toFixed(2)+'s"></i>'; }).join('')+'</div></div>';
+  }
+  function bub(cls, who, txt, d){ return '<div class="hs-bub '+cls+'" style="animation-delay:'+d+'s"><small>'+esc(who)+'</small>'+esc(txt)+'</div>'; }
+
+  var SC = {};
+  SC.assist = [
+    { cap:'Il t’alerte sur ton téléphone', html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Brésil, à 03:12. Je bloque ?')
+        +'<div class="hs-side"><div class="hs-globe"><i style="left:-14px;top:14px;width:60px;height:60px"></i><i style="left:84px;top:10px;width:90px;height:140px;border-radius:45% 55% 40% 60%"></i><span class="hs-pin"></span></div><div class="hs-geo"><b>Brésil</b><span>03:12</span></div><p class="hs-cap">Exemple fictif · cliquez sur Bloquer</p></div>'; } },
+    { cap:'Tu appuies sur Bloquer : c’est fait', html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Brésil, à 03:12. Je bloque ?','ok','Bloqué ✓ L’appareil est déconnecté.')
+        +'<div class="hs-side"><div class="hs-laptop"><div class="scr">déconnecté ✓</div><div class="base"></div></div></div>'; }, on:function(){ log('Appareil inconnu (Brésil, 03:12) bloqué — simulation'); } },
+    { cap:'Cas grave : il copie ta liste de clients', html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Brésil, à 03:12. Je bloque ?','ok','Bloqué ✓ L’appareil est déconnecté.')
+        +'<div class="hs-side"><div class="hs-file">clients<u></u><u></u><u style="width:60%"></u><u></u><span class="hs-dl">⤓</span></div><div class="hs-grave">c’est grave</div><div>un appareil copie ta liste de clients</div></div>'; } },
+    { cap:'Il t’appelle directement', html:function(){ return callScreen('in')+'<div class="hs-side"><div class="hs-file">clients<u></u><u></u><u style="width:60%"></u><u></u><span class="hs-dl">⤓</span></div><div class="hs-grave">c’est grave</div></div>'; } },
+    { cap:'Une voix artificielle t’explique le problème', html:function(){ return callScreen(3)
+        +'<div class="hs-chat">'+bub('ai','Assistant · voix','Un appareil inconnu essaie de télécharger ta liste de clients.',0)+bub('me','toi','A-t-il déjà pris quelque chose ?',1.1)+bub('me','toi','Vas-y, règle ça.',2.2)+bub('ai','Assistant · voix','C’est fait : il est déconnecté.',3.3)+'</div>'; }, on:function(){ log('Alerte vocale simulée : téléchargement de la liste de clients stoppé'); } },
+    { cap:'L’appel vocal réel se branche plus tard', html:function(){ return callScreen(9)+'<div class="hs-side"><div style="color:#2f9e6b;font-weight:800;font-size:20px">✆ Appel vocal</div><p>Un agent vocal qui t’appelle sur ton numéro.</p><p class="hs-cap" style="color:#e8742a">À brancher : service de téléphonie (étape suivante)</p></div>'; } }
+  ];
+  function cardsHtml(){ return '<div class="hs-cards"><div class="hs-card" style="animation-delay:0s"><span>☾</span>tu dors</div><div class="hs-card" style="animation-delay:.5s"><span>▦</span>en réunion</div><div class="hs-card" style="animation-delay:1s"><span>▯</span>téléphone éteint</div></div>'; }
+  function robotSvg(){ return '<svg class="hs-robot" viewBox="0 0 96 112"><circle cx="48" cy="6" r="4" fill="#e8742a"/><path d="M48 10v10" stroke="#777" stroke-width="3"/><rect x="14" y="20" width="68" height="36" rx="12" fill="#5d6166"/><circle cx="34" cy="38" r="5" fill="#e8742a"/><circle cx="62" cy="38" r="5" fill="#e8742a"/><rect x="20" y="62" width="56" height="34" rx="12" fill="#777c82"/><circle cx="48" cy="79" r="5" fill="#e8742a"/><rect x="6" y="64" width="9" height="28" rx="4" fill="#777c82"/><rect x="81" y="64" width="9" height="28" rx="4" fill="#777c82"/></svg>'; }
+  function siteWin(){ return '<div class="hs-win"><div class="hs-bar"><s></s><s></s><s></s><em>mon-site.exemple</em></div><div style="padding:10px 12px;font-weight:800">Ma boutique</div><div class="hs-prod"><div><span></span>Article A<br>59 €</div><div><span></span>Article B<br>79 €</div><div><span></span>Article C<br>89 €</div></div><div class="hs-okmsg">tes clients voient tout ✓</div></div>'; }
+  function admWin(c, state){
+    return '<div class="hs-win adm"><div class="hs-bar"><s></s><s></s><s></s><em>mon-site.exemple/admin</em></div><div class="hs-adm-h">Administration</div><div class="hs-row"><span>Prix</span><span>79 €</span></div><div class="hs-row"><span>Paiement</span><span>en ligne</span></div><div class="hs-row"><span>Produits</span><span>3</span></div>'
+      +'<div class="hs-adm-b"><span class="x">Modifier'+(state>=1&&c.freeze?' ✕':'')+'</span><span>'+(state>=2&&c.noexport?'⤓ bloqué':'Exporter')+'</span></div><span class="hs-lock">'+(c.freeze?'🔒 site figé':'site actif')+'</span></div>';
+  }
+  SC.seul = [
+    { cap:'Quand tu dors, en réunion ou téléphone éteint', html:function(){ return cardsHtml(); } },
+    { cap:function(c){ return 'L’assistant attend '+c.delay+' minute'+(c.delay>1?'s':''); }, html:function(c){ return '<div class="hs-side" style="max-width:none"><div class="hs-cap">⌛ il attend ta réponse</div><div class="hs-timer" id="hs-timer">'+c.delay+':00</div><div class="hs-cap" id="hs-tw"></div></div>'; },
+      on:function(c){ var t = root.querySelector('#hs-timer'), w = root.querySelector('#hs-tw'); var total = c.delay*60, t0 = Date.now(), dur = 3200;
+        function tick(){ var f = Math.min(1,(Date.now()-t0)/dur), left = Math.round(total*(1-f)); if(t){ t.textContent = Math.floor(left/60)+':'+('0'+(left%60)).slice(-2); t.className = 'hs-timer'+(left===0?' zero':''); } if(f<1){ anim.push(setTimeout(tick,60)); } else if(w){ w.textContent = 'pas de réponse'; } }
+        tick(); } },
+    { cap:'Il décide tout seul', html:function(c){ var a=[]; if(c.freeze) a.push('Il fige l’administration du site'); if(c.noexport) a.push('Il empêche de télécharger la liste de clients'); if(c.kick) a.push('Il ferme les sessions inconnues'); if(!a.length) a.push('Aucune action automatique activée : il te prévient seulement');
+        return '<div class="hs-side" style="max-width:none">'+robotSvg()+'<div style="font-weight:800;font-size:18px;margin-top:6px">il décide tout seul</div><ul class="hs-acts">'+a.map(function(x,i){ return '<li style="animation-delay:'+(0.5+i*0.7)+'s">'+esc(x)+'</li>'; }).join('')+'</ul></div>'; }, on:function(){ log('Pas de réponse : actions automatiques appliquées — simulation'); } },
+    { cap:'Tes clients voient toujours le site, mais plus personne ne modifie', html:function(c){ return siteWin()+admWin(c,0); } },
+    { cap:'Il empêche de télécharger ta liste de clients', html:function(c){ return siteWin()+admWin(c,2); } },
+    { cap:'Il ferme les sessions ouvertes… y compris celle de l’intrus', html:function(c){ return '<div class="hs-sess"><h4>Sessions ouvertes</h4><div><span>Téléphone · toi</span><span class="off" id="hs-s1">déconnecté</span></div><div><span>Ordinateur · toi</span><span class="on" id="hs-s2">connecté</span></div><div class="bad"><span>Appareil inconnu · intrus</span><span class="on" id="hs-s3">connecté</span></div></div>'; },
+      on:function(c){ anim.push(setTimeout(function(){ var a=root.querySelector('#hs-s2'),b=root.querySelector('#hs-s3'); if(a){ a.textContent='déconnecté'; a.className='off'; } if(b){ b.textContent = c.kick ? '⇥ dehors' : 'connecté (non fermé)'; b.className = c.kick ? 'bad' : 'on'; } }, 1500)); } }
+  ];
+
+  function clearAnim(){ anim.forEach(clearTimeout); anim = []; }
+  function stageHtml(){
+    var t = TABS.filter(function(x){ return x.id===cur; })[0], steps = SC[cur];
+    if(!steps) return '<div class="hs-side"><div class="hs-ico" style="margin:0 auto 10px;width:44px;height:44px">'+ICON.shield+'</div><b>Scène « '+esc(t.label)+' »</b><p class="hs-cap">À venir : elle sera construite avec les prochaines captures d’écran.</p></div>';
+    var s = steps[stepI]; return s.html(cfgGet());
+  }
+  function render(){
+    clearAnim(); clearTimeout(timer);
+    var c = cfgGet(), t = TABS.filter(function(x){ return x.id===cur; })[0], steps = SC[cur];
+    var cap = '', dots = '';
+    if(steps){ var s = steps[stepI]; cap = typeof s.cap==='function' ? s.cap(c) : s.cap; dots = steps.map(function(_,i){ return '<i class="'+(i===stepI?'on':'')+'"></i>'; }).join(''); }
+    root.querySelector('#hs-tabs').innerHTML = TABS.map(function(x){ var dis = !SC[x.id]; return '<button class="hs-tab'+(done[x.id]?' hs-done':'')+'" role="tab" aria-selected="'+(x.id===cur)+'" data-tab="'+x.id+'"'+(dis?' title="Scène à venir"':'')+'>'+x.icon+esc(x.label)+'</button>'; }).join('');
+    root.querySelector('#hs-pill').innerHTML = t.n ? '<span class="hs-pill"><b>'+t.n+'</b>'+ICON.bot.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor"')+esc(t.title)+'</span>' : '';
+    root.querySelector('#hs-stage').innerHTML = stageHtml();
+    root.querySelector('#hs-capbar').innerHTML = steps ? '<span class="hs-cap2">'+esc(cap)+'</span>' : '';
+    root.querySelector('#hs-dots').innerHTML = dots;
+    root.querySelector('#hs-play').textContent = playing ? '⏸ Pause' : '▶ Lecture';
+    root.querySelector('#hs-ctrl').style.display = steps ? '' : 'none';
+    if(steps && steps[stepI].on){ try{ steps[stepI].on(c); }catch(e){} }
+    if(steps && playing){ var wait = (cur==='seul' && stepI===1) ? 5200 : (cur==='assist' && stepI===4 ? 7200 : 4200); if(cur==='assist' && stepI<=1) wait = 99999999; timer = setTimeout(next, wait); }
+  }
+  function next(){ var st = SC[cur]; if(!st) return; if(stepI < st.length-1){ stepI++; } else { done[cur] = true; var order = ['assist','seul']; var i = order.indexOf(cur); if(i>=0 && i<order.length-1){ cur = order[i+1]; stepI = 0; } else { playing = false; } } render(); }
+  function prev(){ if(stepI>0){ stepI--; render(); } }
+  function setStep(i){ stepI = i; render(); }
+
+  function settingsHtml(c){
+    return '<div class="hs-sec"><h3>Réglages de l’agent (enregistrés sur cet appareil)</h3><div class="hs-grid">'
+      +'<label>Délai d’attente de ta réponse (minutes)<input type="number" min="1" max="30" id="hs-delay" value="'+c.delay+'"></label>'
+      +'<label>Pays habituels (séparés par une virgule)<input type="text" id="hs-countries" placeholder="Ex. : Togo, Bénin, France" value="'+esc(c.countries)+'"></label></div>'
+      +'<div style="margin-top:8px"><div class="hs-chk"><input type="checkbox" id="hs-freeze" '+(c.freeze?'checked':'')+'><label for="hs-freeze">Figer l’administration du site si je ne réponds pas</label></div>'
+      +'<div class="hs-chk"><input type="checkbox" id="hs-noexport" '+(c.noexport?'checked':'')+'><label for="hs-noexport">Empêcher le téléchargement de la liste de clients</label></div>'
+      +'<div class="hs-chk"><input type="checkbox" id="hs-kick" '+(c.kick?'checked':'')+'><label for="hs-kick">Fermer les sessions inconnues</label></div></div>'
+      +'<h3 style="margin-top:14px">Comment te prévenir</h3>'
+      +'<div class="hs-chk"><input type="checkbox" id="hs-notif" '+(c.notif?'checked':'')+'><label for="hs-notif">Notification sur le téléphone <span class="hs-soon">à brancher</span></label></div>'
+      +'<div class="hs-chk"><input type="checkbox" id="hs-mail" '+(c.mail?'checked':'')+'><label for="hs-mail">Courriel <span class="hs-soon">à brancher</span></label></div>'
+      +'<div class="hs-chk"><input type="checkbox" id="hs-call" '+(c.call?'checked':'')+'><label for="hs-call">Appel vocal <span class="hs-soon">à brancher</span></label></div>'
+      +'<div class="hs-ctrl"><button id="hs-save">Enregistrer</button><span id="hs-saved" class="hint"></span></div></div>'
+      +'<div class="hs-sec"><h3>Journal de la démonstration</h3><div class="hs-log" id="hs-log"><div>Aucun événement pour le moment.</div></div></div>';
+  }
+  function build(){
+    var c = cfgGet();
+    root.innerHTML = '<div class="hs-wrap"><div class="hs-head"><div class="hs-logo">'+ICON.shield+'</div><div><h2>H-Sécurité</h2><p class="hs-sub">Agent de haute sécurité : protège le business, le site et l’administration contre les pirates et les intrusions.</p></div></div>'
+      +'<div class="hs-note"><b>Démonstration interactive.</b> Les scènes ci-dessous sont une <b>simulation</b> : aucun appareil n’est réellement bloqué, aucun site figé, aucun appel passé. Ces actions demandent des connexions (hébergeur, comptes, téléphonie) qui seront branchées étape par étape. Les réglages, eux, sont bien enregistrés et pilotent la démonstration.</div>'
+      +'<div class="hs-tabs" id="hs-tabs" role="tablist"></div><div id="hs-pill"></div><div class="hs-stage" id="hs-stage"></div>'
+      +'<div class="hs-ctrl" id="hs-ctrl"><button id="hs-prev" aria-label="Étape précédente">◀</button><button id="hs-play"></button><button id="hs-next" aria-label="Étape suivante">▶</button><div class="hs-dots" id="hs-dots"></div><div id="hs-capbar" style="flex:1;display:flex"></div></div>'
+      +settingsHtml(c)+'</div>';
+    render();
+  }
+  root.addEventListener('click', function(e){
+    var t = e.target.closest('[data-tab]'); if(t){ var id = t.getAttribute('data-tab'); cur = id; stepI = 0; render(); return; }
+    var h = e.target.closest('[data-hs]'); if(h){
+      if(h.getAttribute('data-hs')==='block' && cur==='assist' && stepI===0){ clearTimeout(timer); setStep(1); if(playing) timer = setTimeout(next, 3500); }
+      else if(h.getAttribute('data-hs')==='ignore'){ var r = root.querySelector('.hs-phone'); if(r && !r.querySelector('.hs-result')){ r.insertAdjacentHTML('beforeend','<div class="hs-result" style="color:#8a5a12">Ignoré. Dans la vraie version, l’événement resterait dans le journal et l’agent surveillerait la suite.</div>'); log('Alerte ignorée — simulation'); } }
+      return; }
+    if(e.target.id==='hs-play'){ playing = !playing; render(); }
+    else if(e.target.id==='hs-next'){ clearTimeout(timer); next(); }
+    else if(e.target.id==='hs-prev'){ prev(); }
+    else if(e.target.id==='hs-save'){
+      var d = parseInt(root.querySelector('#hs-delay').value,10); if(!(d>=1 && d<=30)){ root.querySelector('#hs-saved').textContent = 'Délai invalide (1 à 30 minutes).'; return; }
+      function g(i){ return !!root.querySelector('#'+i).checked; }
+      cfgSet({ delay:d, countries:root.querySelector('#hs-countries').value.slice(0,200), freeze:g('hs-freeze'), noexport:g('hs-noexport'), kick:g('hs-kick'), notif:g('hs-notif'), mail:g('hs-mail'), call:g('hs-call') });
+      root.querySelector('#hs-saved').textContent = 'Réglages enregistrés ✓'; log('Réglages enregistrés (délai '+d+' min)'); render();
+    }
+  });
+  var obs = new MutationObserver(function(){ if(root.hidden){ clearTimeout(timer); clearAnim(); } else if(!root.dataset.built){ root.dataset.built='1'; build(); } else { render(); } });
+  obs.observe(root,{attributes:true,attributeFilter:['hidden']});
+  if(!root.hidden){ root.dataset.built='1'; build(); }
+  window.hnHsec = { open:function(){ var b=document.querySelector('.nav-btn[data-view="hsec"]'); if(b) b.click(); } };
 })();
 </script>
 
