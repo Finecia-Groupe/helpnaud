@@ -58906,14 +58906,42 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
 #view-hsec .hs-pod div{width:120px;border-radius:14px 14px 0 0;padding:12px 8px;text-align:center;font-weight:800;font-size:13px;color:#2b1a0d;animation:hsin .5s forwards;opacity:0}
 #view-hsec .hs-pod div b{display:grid;place-items:center;width:34px;height:34px;margin:0 auto 6px;background:#fff;border-radius:10px;font-size:18px;color:#111}
 #view-hsec .hs-rule{margin-top:14px;padding:8px 14px;border:2px solid #e4574a;border-radius:999px;color:#c3382c;font-weight:800;background:#fff3f1;animation:hsin .5s 2.4s forwards;opacity:0}
+
+#view-hsec .hs-okbtn{margin-top:12px;background:#4fa468;color:#fff;border-radius:10px;padding:10px;font-weight:700}
+#view-hsec .hs-bodyw{position:relative;width:170px;height:250px;margin:0 auto}
+#view-hsec .hs-germ{position:absolute;right:-90px;top:120px;width:22px;height:22px;border-radius:50%;background:#e4574a;box-shadow:0 0 0 5px rgba(228,87,74,.25);animation:hsgerm 2.6s .4s forwards}
+@keyframes hsgerm{to{right:60px;top:150px}}
+#view-hsec .hs-tl{display:flex;gap:30px;justify-content:center;width:100%;margin-top:6px}
+#view-hsec .hs-tl div{text-align:center;max-width:120px}
+#view-hsec .hs-tl .n{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.12);margin:0 auto 4px;font-size:20px}
+#view-hsec .hs-tl small{display:block;color:#888;font-weight:700}
+#view-hsec .hs-orpill{margin-top:10px;background:#e8742a;color:#fff;font-weight:800;border-radius:999px;padding:8px 18px;width:max-content;margin-left:auto;margin-right:auto}
+#view-hsec .hs-dark{background:#4a4d52;color:#f3f3f3;border-radius:18px;padding:16px 20px;width:min(520px,100%);font-weight:600}
+#view-hsec .hs-two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#view-hsec .hs-two>div:first-child div{padding:4px 0}
+#view-hsec .hs-lock{text-align:center}
+#view-hsec .hs-shackle{width:150px;height:90px;border:20px solid #8a8d91;border-bottom:0;border-radius:80px 80px 0 0;margin:0 auto -4px}
+#view-hsec .hs-lbody{background:#2b2d31;border-radius:22px;padding:22px 24px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;width:280px}
+#view-hsec .hs-dg{width:50px;height:70px;border-radius:8px;background:#f5f3ef;color:#111;font:800 32px/70px ui-monospace,monospace}
+#view-hsec .hs-bigdoor{width:170px;height:260px}
+#view-hsec .hs-dframe{position:relative;width:150px;height:250px;background:#fbe8cb;border:10px solid #3b3532;border-bottom:0;border-radius:6px 6px 0 0}
+#view-hsec .hs-dleaf{position:absolute;inset:0;background:linear-gradient(#b87a45,#a56a38);transform-origin:left center;transform:perspective(600px) rotateY(-58deg)}
+#view-hsec .hs-dleaf i{position:absolute;right:10px;top:50%;width:10px;height:22px;border-radius:6px;background:#e9c26b}
+#view-hsec .hs-dleaf.shut{animation:hsdoor .7s forwards}
+#view-hsec .hs-badge{position:absolute;right:-6px;top:-12px;z-index:2;background:#e8742a;color:#fff;font-weight:800;font-size:12px;padding:5px 12px;border-radius:999px}
+#view-hsec .hs-exp{background:#e8742a;border-radius:8px;padding:3px 12px;font-size:13px}
+#view-hsec .hs-prog{height:24px;border-radius:6px;background:#eee;position:relative;overflow:hidden;text-align:center;font-weight:700;font-size:13px;line-height:24px}
+#view-hsec .hs-prog i{position:absolute;left:0;top:0;bottom:0;width:6%;background:#e4574a}
+#view-hsec .hs-prog span{position:relative}
+#view-hsec .hs-trap{margin-top:12px;background:#111;color:#fff;border-radius:16px;padding:12px 16px;align-items:center;gap:12px;font-size:15px}
 </style>
 <script>
 (function(){
   'use strict';
   var root = document.getElementById('view-hsec'); if(!root) return;
   var KEY = 'helpnaud_hsec_cfg';
-  var DEF = { delay:5, freeze:true, noexport:true, kick:true, countries:'', notif:true, mail:false, call:false };
-  function cfgGet(){ try{ var c = JSON.parse(localStorage.getItem(KEY)||'{}'); var o={}; for(var k in DEF) o[k] = (k in c) ? c[k] : DEF[k]; o.delay = Math.max(1, Math.min(30, parseInt(o.delay,10)||5)); return o; }catch(e){ return JSON.parse(JSON.stringify(DEF)); } }
+  var DEF = { tries:5, delay:5, freeze:true, noexport:true, kick:true, countries:'', notif:true, mail:false, call:false };
+  function cfgGet(){ try{ var c = JSON.parse(localStorage.getItem(KEY)||'{}'); var o={}; for(var k in DEF) o[k] = (k in c) ? c[k] : DEF[k]; o.delay = Math.max(1, Math.min(30, parseInt(o.delay,10)||5)); o.tries = Math.max(2, Math.min(20, parseInt(o.tries,10)||5)); return o; }catch(e){ return JSON.parse(JSON.stringify(DEF)); } }
   function cfgSet(c){ try{ localStorage.setItem(KEY, JSON.stringify(c)); }catch(e){} }
   function esc(t){ return String(t==null?'':t).replace(/[&<>"']/g,function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; }); }
   var ICON = {
@@ -58925,13 +58953,13 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     shield:'<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z"/><path d="M9 11.5h6M9 14h4"/></svg>'
   };
   var TABS = [
-    { id:'entre',  label:'Il est entré', icon:ICON.user, steps:null },
-    { id:'reflex', label:'Réflexes',     icon:ICON.bolt, steps:null },
+    { id:'entre',  label:'Il est entré', icon:ICON.user },
+    { id:'reflex', label:'Réflexes',     icon:ICON.bolt, n:1, title:'les réflexes' },
     { id:'assist', label:'Assistant',    icon:ICON.bot,  n:2, title:'l’assistant attend ton accord' },
     { id:'seul',   label:'Tout seul',    icon:ICON.moon, n:3, title:'il agit quand tu n’es pas là' },
     { id:'calme',  label:'Au calme',     icon:ICON.list, steps:null }
   ];
-  var cur = 'assist', stepI = 0, timer = null, playing = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), anim = [], done = {};
+  var cur = 'entre', stepI = 0, timer = null, playing = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), anim = [], done = {};
   var logEl = [];
   function log(t){ var d = new Date(); logEl.unshift(('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2)+' · '+t); logEl = logEl.slice(0,40); var l = root.querySelector('#hs-log'); if(l) l.innerHTML = logEl.map(function(x){ return '<div>'+esc(x)+'</div>'; }).join('') || ''; }
 
@@ -58949,14 +58977,15 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
 
   var SC = {};
   SC.assist = [
-    { cap:'Il t’alerte sur ton téléphone', html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Canada, à 03:12. Je bloque ?')
+    { cap:'Il surveille tout, en continu', d:4800, html:function(){ return robotSvg()+'<div class="hs-win" style="width:min(360px,100%)"><div class="hs-bar"><s></s><s></s><s></s><em>mon-site.exemple/admin</em></div><div class="hs-adm-h" style="background:#111">Administration</div>'+['Connexions','Commandes','Clients','Paiements','Produits'].map(function(x,i){ return '<div class="hs-row" style="color:#222;animation:hsin .4s '+(0.3+i*0.4)+'s forwards;opacity:0"><span>'+x+'</span><span style="color:#2f9e6b">normal</span></div>'; }).join('')+'<div style="height:8px"></div></div>'; } },
+    { cap:'Il t’alerte sur ton téléphone', hold:true, html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Canada, à 03:12. Je bloque ?')
         +'<div class="hs-side"><div class="hs-globe"><i style="left:-14px;top:14px;width:60px;height:60px"></i><i style="left:84px;top:10px;width:90px;height:140px;border-radius:45% 55% 40% 60%"></i><span class="hs-pin"></span></div><div class="hs-geo"><b>Canada</b><span>03:12</span></div><p class="hs-cap">Exemple fictif · cliquez sur Bloquer</p></div>'; } },
-    { cap:'Tu appuies sur Bloquer : c’est fait', html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Canada, à 03:12. Je bloque ?','ok','Bloqué ✓ L’appareil est déconnecté.')
+    { cap:'Tu appuies sur Bloquer : c’est fait', hold:true, html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Canada, à 03:12. Je bloque ?','ok','Bloqué ✓ L’appareil est déconnecté.')
         +'<div class="hs-side"><div class="hs-laptop"><div class="scr">déconnecté ✓</div><div class="base"></div></div></div>'; }, on:function(){ log('Appareil inconnu (Canada, 03:12) bloqué — simulation'); } },
     { cap:'Cas grave : il copie ta liste de clients', html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Canada, à 03:12. Je bloque ?','ok','Bloqué ✓ L’appareil est déconnecté.')
         +'<div class="hs-side"><div class="hs-file">clients<u></u><u></u><u style="width:60%"></u><u></u><span class="hs-dl">⤓</span></div><div class="hs-grave">c’est grave</div><div>un appareil copie ta liste de clients</div></div>'; } },
     { cap:'Il t’appelle directement', html:function(){ return callScreen('in')+'<div class="hs-side"><div class="hs-file">clients<u></u><u></u><u style="width:60%"></u><u></u><span class="hs-dl">⤓</span></div><div class="hs-grave">c’est grave</div></div>'; } },
-    { cap:'Une voix artificielle t’explique le problème', html:function(){ return callScreen(3)
+    { cap:'Une voix artificielle t’explique le problème', d:7200, html:function(){ return callScreen(3)
         +'<div class="hs-chat">'+bub('ai','Assistant · voix','Un appareil inconnu essaie de télécharger ta liste de clients.',0)+bub('me','toi','A-t-il déjà pris quelque chose ?',1.1)+bub('me','toi','Vas-y, règle ça.',2.2)+bub('ai','Assistant · voix','C’est fait : il est déconnecté.',3.3)+'</div>'; }, on:function(){ log('Alerte vocale simulée : téléchargement de la liste de clients stoppé'); } },
     { cap:'L’appel vocal réel se branche plus tard', html:function(){ return callScreen(9)+'<div class="hs-side"><div style="color:#2f9e6b;font-weight:800;font-size:20px">✆ Appel vocal</div><p>Un agent vocal qui t’appelle sur ton numéro.</p><p class="hs-cap" style="color:#e8742a">À brancher : service de téléphonie (étape suivante)</p></div>'; } }
   ];
@@ -58998,6 +59027,31 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     { cap:'Trois niveaux : réflexes, confirmation, action seul', d:6500, html:function(){ return '<div class="hs-pod"><div style="height:120px;background:#f2d6bd;animation-delay:.2s"><b>1</b>les réflexes</div><div style="height:200px;background:#ebae85;animation-delay:.9s"><b>2</b>attend ta confirmation</div><div style="height:290px;background:#e8742a;color:#fff;animation-delay:1.6s"><b>3</b>agit quand tu n’es pas là</div></div><div class="hs-side"><div class="hs-rule" style="animation-delay:2.4s">sans jamais supprimer</div></div>'; } }
 
   ];
+
+  function winB(url, inner, st){ return '<div class="hs-win" style="'+(st||'width:min(520px,100%)')+'"><div class="hs-bar"><s></s><s></s><s></s><em>'+url+'</em></div>'+inner+'</div>'; }
+  function bodySvg(germ){ return '<div class="hs-bodyw"><svg viewBox="0 0 200 250" width="170"><circle cx="100" cy="46" r="32" fill="#f0cba5"/><circle cx="88" cy="42" r="3"/><circle cx="112" cy="42" r="3"/><path d="M90 58h20" stroke="#222" stroke-width="3"/><path d="M40 240c0-70 14-110 60-110s60 40 60 110z" fill="#f0cba5"/><path d="M52 150c-14 20-20 50-20 70M148 150c14 20 20 50 20 70" stroke="#f0cba5" stroke-width="16" fill="none" stroke-linecap="round"/></svg>'+(germ?'<span class="hs-germ"></span>':'')+'</div>'; }
+  function tline(a,b,c,show){ var it=[['🛡','tout de suite',a],['🌡','plus tard',b],['✚','après',c]]; return '<div class="hs-tl">'+it.map(function(x,i){ return '<div style="'+(i<show?'':'opacity:0;')+'animation:hsin .5s '+(i*0.9)+'s forwards"><span class="n">'+x[0]+'</span><small>'+x[1]+'</small><b>'+x[2]+'</b></div>'; }).join('')+'</div>'; }
+  SC.entre = [
+    { cap:'Le mot de passe est correct… mais ce n’est pas toi qui entres', d:4600, html:function(){ return winB('mon-site.exemple/admin','<div style="padding:18px;text-align:center"><div style="font-size:34px">🔒</div><h4 style="margin:6px 0 12px">Administration</h4><div class="hs-fld">toi@exemple.com</div><div class="hs-fld" style="margin-top:8px">••••••••••</div><div class="hs-okbtn">mot de passe correct ✓</div></div>','width:min(400px,100%)'); } },
+    { cap:'Piste 1 : des comptes volés sur d’autres sites', d:5200, html:function(){ return winB('forum-exemple.com · comptes volés','<div class="hs-mono" style="padding:8px 16px">'+[['toi@exemple.com','Ko••••••4!'],['marc@exemple.com','so••••88'],['sara@exemple.com','Lo••••20'],['yann@exemple.com','az••••12']].map(function(r,i){ return '<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;opacity:0;animation:hsin .4s '+(0.3+i*0.35)+'s forwards"><span>'+r[0]+'</span><span style="color:#c3382c">'+r[1]+'</span></div>'; }).join('')+'<div style="padding:10px 0;color:#c3382c;font-weight:700">des millions de comptes volés · données fictives</div></div>'); } },
+    { cap:'Piste 2 : une intelligence artificielle devine à partir de ta vie publique', d:5600, html:function(){ return '<div class="hs-dark"><div style="font-weight:700;margin-bottom:8px">🤖 intelligence artificielle</div><div class="hs-two"><div>'+['Prénom','Date de naissance','Nom de l’entreprise','Prénom d’un enfant'].map(function(x,i){ return '<div style="opacity:0;animation:hsin .4s '+(0.2+i*0.3)+'s forwards">'+x+'</div>'; }).join('')+'</div><div class="hs-mono" style="color:#cfe9db">'+['prénom + année','entreprise + jour','enfant + année + !','entreprise + !'].map(function(x,i){ return '<div style="opacity:0;animation:hsin .4s '+(1.4+i*0.4)+'s forwards">'+x+'</div>'; }).join('')+'<div style="color:#7fd6a5;opacity:0;animation:hsin .4s 3.2s forwards">combinaison trouvée ✓</div></div></div></div>'; } },
+    { cap:'Piste 3 : un robot essaie encore et encore', d:5200, html:function(){ return '<div class="hs-lock"><div class="hs-shackle"></div><div class="hs-lbody"><div class="hs-dg" id="hs-d0">1</div><div class="hs-dg" id="hs-d1">1</div><div class="hs-dg" id="hs-d2">0</div><div class="hs-dg" id="hs-d3">9</div><div style="width:100%;text-align:center;color:#ddd;margin-top:10px;font-size:13px">essais : <b id="hs-try" style="color:#f5c26b">0</b></div></div></div>'; },
+      on:function(){ var n=0; (function tick(){ n+=1789; var t=root.querySelector('#hs-try'); if(!t) return; t.textContent = String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' '); for(var i=0;i<4;i++){ var d=root.querySelector('#hs-d'+i); if(d) d.textContent=Math.floor(Math.random()*10); } anim.push(setTimeout(tick,90)); })(); } },
+    { cap:'Et malgré tout ça…', d:4200, html:function(){ return winB('mon-site.exemple/admin','<div class="hs-adm-h" style="background:#111;display:flex;justify-content:space-between"><span>Administration</span><small style="font-weight:600">tout est protégé</small></div>'+[['🔒','un mot de passe par site'],['🛡','la double vérification'],['🗝','une clé d’accès']].map(function(r,i){ return '<div class="hs-row" style="color:#222;padding:14px 16px;font-weight:700;opacity:0;animation:hsin .4s '+(0.3+i*0.5)+'s forwards"><span>'+r[0]+' '+r[1]+'</span><span style="color:#2f9e6b">✓</span></div>'; }).join('')+'<div style="height:40px"></div>'); } },
+    { cap:'… un pirate peut quand même entrer. Comme un microbe dans le corps.', d:4600, html:function(){ return bodySvg(true); } },
+    { cap:'Le corps se bat tout de suite, les symptômes viennent plus tard', d:5200, html:function(){ return bodySvg(false)+tline('le corps se bat','les symptômes','l’hôpital',2); } },
+    { cap:'De même, ton site réagit tout seul, tout de suite', d:5200, html:function(){ return winB('mon-site.exemple','<div style="padding:10px 14px;font-weight:800">Ma boutique</div><div class="hs-prod"><div><span></span>Article A<br>59 €</div><div><span></span>Article B<br>79 €</div><div><span></span>Article C<br>89 €</div></div>')+'<div class="hs-orpill">🛡 il réagit tout seul</div>'+tline('ton site réagit','','l’hôpital',1); }, on:function(){ log('Scène « il est entré » vue — simulation'); } }
+  ];
+  SC.reflex = [
+    { cap:'Quelqu’un se connecte depuis un pays où tu n’as jamais mis les pieds', d:5600, html:function(c){ var pays=(c.countries||'').split(',').map(function(x){ return x.trim(); }).filter(Boolean).slice(0,4); if(!pays.length) pays=['Togo','France'];
+        return '<div class="hs-qc" style="opacity:1;animation:none;width:250px"><div class="hs-cap" style="text-align:left">connexion depuis</div><div style="display:flex;gap:10px;align-items:center"><span style="font-size:36px;color:#d9382c">🌐</span><div><b style="color:#d9382c;font-size:20px">Canada</b><div class="hs-cap" style="margin:0;text-align:left">03:12 · jamais vu</div></div></div><div class="hs-cap" style="text-align:left;margin-top:12px">tes pays habituels</div><b>'+pays.map(function(x){ return esc(x)+' <span style="color:#2f9e6b">✓</span>'; }).join(' · ')+'</b></div>'+doorHtml(false); } },
+    { cap:function(c){ return c.tries+' mauvais mots de passe d’affilée : la porte se ferme'; }, d:6200, html:function(c){ var rows=''; for(var i=1;i<=c.tries;i++) rows+='<div style="display:flex;justify-content:space-between;color:#c3382c;font-weight:600;padding:5px 0;opacity:0;animation:hsin .3s '+(0.3+i*0.45)+'s forwards"><span>essai '+i+'</span><span>✕</span></div>';
+        return '<div class="hs-qc" style="opacity:1;animation:none;width:250px"><h4 style="justify-content:center">🔒 Administration</h4><div class="hs-fld">••••••••</div>'+rows+'</div>'+doorHtml(true,(0.5+c.tries*0.45)); } },
+    { cap:'Des règles automatiques : si… alors…', d:5200, html:function(c){ return '<div class="hs-win" style="width:min(520px,100%)"><div class="hs-adm-h" style="background:#111">⚡ Règles automatiques</div>'+[[c.tries+' mauvais mots de passe','fermer la porte'],['un pays jamais vu','fermer la porte']].map(function(r,i){ return '<div class="hs-row" style="color:#222;padding:16px;font-weight:700;opacity:0;animation:hsin .4s '+(0.3+i*0.6)+'s forwards"><span><small style="color:#888">SI</small> '+esc(r[0])+'</span><span><small style="color:#888">ALORS</small> <span style="color:#e8742a">'+r[1]+'</span></span></div>'; }).join('')+'<div style="height:50px"></div></div>'; } },
+    { cap:'Il pose aussi des pièges : une fausse page d’administration', d:6800, html:function(){ return '<div style="position:relative;width:min(520px,100%)"><span class="hs-badge">PIÈGE</span>'+winB('mon-site.exemple/admin-ancienne','<div class="hs-adm-h" style="background:#111;display:flex;justify-content:space-between"><span>Administration</span><span class="hs-exp">Exporter</span></div>'+['A','B','C','D'].map(function(l,i){ return '<div class="hs-row" style="color:#222;font-weight:700"><span>Client 000'+(i+1)+'</span><span style="color:#888">Ville '+l+'</span><span style="color:#aaa">•••• 0000</span></div>'; }).join('')+'<div id="hs-dlw" style="padding:6px 16px;min-height:70px"></div>','width:100%')+'<div id="hs-trap" class="hs-trap" style="display:none">🔔 <div><b>Piège déclenché</b><br><small>quelqu’un fouille la fausse page · 03:14</small></div></div></div>'; },
+      on:function(){ anim.push(setTimeout(function(){ var d=root.querySelector('#hs-dlw'); if(d) d.innerHTML='<div class="hs-prog"><i></i><span>téléchargement… 2 %</span></div><div class="hs-cap" style="text-align:right">⌛ il attend…</div>'; var t=root.querySelector('#hs-trap'); if(t) t.style.display='flex'; log('Piège déclenché : fausse page d’administration consultée — simulation'); },2600)); } }
+  ];
+  function doorHtml(shut,delay){ return '<div class="hs-bigdoor"><div class="hs-dframe"><div class="hs-dleaf'+(shut?' shut':'')+'" style="'+(shut?'animation-delay:'+delay+'s':'')+'"><i></i></div></div></div>'; }
   function clearAnim(){ anim.forEach(clearTimeout); anim = []; }
   function stageHtml(){
     var t = TABS.filter(function(x){ return x.id===cur; })[0], steps = SC[cur];
@@ -59010,22 +59064,23 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     var cap = '', dots = '';
     if(steps){ var s = steps[stepI]; cap = typeof s.cap==='function' ? s.cap(c) : s.cap; dots = steps.map(function(_,i){ return '<i class="'+(i===stepI?'on':'')+'"></i>'; }).join(''); }
     root.querySelector('#hs-tabs').innerHTML = TABS.map(function(x){ var dis = !SC[x.id]; return '<button class="hs-tab'+(done[x.id]?' hs-done':'')+'" role="tab" aria-selected="'+(x.id===cur)+'" data-tab="'+x.id+'"'+(dis?' title="Scène à venir"':'')+'>'+x.icon+esc(x.label)+'</button>'; }).join('');
-    root.querySelector('#hs-pill').innerHTML = t.n ? '<span class="hs-pill"><b>'+t.n+'</b>'+ICON.bot.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor"')+esc(t.title)+'</span>' : '';
+    root.querySelector('#hs-pill').innerHTML = t.n ? '<span class="hs-pill"><b>'+t.n+'</b>'+t.icon.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor"')+esc(t.title)+'</span>' : '';
     root.querySelector('#hs-stage').innerHTML = stageHtml();
     root.querySelector('#hs-capbar').innerHTML = steps ? '<span class="hs-cap2">'+esc(cap)+'</span>' : '';
     root.querySelector('#hs-dots').innerHTML = dots;
     root.querySelector('#hs-play').textContent = playing ? '⏸ Pause' : '▶ Lecture';
     root.querySelector('#hs-ctrl').style.display = steps ? '' : 'none';
     if(steps && steps[stepI].on){ try{ steps[stepI].on(c); }catch(e){} }
-    if(steps && playing){ var wait = steps[stepI].d || ((cur==='seul' && stepI===1) ? 5200 : (cur==='assist' && stepI===4 ? 7200 : 4200)); if(cur==='assist' && stepI<=1) wait = 99999999; timer = setTimeout(next, wait); }
+    if(steps && playing){ var wait = steps[stepI].d || ((cur==='seul' && stepI===1) ? 5200 : (cur==='assist' && stepI===4 ? 7200 : 4200)); if(steps[stepI].hold) wait = 99999999; timer = setTimeout(next, wait); }
   }
-  function next(){ var st = SC[cur]; if(!st) return; if(stepI < st.length-1){ stepI++; } else { done[cur] = true; var order = ['assist','seul','calme']; var i = order.indexOf(cur); if(i>=0 && i<order.length-1){ cur = order[i+1]; stepI = 0; } else { playing = false; } } render(); }
+  function next(){ var st = SC[cur]; if(!st) return; if(stepI < st.length-1){ stepI++; } else { done[cur] = true; var order = ['entre','reflex','assist','seul','calme']; var i = order.indexOf(cur); if(i>=0 && i<order.length-1){ cur = order[i+1]; stepI = 0; } else { playing = false; } } render(); }
   function prev(){ if(stepI>0){ stepI--; render(); } }
   function setStep(i){ stepI = i; render(); }
 
   function settingsHtml(c){
     return '<div class="hs-sec"><h3>Réglages de l’agent (enregistrés sur cet appareil)</h3><div class="hs-grid">'
       +'<label>Délai d’attente de ta réponse (minutes)<input type="number" min="1" max="30" id="hs-delay" value="'+c.delay+'"></label>'
+      +'<label>Mauvais mots de passe avant fermeture de la porte<input type="number" min="2" max="20" id="hs-tries" value="'+c.tries+'"></label>'
       +'<label>Pays habituels (séparés par une virgule)<input type="text" id="hs-countries" placeholder="Ex. : Togo, Bénin, France" value="'+esc(c.countries)+'"></label></div>'
       +'<div style="margin-top:8px"><div class="hs-chk"><input type="checkbox" id="hs-freeze" '+(c.freeze?'checked':'')+'><label for="hs-freeze">Figer l’administration du site si je ne réponds pas</label></div>'
       +'<div class="hs-chk"><input type="checkbox" id="hs-noexport" '+(c.noexport?'checked':'')+'><label for="hs-noexport">Empêcher le téléchargement de la liste de clients</label></div>'
@@ -59050,7 +59105,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     var t = e.target.closest('[data-tab]'); if(t){ var id = t.getAttribute('data-tab'); cur = id; stepI = 0; render(); return; }
     var h = e.target.closest('[data-hs]'); if(h){
       if(h.getAttribute('data-hs')==='retire'){ h.outerHTML = '<span style="color:#2f9e6b">retiré ✓</span>'; log('Appareil inconnu retiré — simulation'); return; }
-      if(h.getAttribute('data-hs')==='block' && cur==='assist' && stepI===0){ clearTimeout(timer); setStep(1); if(playing) timer = setTimeout(next, 3500); }
+      if(h.getAttribute('data-hs')==='block' && cur==='assist' && stepI===1){ clearTimeout(timer); setStep(2); if(playing) timer = setTimeout(next, 3500); }
       else if(h.getAttribute('data-hs')==='ignore'){ var r = root.querySelector('.hs-phone'); if(r && !r.querySelector('.hs-result')){ r.insertAdjacentHTML('beforeend','<div class="hs-result" style="color:#8a5a12">Ignoré. Dans la vraie version, l’événement resterait dans le journal et l’agent surveillerait la suite.</div>'); log('Alerte ignorée — simulation'); } }
       return; }
     if(e.target.id==='hs-play'){ playing = !playing; render(); }
@@ -59059,7 +59114,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     else if(e.target.id==='hs-save'){
       var d = parseInt(root.querySelector('#hs-delay').value,10); if(!(d>=1 && d<=30)){ root.querySelector('#hs-saved').textContent = 'Délai invalide (1 à 30 minutes).'; return; }
       function g(i){ return !!root.querySelector('#'+i).checked; }
-      cfgSet({ delay:d, countries:root.querySelector('#hs-countries').value.slice(0,200), freeze:g('hs-freeze'), noexport:g('hs-noexport'), kick:g('hs-kick'), notif:g('hs-notif'), mail:g('hs-mail'), call:g('hs-call') });
+      var tr = Math.max(2, Math.min(20, parseInt(root.querySelector('#hs-tries').value,10)||5)); cfgSet({ tries:tr, delay:d, countries:root.querySelector('#hs-countries').value.slice(0,200), freeze:g('hs-freeze'), noexport:g('hs-noexport'), kick:g('hs-kick'), notif:g('hs-notif'), mail:g('hs-mail'), call:g('hs-call') });
       root.querySelector('#hs-saved').textContent = 'Réglages enregistrés ✓'; log('Réglages enregistrés (délai '+d+' min)'); render();
     }
   });
