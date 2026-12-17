@@ -58861,6 +58861,51 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
 #view-hsec .hs-log div{padding:3px 0;border-bottom:1px dashed #e3e6ea}
 @media (max-width:640px){#view-hsec .hs-stage{padding:12px;min-height:0}#view-hsec .hs-timer{font-size:72px}#view-hsec .hs-chat{width:100%}}
 @media (prefers-reduced-motion:reduce){#view-hsec *{animation-duration:.01s!important}}
+
+#view-hsec .hs-bigtxt{font:800 30px/1.2 system-ui,sans-serif;text-align:center;letter-spacing:-.02em;max-width:560px}
+#view-hsec .hs-bigtxt em{font-style:normal;color:#e8742a}
+#view-hsec .hs-keys{display:flex;flex-direction:column;gap:12px;min-width:260px;flex:1;max-width:420px}
+#view-hsec .hs-key{display:flex;align-items:center;gap:14px;background:#fff;border-radius:16px;padding:14px 18px;font-weight:800;font-size:17px;box-shadow:0 2px 8px rgba(0,0,0,.07);opacity:0;animation:hsin .5s forwards}
+#view-hsec .hs-key .k{width:44px;height:14px;background:#d9a441;border-radius:8px;position:relative;flex:none}
+#view-hsec .hs-key .k::before{content:"";position:absolute;left:-8px;top:-7px;width:26px;height:26px;border-radius:50%;border:6px solid #d9a441;box-sizing:border-box;background:#fff}
+#view-hsec .hs-key.on{animation:hsin .5s forwards,hsgreen .4s forwards;animation-delay:inherit}
+#view-hsec .hs-key .ck{margin-left:auto;opacity:0}
+#view-hsec .hs-key.g{background:#4fa468;color:#fff}
+#view-hsec .hs-key.g .ck{opacity:1}
+#view-hsec .hs-key.no{background:#fff;border:2px solid #e4574a;color:#c3382c}
+#view-hsec .hs-key.no .k,#view-hsec .hs-key.no .k::before{background:#e4574a;border-color:#e4574a}
+#view-hsec .hs-key.no .k::before{background:#fff}
+#view-hsec .hs-guard{width:110px;text-align:center;font-weight:700;font-size:13px}
+#view-hsec .hs-shop{position:relative;width:290px;height:230px;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.1)}
+#view-hsec .hs-shop h5{margin:0;background:#111;color:#fff;text-align:center;padding:10px;font-size:14px;letter-spacing:.04em}
+#view-hsec .hs-shop .gd{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px}
+#view-hsec .hs-shop .gd i{height:56px;background:#e7e9ec;border-radius:8px}
+#view-hsec .hs-shutter{position:absolute;left:0;right:0;top:38px;height:0;background:repeating-linear-gradient(#9aa3ad 0 12px,#7d8791 12px 14px);animation:hsshut 1.8s .6s forwards}
+@keyframes hsshut{to{height:190px}}
+#view-hsec .hs-doors{display:flex;gap:8px;position:relative;background:#3b3532;padding:12px 8px 0;border-radius:10px 10px 0 0}
+#view-hsec .hs-door{width:118px;height:210px;background:linear-gradient(#b87a45,#a56a38);border-radius:3px;position:relative;transform-origin:left center;transform:perspective(500px) rotateY(-55deg);animation:hsdoor .6s forwards}
+#view-hsec .hs-door::after{content:"";position:absolute;right:-6px;top:96px;width:30px;height:26px;border-radius:5px;background:#4fa468;opacity:0;animation:hsin .4s forwards;animation-delay:inherit}
+#view-hsec .hs-door{animation-delay:var(--d)}
+#view-hsec .hs-door::after{animation-delay:calc(var(--d) + .5s)}
+@keyframes hsdoor{to{transform:none}}
+#view-hsec .hs-thief{position:absolute;left:12px;bottom:0;width:34px;height:52px;background:#e4574a;border-radius:17px 17px 3px 3px;animation:hsthief 5s forwards}
+#view-hsec .hs-thief::before{content:"";position:absolute;left:5px;top:12px;width:24px;height:5px;background:#111}
+@keyframes hsthief{0%{left:12px}55%{left:250px}100%{left:250px;opacity:.5}}
+#view-hsec .hs-quad{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;width:100%;max-width:640px}
+#view-hsec .hs-qc{background:#fff;border-radius:18px;padding:14px 16px;min-height:150px;box-shadow:0 4px 14px rgba(0,0,0,.07);opacity:0;animation:hsin .5s forwards}
+#view-hsec .hs-qc h4{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:15px}
+#view-hsec .hs-qc h4 b{width:26px;height:26px;border-radius:8px;background:#e8742a;color:#fff;display:grid;place-items:center;font-size:14px}
+#view-hsec .hs-bio{display:flex;justify-content:space-around;font-size:44px;color:#3a9a62}
+#view-hsec .hs-fld{border:1px solid #d6dde4;border-radius:10px;padding:8px 10px;font:14px ui-monospace,monospace;background:#fff}
+#view-hsec .hs-ok{color:#2f9e6b;font-weight:700;font-size:13px;margin-top:6px}
+#view-hsec .hs-mono{font:13px ui-monospace,Menlo,monospace;color:#444}
+#view-hsec .hs-mono div{padding:3px 0}
+#view-hsec .hs-dev{display:flex;justify-content:space-between;padding:6px 0;font-weight:700;font-size:14px}
+#view-hsec .hs-dev button{border:0;background:none;color:#d9382c;font-weight:700;cursor:pointer}
+#view-hsec .hs-pod{display:flex;gap:14px;align-items:flex-end;height:300px}
+#view-hsec .hs-pod div{width:120px;border-radius:14px 14px 0 0;padding:12px 8px;text-align:center;font-weight:800;font-size:13px;color:#2b1a0d;animation:hsin .5s forwards;opacity:0}
+#view-hsec .hs-pod div b{display:grid;place-items:center;width:34px;height:34px;margin:0 auto 6px;background:#fff;border-radius:10px;font-size:18px;color:#111}
+#view-hsec .hs-rule{margin-top:14px;padding:8px 14px;border:2px solid #e4574a;border-radius:999px;color:#c3382c;font-weight:800;background:#fff3f1;animation:hsin .5s 2.4s forwards;opacity:0}
 </style>
 <script>
 (function(){
@@ -58904,11 +58949,11 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
 
   var SC = {};
   SC.assist = [
-    { cap:'Il t’alerte sur ton téléphone', html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Brésil, à 03:12. Je bloque ?')
-        +'<div class="hs-side"><div class="hs-globe"><i style="left:-14px;top:14px;width:60px;height:60px"></i><i style="left:84px;top:10px;width:90px;height:140px;border-radius:45% 55% 40% 60%"></i><span class="hs-pin"></span></div><div class="hs-geo"><b>Brésil</b><span>03:12</span></div><p class="hs-cap">Exemple fictif · cliquez sur Bloquer</p></div>'; } },
-    { cap:'Tu appuies sur Bloquer : c’est fait', html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Brésil, à 03:12. Je bloque ?','ok','Bloqué ✓ L’appareil est déconnecté.')
-        +'<div class="hs-side"><div class="hs-laptop"><div class="scr">déconnecté ✓</div><div class="base"></div></div></div>'; }, on:function(){ log('Appareil inconnu (Brésil, 03:12) bloqué — simulation'); } },
-    { cap:'Cas grave : il copie ta liste de clients', html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Brésil, à 03:12. Je bloque ?','ok','Bloqué ✓ L’appareil est déconnecté.')
+    { cap:'Il t’alerte sur ton téléphone', html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Canada, à 03:12. Je bloque ?')
+        +'<div class="hs-side"><div class="hs-globe"><i style="left:-14px;top:14px;width:60px;height:60px"></i><i style="left:84px;top:10px;width:90px;height:140px;border-radius:45% 55% 40% 60%"></i><span class="hs-pin"></span></div><div class="hs-geo"><b>Canada</b><span>03:12</span></div><p class="hs-cap">Exemple fictif · cliquez sur Bloquer</p></div>'; } },
+    { cap:'Tu appuies sur Bloquer : c’est fait', html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Canada, à 03:12. Je bloque ?','ok','Bloqué ✓ L’appareil est déconnecté.')
+        +'<div class="hs-side"><div class="hs-laptop"><div class="scr">déconnecté ✓</div><div class="base"></div></div></div>'; }, on:function(){ log('Appareil inconnu (Canada, 03:12) bloqué — simulation'); } },
+    { cap:'Cas grave : il copie ta liste de clients', html:function(){ return phoneMsg('Quelqu’un vient d’entrer depuis le Canada, à 03:12. Je bloque ?','ok','Bloqué ✓ L’appareil est déconnecté.')
         +'<div class="hs-side"><div class="hs-file">clients<u></u><u></u><u style="width:60%"></u><u></u><span class="hs-dl">⤓</span></div><div class="hs-grave">c’est grave</div><div>un appareil copie ta liste de clients</div></div>'; } },
     { cap:'Il t’appelle directement', html:function(){ return callScreen('in')+'<div class="hs-side"><div class="hs-file">clients<u></u><u></u><u style="width:60%"></u><u></u><span class="hs-dl">⤓</span></div><div class="hs-grave">c’est grave</div></div>'; } },
     { cap:'Une voix artificielle t’explique le problème', html:function(){ return callScreen(3)
@@ -58936,6 +58981,23 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       on:function(c){ anim.push(setTimeout(function(){ var a=root.querySelector('#hs-s2'),b=root.querySelector('#hs-s3'); if(a){ a.textContent='déconnecté'; a.className='off'; } if(b){ b.textContent = c.kick ? '⇥ dehors' : 'connecté (non fermé)'; b.className = c.kick ? 'bad' : 'on'; } }, 1500)); } }
   ];
 
+
+  SC.seul.push(
+    { cap:'Ce qu’on oublie souvent… et c’est le plus important', d:3600, html:function(){ return '<div class="hs-bigtxt">une chose qu’on <em>oublie souvent</em></div>'; } },
+    { cap:'Il a le droit de fermer, figer, bloquer', d:7000, html:function(){ return robotSvg()+'<div class="hs-keys">'+[['fermer',0.4],['figer',1.4],['bloquer',2.4]].map(function(k){ return '<div class="hs-key" style="animation-delay:'+k[1]+'s" data-ok="'+(k[1]+0.9)+'"><span class="k"></span>'+k[0]+'<span class="ck">✓</span></div>'; }).join('')+'<div class="hs-key no" style="animation-delay:3.6s"><span class="k"></span>supprimer<span class="ck" style="opacity:1;color:#c3382c">✕</span></div><div class="hs-rule" style="text-align:center">supprimer : jamais l’assistant ✕</div></div>'; },
+      on:function(){ root.querySelectorAll('.hs-key[data-ok]').forEach(function(el){ anim.push(setTimeout(function(){ el.classList.add('g'); }, parseFloat(el.getAttribute('data-ok'))*1000)); }); } },
+    { cap:'Il peut fermer la boutique, pas la vider', d:5600, html:function(){ return '<div class="hs-guard"><svg viewBox="0 0 110 170" width="110"><path d="M20 160c0-50 8-84 35-84s35 34 35 84z" fill="#1f3354"/><circle cx="55" cy="52" r="24" fill="#f1c9a0"/><path d="M28 40h54l-6-16H34z" fill="#1f3354"/><circle cx="46" cy="54" r="2.4"/><circle cx="64" cy="54" r="2.4"/><rect x="60" y="100" width="14" height="14" rx="3" fill="#d9a441"/></svg>le gardien</div><div><div class="hs-shop"><h5>MA BOUTIQUE</h5><div class="gd"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="hs-shutter"></div></div><div class="hs-rule" style="animation-delay:2.6s;text-align:center;margin:12px auto 0;width:max-content">vider le magasin ✕</div></div>'; } },
+    { cap:'Une porte après l’autre, tout se ferme', d:6200, html:function(){ return '<div style="position:relative"><div class="hs-doors">'+[0,1,2].map(function(i){ return '<div class="hs-door" style="--d:'+(0.6+i*0.9)+'s"></div>'; }).join('')+'<span class="hs-thief"></span></div><div class="hs-cap" style="font-size:20px;color:#111;margin-top:14px">Tout se ferme · au bout d’un moment, l’intrus abandonne</div></div>'; } }
+  );
+  SC.calme = [
+    { cap:'Au calme, tu fais quatre choses', d:11000, html:function(){ return '<div class="hs-bigtxt" style="width:100%;font-size:24px;margin-bottom:6px">au calme, <em>quatre choses</em></div><div class="hs-quad">'
+      +'<div class="hs-qc" style="animation-delay:.3s"><h4><b>1</b>tu rouvres</h4><div class="hs-bio"><span>☝</span><span>☺</span></div><p class="hs-cap">empreinte ou visage</p></div>'
+      +'<div class="hs-qc" style="animation-delay:1.6s"><h4><b>2</b>nouveau mot de passe</h4><div class="hs-fld">••••••••••••</div><div class="hs-ok">changé ✓</div></div>'
+      +'<div class="hs-qc" style="animation-delay:2.9s"><h4><b>3</b>ce qu’il a essayé</h4><div class="hs-mono"><div>03:12 · connexion inconnue</div><div>03:13 · export bloqué</div><div>03:17 · site figé</div><div>03:17 · déconnecté</div></div></div>'
+      +'<div class="hs-qc" style="animation-delay:4.2s"><h4><b>4</b>appareils inconnus</h4><div class="hs-dev"><span>Téléphone · toi</span><span style="color:#2f9e6b">✓</span></div><div class="hs-dev" style="color:#d9382c"><span>appareil inconnu</span><button data-hs="retire">retirer ✕</button></div></div></div>'; }, on:function(){ log('Au calme : récapitulatif de l’incident affiché — simulation'); } },
+    { cap:'Trois niveaux : réflexes, confirmation, action seul', d:6500, html:function(){ return '<div class="hs-pod"><div style="height:120px;background:#f2d6bd;animation-delay:.2s"><b>1</b>les réflexes</div><div style="height:200px;background:#ebae85;animation-delay:.9s"><b>2</b>attend ta confirmation</div><div style="height:290px;background:#e8742a;color:#fff;animation-delay:1.6s"><b>3</b>agit quand tu n’es pas là</div></div><div class="hs-side"><div class="hs-rule" style="animation-delay:2.4s">sans jamais supprimer</div></div>'; } }
+
+  ];
   function clearAnim(){ anim.forEach(clearTimeout); anim = []; }
   function stageHtml(){
     var t = TABS.filter(function(x){ return x.id===cur; })[0], steps = SC[cur];
@@ -58955,9 +59017,9 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     root.querySelector('#hs-play').textContent = playing ? '⏸ Pause' : '▶ Lecture';
     root.querySelector('#hs-ctrl').style.display = steps ? '' : 'none';
     if(steps && steps[stepI].on){ try{ steps[stepI].on(c); }catch(e){} }
-    if(steps && playing){ var wait = (cur==='seul' && stepI===1) ? 5200 : (cur==='assist' && stepI===4 ? 7200 : 4200); if(cur==='assist' && stepI<=1) wait = 99999999; timer = setTimeout(next, wait); }
+    if(steps && playing){ var wait = steps[stepI].d || ((cur==='seul' && stepI===1) ? 5200 : (cur==='assist' && stepI===4 ? 7200 : 4200)); if(cur==='assist' && stepI<=1) wait = 99999999; timer = setTimeout(next, wait); }
   }
-  function next(){ var st = SC[cur]; if(!st) return; if(stepI < st.length-1){ stepI++; } else { done[cur] = true; var order = ['assist','seul']; var i = order.indexOf(cur); if(i>=0 && i<order.length-1){ cur = order[i+1]; stepI = 0; } else { playing = false; } } render(); }
+  function next(){ var st = SC[cur]; if(!st) return; if(stepI < st.length-1){ stepI++; } else { done[cur] = true; var order = ['assist','seul','calme']; var i = order.indexOf(cur); if(i>=0 && i<order.length-1){ cur = order[i+1]; stepI = 0; } else { playing = false; } } render(); }
   function prev(){ if(stepI>0){ stepI--; render(); } }
   function setStep(i){ stepI = i; render(); }
 
@@ -58987,6 +59049,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   root.addEventListener('click', function(e){
     var t = e.target.closest('[data-tab]'); if(t){ var id = t.getAttribute('data-tab'); cur = id; stepI = 0; render(); return; }
     var h = e.target.closest('[data-hs]'); if(h){
+      if(h.getAttribute('data-hs')==='retire'){ h.outerHTML = '<span style="color:#2f9e6b">retiré ✓</span>'; log('Appareil inconnu retiré — simulation'); return; }
       if(h.getAttribute('data-hs')==='block' && cur==='assist' && stepI===0){ clearTimeout(timer); setStep(1); if(playing) timer = setTimeout(next, 3500); }
       else if(h.getAttribute('data-hs')==='ignore'){ var r = root.querySelector('.hs-phone'); if(r && !r.querySelector('.hs-result')){ r.insertAdjacentHTML('beforeend','<div class="hs-result" style="color:#8a5a12">Ignoré. Dans la vraie version, l’événement resterait dans le journal et l’agent surveillerait la suite.</div>'); log('Alerte ignorée — simulation'); } }
       return; }
