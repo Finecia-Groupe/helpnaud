@@ -4443,6 +4443,14 @@
             <input type="color" id="cowork-website-color2" value="#F2A93B" style="height:38px; padding:2px; cursor:pointer;">
           </div>
           <div>
+            <label for="cowork-website-bg">Arrière-plan (optionnel)</label>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <input type="color" id="cowork-website-bg" value="#FFFFFF" disabled style="height:38px; padding:2px; cursor:pointer; flex:0 0 64px;">
+              <label style="display:flex; gap:6px; align-items:center; font-weight:400; margin:0;"><input type="checkbox" id="cowork-website-bg-on"> Personnaliser</label>
+            </div>
+            <p class="hint" id="cowork-website-bg-hint" style="margin:4px 0 0; font-size:12px;">Couleur de fond générale du site ; les bandeaux colorés gardent leur couleur.</p>
+          </div>
+          <div>
             <label for="cowork-website-style">Style visuel</label>
             <select id="cowork-website-style">
               <option value="moderne et épuré">Moderne et épuré</option>
@@ -36632,6 +36640,38 @@
   }
   if(coworkWebsiteColor) coworkWebsiteColor.addEventListener('change', function(){ applyHwebLiveTheme(); });
   if(coworkWebsiteColor2) coworkWebsiteColor2.addEventListener('change', function(){ applyHwebLiveTheme(); });
+
+  /* ---- H-Web : arrière-plan (optionnel) — fond général du site, texte adapté automatiquement ---- */
+  var coworkWebsiteBg = document.getElementById('cowork-website-bg');
+  var coworkWebsiteBgOn = document.getElementById('cowork-website-bg-on');
+  function hwebBgValue(){ return (coworkWebsiteBgOn && coworkWebsiteBgOn.checked && coworkWebsiteBg && /^#[0-9a-f]{6}$/i.test(coworkWebsiteBg.value)) ? coworkWebsiteBg.value.toUpperCase() : ''; }
+  function hwebLum(hex){ var n = parseInt(hex.slice(1), 16), f = function(v){ v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(n >> 16 & 255) + 0.7152 * f(n >> 8 & 255) + 0.0722 * f(n & 255); }
+  function hwebContrast(a, b){ var x = hwebLum(a), y = hwebLum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function hwebBgText(bg){ return hwebLum(bg) > 0.4 ? '#1F2937' : '#F8FAFC'; }
+  function hwebStripBg(html){ return html.replace(/\n?<style id="hweb-bg-override">[\s\S]*?<\/style>/gi, ''); }
+  function hwebWithBg(html, bg){
+    html = hwebStripBg(html || '');
+    if(!bg || !html) return html;
+    var css = '<style id="hweb-bg-override">body{background:' + bg + ' !important;color:' + hwebBgText(bg) + '}</style>';
+    if(/<\/head>/i.test(html)) return html.replace(/<\/head>/i, css + '\n</head>');
+    return html.replace(/<\/body>/i, css + '\n</body>');
+  }
+  function hwebBgHint(){
+    var h = document.getElementById('cowork-website-bg-hint'); if(!h) return;
+    var bg = hwebBgValue(), c1 = coworkWebsiteColor && coworkWebsiteColor.value;
+    if(bg && c1 && hwebContrast(bg, c1) < 3){ h.textContent = 'Attention : contraste faible entre cet arrière-plan et la couleur principale (titres et liens peu lisibles). Choisissez un fond plus clair ou plus foncé.'; h.style.color = '#B3261E'; }
+    else { h.textContent = 'Couleur de fond générale du site ; les bandeaux colorés gardent leur couleur.'; h.style.color = ''; }
+  }
+  function applyHwebBg(){
+    hwebBgHint();
+    if(!coworkWebsiteGeneratedHtml) return;
+    coworkWebsiteGeneratedHtml = hwebWithBg(coworkWebsiteGeneratedHtml, hwebBgValue());
+    coworkWebsitePreview.srcdoc = buildWebsitePreviewSrcdoc(coworkWebsiteGeneratedHtml);
+    showTempStatus(coworkWebsiteStatus, hwebBgValue() ? 'Arrière-plan appliqué à l\'aperçu ✓' : 'Arrière-plan d\'origine rétabli ✓', 2500);
+  }
+  if(coworkWebsiteBgOn) coworkWebsiteBgOn.addEventListener('change', function(){ coworkWebsiteBg.disabled = !coworkWebsiteBgOn.checked; applyHwebBg(); });
+  if(coworkWebsiteBg) coworkWebsiteBg.addEventListener('change', function(){ applyHwebBg(); });
+  if(coworkWebsiteColor) coworkWebsiteColor.addEventListener('change', hwebBgHint);
   (function wireHwebThemePresets(){
     var row = document.getElementById('hweb-theme-presets');
     if(!row) return;
@@ -36901,7 +36941,7 @@
     var slug = 'hweb-tpl-' + key + '-' + hwebTemplateCounter;
     var fragHtml = tpl.build({ c1: c1, c2: c2, name: name, slug: slug });
     if(!coworkWebsiteGeneratedHtml){
-      coworkWebsiteGeneratedHtml = buildHwebBlankShell(name, c1);
+      coworkWebsiteGeneratedHtml = hwebWithBg(buildHwebBlankShell(name, c1), hwebBgValue());
       hwebLastAppliedColor = c1;
       hwebLastAppliedColor2 = c2;
     }
@@ -36976,7 +37016,7 @@
       '<p>Ajoutez ici le contenu de la page « ' + escapeHtml(pageName) + ' ». Utilisez le bouton ✨ sous l\'aperçu pour laisser l\'assistant IA rédiger un texte adapté à votre entreprise.</p></section>';
     if(!coworkWebsiteGeneratedHtml){
       var shellName = (coworkWebsiteName && coworkWebsiteName.value.trim()) || 'Votre entreprise';
-      coworkWebsiteGeneratedHtml = buildHwebBlankShell(shellName, color);
+      coworkWebsiteGeneratedHtml = hwebWithBg(buildHwebBlankShell(shellName, color), hwebBgValue());
       hwebLastAppliedColor = color;
       hwebLastAppliedColor2 = (coworkWebsiteColor2 && coworkWebsiteColor2.value) || '';
     }
@@ -37082,6 +37122,11 @@
         ? ("\nCouleur d'accent secondaire : " + accentColor + ". Utilise-la avec parcimonie pour créer du contraste et guider l'attention — badges, icônes, puces, soulignés, boutons ou liens secondaires, bordures de mise en valeur — sans qu'elle domine la couleur principale.")
         : "";
 
+      var bgChoice = (typeof hwebBgValue === 'function') ? hwebBgValue() : '';
+      var bgInstructions = bgChoice
+        ? ("\nCouleur d'arrière-plan imposée : " + bgChoice + ". Utilise-la comme fond général de la page (body) et des sections neutres ; la couleur du texte courant doit rester lisible sur ce fond (contraste WCAG AA, texte " + (hwebLum(bgChoice) > 0.4 ? 'foncé' : 'clair') + "). La bannière d'accueil et les bandeaux d'accent peuvent garder la couleur principale ou un dégradé de celle-ci.")
+        : "";
+
       var ctaInstructions = "\nBoutons d'appel à l'action (ex. « Demander une soumission », « Nous contacter », « Prendre rendez-vous ») : chacun doit être un lien <a> (jamais un <button> ni un <form> avec bouton submit) pointant vers une vraie destination utile — un lien d'ancre vers la section Contact (ex. href=\"#section-contact\") si la section existe, sinon un lien mailto: ou tel: construit à partir des coordonnées fournies. N'utilise jamais href=\"#\" seul, une chaîne vide, ni une adresse de page qui n'existe pas (comme \"soumission.html\" ou \"/contact\") : ce ne sont pas de vraies destinations.";
 
       // Le rendu par défaut était jugé trop sobre/basique par les utilisateurs : ces consignes
@@ -37111,7 +37156,7 @@
         (contact ? ("- Coordonnées à afficher dans le site (section Contact/pied de page) :\n" + contact + "\n") : "") +
         (desc ? ("- Description de l'entreprise, ton voulu, ce qui la distingue :\n" + desc + "\n") : "") +
         "\nStructure attendue : chaque section principale doit être un élément avec l'attribut id exact suivant (obligatoire, pour permettre des mises à jour ciblées ultérieures) :\n" + sectionIdLines + "\n" +
-        typeInstructions + seoInstructions + logoInstructions + galleryInstructions + ctaInstructions + richnessInstructions + fontInstructions + accentInstructions +
+        typeInstructions + seoInstructions + logoInstructions + galleryInstructions + ctaInstructions + richnessInstructions + fontInstructions + accentInstructions + bgInstructions +
         "\n\nAutres exigences : mise en page moderne, soignée et responsive (pas un rendu minimaliste ou générique), typographie lisible, contrastes de couleur suffisants, contenu rédigé en français, professionnel et concret (pas de texte générique du type « lorem ipsum »). Le fichier doit s'ouvrir correctement tel quel dans un navigateur.";
 
       cap(prompt, { modelTier:'default', cache:false }).then(function(res){
@@ -37134,6 +37179,7 @@
         var seoTitleVal = seoTitleEl ? seoTitleEl.value.trim() : '';
         var seoDescVal = seoDescEl ? seoDescEl.value.trim() : '';
         if(seoTitleVal || seoDescVal){ processed = applyHwebSeoToHtml(processed, seoTitleVal, seoDescVal); }
+        processed = hwebWithBg(processed, hwebBgValue());
         coworkWebsiteGeneratedHtml = processed;
         // Repère de référence pour les changements de thème « live » ultérieurs (remplacement des
         // couleurs exactes utilisées par l'IA, voir applyHwebLiveTheme).
@@ -43301,7 +43347,7 @@
   /* Diagnostic « une capture, trois étapes » : (1) cet appareil, (2) le compte (serveur), (3) le stockage des fichiers. */
   function diagFiles(){
     diagOut = 'Diagnostic des fichiers en cours…'; paint();
-    var out = ['Version : fichiers-2026-12-13d'];
+    var out = ['Version : fichiers-2026-12-13e'];
     token().then(function(tok){
       if(!tok){ out.push('Pas connecté.'); return; }
       var uid = uidOf(tok), A = window.__hnAuth || {}, jobs = [];
@@ -43336,7 +43382,7 @@
       else if(st.err === 'setup') t += '<br><span class="hs-bad">Le serveur n’est pas encore prêt pour la synchronisation (tables ou fonctions manquantes). L’administrateur de HelpNaud doit exécuter dans Supabase les fichiers supabase-sync-conversations.sql puis supabase-sync-donnees.sql.</span>';
       else if(st.err === 'net') t += '<br><span class="hs-bad">Synchronisation impossible pour l’instant (réseau ou serveur). Nouvel essai automatique.</span>';
       var loc = 0; try{ ['assistant', 'cowork-discuss'].forEach(function(sc){ var ap = window.__hnConvAPI && window.__hnConvAPI[sc]; if(ap) loc += attCount(ap.cfg.getHistory()); }); }catch(e){}
-      t += '<br><small>Version : fichiers-2026-12-13d · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
+      t += '<br><small>Version : fichiers-2026-12-13e · Pièces jointes — conversation ouverte sur cet appareil : ' + loc + ' · envoyées au compte (dernier envoi) : ' + (attDiag.sent === null ? '—' : attDiag.sent) + ' · reçues du compte (dernière réception) : ' + (attDiag.recv === null ? '—' : attDiag.recv) + '.</small>';
       t += '<br><small>Tâches IA en cours (autres appareils) : ' + esc(watchDiag.txt) + (watchDiag.at ? ' · ' + esc(new Date(watchDiag.at).toLocaleTimeString('fr-CA')) : '') + '.</small>';
       if(st.err && st.errDetail) t += '<br><small>Détail technique : ' + esc(st.errDetail) + '</small>';
       else if(st.err === 'limit') t += '<br><span class="hs-bad">Limite atteinte : 100 conversations synchronisées par espace. Supprimez d’anciennes conversations.</span>';
