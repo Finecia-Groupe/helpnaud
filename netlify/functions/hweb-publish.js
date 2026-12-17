@@ -8,10 +8,7 @@
 const crypto = require('crypto');
 const net = require('net');
 const url = require('url');
-const fs = require('fs/promises');
-const os = require('os');
-const path = require('path');
-const cp = require('child_process');
+const { blake3 } = require('./hweb-blake3.js');
 const L = require('./stripe-lib.js');
 const { rest, eq } = L;
 
@@ -53,22 +50,32 @@ function coversDomain(c, d, now) {
   return c.domains.some(n => typeof n === 'string' && (n.toLowerCase() === d || (n.startsWith('*.') && n.slice(2).toLowerCase() === d.split('.').slice(1).join('.'))));
 }
 
-/* ---------- Cloudflare Pages (Direct Upload via Wrangler épinglé) ----------
+/* ---------- Cloudflare Pages (Direct Upload par l'API Cloudflare : aucun Wrangler, aucun Node côté client) ----------
  * Le projet Pages dédié est rattaché par un administrateur : hweb_sites.cloudflare_pages = { accountId, projectName, secretRef }.
- * secretRef = NOM d'une variable d'environnement Netlify (ex. HWEB_CF_TOKEN_ATELIER) qui contient le jeton « Cloudflare Pages : Edit » limité à ce compte.
- * Le jeton n'est jamais demandé dans le chat ni stocké dans le navigateur. Wrangler doit être installé et épinglé à la construction
- * (chemin ABSOLU dans HWEB_WRANGLER_PATH) ; sans lui, la publication Cloudflare répond « service non installé » (aucun faux succès). */
+ * secretRef = NOM d'une variable d'environnement Netlify (ex. HWEB_CF_TOKEN_HELPNAUD) contenant le jeton « Cloudflare Pages : Edit » limité à ce compte.
+ * Le jeton n'est jamais demandé dans le chat ni stocké dans le navigateur.
+ * Déroulement (le même que Wrangler) : jeton d'envoi (JWT) → envoi du fichier (clé = BLAKE3(base64 + extension), 32 car.) → upsert des clés → création du déploiement (manifest + branche de production). */
 function cfAdapter(o) {
   o = o || {};
-  const fetchImpl = o.fetchImpl || fetch, execute = o.execute || ((cmd, args, opt) => new Promise((ok, ko) => cp.execFile(cmd, args, opt, (e, so, se) => e ? ko(e) : ok({ so, se })))),
+  const fetchImpl = o.fetchImpl || fetch,
     resolveToken = o.resolveToken || (ref => /^HWEB_CF_TOKEN_[A-Z0-9_]{1,60}$/.test(ref || '') ? process.env[ref] || null : null);
-  const wrangler = o.wranglerPath || process.env.HWEB_WRANGLER_PATH || '';
+  const API = 'https://api.cloudflare.com/client/v4';
+  async function cf(step, url, init, expectJson) {
+    let r;
+    try { r = await fetchImpl(url, Object.assign({ redirect: 'error', signal: AbortSignal.timeout(9000) }, init)); }
+    catch (e) { throw new PErr(502, 'Publication Cloudflare non confirmée (' + step + ' : connexion impossible). Vérifiez l’état du site avant de réessayer.'); }
+    if (!r.ok) throw new PErr(502, 'Publication Cloudflare non confirmée (' + step + ' : HTTP ' + r.status + '). Vérifiez l’état du site avant de réessayer.');
+    if (expectJson === false) return null;
+    const b = await r.json().catch(() => null);
+    if (!b || b.success === false) throw new PErr(502, 'Publication Cloudflare non confirmée (' + step + ' : réponse refusée). Vérifiez l’état du site avant de réessayer.');
+    return b.result;
+  }
   async function inspect(conn) {
     const c = conn || {};
     if (!/^[a-f0-9]{32}$/i.test(c.accountId || '') || !/^[a-z0-9][a-z0-9-]{0,57}[a-z0-9]$/.test(c.projectName || '') || typeof c.secretRef !== 'string' || !c.secretRef) throw new PErr(409, 'Configuration Cloudflare Pages incomplète.');
     const token = await resolveToken(c.secretRef);
     if (!token) throw new PErr(409, 'Reconfigurez l’accès Cloudflare Pages.');
-    const r = await fetchImpl('https://api.cloudflare.com/client/v4/accounts/' + c.accountId + '/pages/projects/' + c.projectName, { headers: { Authorization: 'Bearer ' + token }, redirect: 'error', signal: AbortSignal.timeout(8000) });
+    const r = await fetchImpl(API + '/accounts/' + c.accountId + '/pages/projects/' + c.projectName, { headers: { Authorization: 'Bearer ' + token }, redirect: 'error', signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new PErr(502, 'Cloudflare Pages a refusé la vérification (HTTP ' + r.status + ').');
     const b = await r.json(), pr = b && b.result;
     if (!b.success || !pr || pr.name !== c.projectName || !/^[a-z0-9-]+\.pages\.dev$/.test(pr.subdomain || '') || !/^[a-z0-9][a-z0-9._/-]{0,127}$/i.test(pr.production_branch || '') || pr.production_branch.includes('..')) throw new PErr(502, 'Cloudflare n’a pas confirmé le projet ou sa branche de production.');
@@ -82,19 +89,20 @@ function cfAdapter(o) {
       return { publishState: ready ? 'ready' : 'unknown', url: 'https://' + x.project.subdomain };
     },
     async publish(conn, html) {
-      if (!wrangler || !path.isAbsolute(wrangler)) throw new PErr(503, 'Le service de déploiement Cloudflare Pages n’est pas encore installé sur le serveur.');
       const x = await inspect(conn);
       if (x.project.source && x.project.source.type) throw new PErr(409, 'Choisissez un projet Cloudflare Pages dédié en Direct Upload.');
-      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hweb-pages-'));
-      try {
-        const assets = path.join(dir, 'assets'); await fs.mkdir(assets);
-        await fs.writeFile(path.join(assets, 'index.html'), html, { flag: 'wx', mode: 0o600 });
-        await execute(wrangler, ['pages', 'deploy', assets, '--project-name=' + x.projectName, '--branch=' + x.project.production_branch], { cwd: dir, timeout: 22000, maxBuffer: 128000,
-          env: { PATH: process.env.PATH || '', XDG_CONFIG_HOME: path.join(dir, '.wrangler-config'), CLOUDFLARE_ACCOUNT_ID: x.accountId, CLOUDFLARE_API_TOKEN: x.token, WRANGLER_SEND_METRICS: 'false', CI: 'true' } });
-        return { publishState: 'submitted', url: 'https://' + x.project.subdomain };
-      } catch (e) {
-        throw new PErr(502, 'Publication Cloudflare non confirmée. Vérifiez l’état du site avant de réessayer.');
-      } finally { await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+      const data = Buffer.from(html), b64 = data.toString('base64'), key = blake3(Buffer.from(b64 + 'html')).toString('hex').slice(0, 32);
+      const base = API + '/accounts/' + x.accountId + '/pages/projects/' + x.projectName, auth = { Authorization: 'Bearer ' + x.token };
+      let up;
+      try { up = await cf('jeton d’envoi', base + '/upload-token', { headers: auth }); }
+      catch (e) { up = await cf('jeton d’envoi', base + '/upload-token', { method: 'POST', headers: auth }); }   // selon la version de l'API
+      if (!up || typeof up.jwt !== 'string') throw new PErr(502, 'Publication Cloudflare non confirmée (jeton d’envoi absent). Vérifiez l’état du site avant de réessayer.');
+      const jh = { Authorization: 'Bearer ' + up.jwt, 'Content-Type': 'application/json' };
+      await cf('envoi du fichier', API + '/pages/assets/upload', { method: 'POST', headers: jh, body: JSON.stringify([{ key, value: b64, metadata: { contentType: 'text/html' }, base64: true }]) });
+      await cf('enregistrement des clés', API + '/pages/assets/upsert-hashes', { method: 'POST', headers: jh, body: JSON.stringify({ hashes: [key] }) });
+      const fd = new FormData(); fd.append('manifest', JSON.stringify({ '/index.html': key })); fd.append('branch', x.project.production_branch);
+      const dep = await cf('création du déploiement', base + '/deployments', { method: 'POST', headers: auth, body: fd });
+      return { publishState: 'submitted', url: 'https://' + x.project.subdomain, deploymentId: dep && typeof dep.id === 'string' ? dep.id : undefined };
     }
   };
 }
