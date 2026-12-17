@@ -58859,6 +58859,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
 #view-hsec .hs-soon{font-size:11px;font-weight:700;background:#eef0f3;color:#5b6773;border-radius:6px;padding:1px 6px;margin-left:6px}
 #view-hsec .hs-log{max-height:180px;overflow:auto;font:12px ui-monospace,Menlo,monospace;color:#33414f}
 #view-hsec .hs-log div{padding:3px 0;border-bottom:1px dashed #e3e6ea}
+#view-hsec .hs-bar2{height:8px;border-radius:4px;background:#e6e8eb;margin-top:6px;overflow:hidden}#view-hsec .hs-bar2 i{display:block;height:100%;width:0;transition:width .25s}
 @media (max-width:640px){#view-hsec .hs-stage{padding:12px;min-height:0}#view-hsec .hs-timer{font-size:72px}#view-hsec .hs-chat{width:100%}}
 @media (prefers-reduced-motion:reduce){#view-hsec *{animation-duration:.01s!important}}
 
@@ -58953,11 +58954,12 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     shield:'<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z"/><path d="M9 11.5h6M9 14h4"/></svg>'
   };
   var TABS = [
-    { id:'entre',  label:'Il est entré', icon:ICON.user },
-    { id:'reflex', label:'Réflexes',     icon:ICON.bolt, n:1, title:'les réflexes' },
+    { id:'entre',  label:'Un intrus est entré', icon:ICON.user },
+    { id:'reflex', label:'Réflexes rapides', icon:ICON.bolt, n:1, title:'les réflexes' },
     { id:'assist', label:'Assistant',    icon:ICON.bot,  n:2, title:'l’assistant attend ton accord' },
+    { id:'patrouille', label:'Patrouille', icon:ICON.shield },
     { id:'seul',   label:'Tout seul',    icon:ICON.moon, n:3, title:'il agit quand tu n’es pas là' },
-    { id:'calme',  label:'Au calme',     icon:ICON.list, steps:null }
+    { id:'calme',  label:'Tout au calme', icon:ICON.list, steps:null }
   ];
   var cur = 'entre', stepI = 0, timer = null, playing = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches), anim = [], done = {};
   var logEl = [];
@@ -59052,6 +59054,35 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       on:function(){ anim.push(setTimeout(function(){ var d=root.querySelector('#hs-dlw'); if(d) d.innerHTML='<div class="hs-prog"><i></i><span>téléchargement… 2 %</span></div><div class="hs-cap" style="text-align:right">⌛ il attend…</div>'; var t=root.querySelector('#hs-trap'); if(t) t.style.display='flex'; log('Piège déclenché : fausse page d’administration consultée — simulation'); },2600)); } }
   ];
   function doorHtml(shut,delay){ return '<div class="hs-bigdoor"><div class="hs-dframe"><div class="hs-dleaf'+(shut?' shut':'')+'" style="'+(shut?'animation-delay:'+delay+'s':'')+'"><i></i></div></div></div>'; }
+
+  var PCHK = [['Connexions des dernières 24 h','ok'],['Appareils connus','ok'],['Mots de passe faibles','warn'],['Sessions anciennes','warn'],['Double vérification','ok'],['Sauvegardes récentes','ok'],['Certificat du site','ok'],['Pages sensibles exposées','ok']];
+  SC.patrouille = [
+    { cap:'Il fait sa ronde, jour et nuit', d:7200, html:function(){ return '<div class="hs-win" style="width:min(520px,100%)"><div class="hs-adm-h" style="background:#111">🛡 Ronde en cours…</div>'+PCHK.map(function(r,i){ return '<div class="hs-row" style="color:#222;font-weight:700;opacity:0;animation:hsin .35s '+(0.3+i*0.7)+'s forwards"><span>'+r[0]+'</span><span style="color:'+(r[1]==='ok'?'#2f9e6b':'#d98a1a')+'">'+(r[1]==='ok'?'✓ rien à signaler':'⚠ à regarder')+'</span></div>'; }).join('')+'<div style="height:10px"></div></div>'; } },
+    { cap:'Il te remet un rapport clair, avec une action proposée', d:6500, html:function(){ return '<div class="hs-qc" style="opacity:1;animation:none;width:min(340px,100%)"><h4>📋 Rapport de patrouille</h4><div style="font:800 44px/1 system-ui">6 / 8</div><div class="hs-cap" style="text-align:left">contrôles sans souci</div><div class="hs-dev"><span>2 sessions anciennes</span><button data-hs="close-old" style="color:#e8742a">Fermer</button></div><div class="hs-dev"><span>1 mot de passe faible</span><button data-hs="close-old" style="color:#e8742a">Changer</button></div><div class="hs-cap" style="text-align:left">Exemple fictif : l’agent propose, tu décides.</div></div>'; }, on:function(){ log('Rapport de patrouille affiché — simulation'); } }
+  ];
+
+  function toolsHtml(){
+    var https = (location.protocol==='https:' || location.hostname==='localhost' || location.hostname==='127.0.0.1');
+    var pk = !!(window.PublicKeyCredential);
+    function row(t,ok){ return '<div class="hs-dev"><span>'+t+'</span><span style="color:'+(ok?'#2f9e6b':'#d98a1a')+'">'+(ok?'✓':'⚠')+'</span></div>'; }
+    var CK = {}; try{ CK = JSON.parse(localStorage.getItem('helpnaud_hsec_ck')||'{}'); }catch(e){}
+    var items = [['2fa','Double vérification activée sur mes comptes importants'],['uniq','Un mot de passe différent par site (gestionnaire de mots de passe)'],['pk','Clés d’accès activées là où c’est possible'],['bak','Sauvegarde récente de mon site et de mes données'],['dev','Liste des appareils connectés vérifiée ce mois-ci'],['mail','Adresse de récupération à jour']];
+    return '<div class="hs-sec"><h3>Outils de patrouille (réels, sur cet appareil)</h3><p class="hint">Ces outils fonctionnent vraiment, localement : rien n’est envoyé nulle part.</p>'
+      +'<div class="hs-grid"><div><b>Testeur de mot de passe</b><input type="password" id="hs-pw" placeholder="Tapez un mot de passe à tester" autocomplete="off" style="width:100%;margin-top:6px;padding:7px 9px;border:1px solid #cfd6dd;border-radius:8px"><div id="hs-pwr" class="hint" style="margin-top:6px">Aucun mot de passe saisi.</div><div class="hs-bar2"><i id="hs-pwb"></i></div></div>'
+      +'<div><b>Contrôle de cet appareil</b>'+row('Connexion sécurisée (HTTPS)',https)+row('Clés d’accès (WebAuthn) disponibles',pk)+row('Cookies autorisés',navigator.cookieEnabled)+'</div></div>'
+      +'<div style="margin-top:12px"><b>Check-list de durcissement</b> <span id="hs-ckn" class="hint"></span>'+items.map(function(x){ return '<div class="hs-chk"><input type="checkbox" data-ck="'+x[0]+'" id="hs-ck-'+x[0]+'"'+(CK[x[0]]?' checked':'')+'><label for="hs-ck-'+x[0]+'">'+x[1]+'</label></div>'; }).join('')+'</div></div>';
+  }
+  function pwScore(v){
+    if(!v) return {s:0,t:'Aucun mot de passe saisi.'};
+    var pool=0; if(/[a-z]/.test(v)) pool+=26; if(/[A-Z]/.test(v)) pool+=26; if(/\d/.test(v)) pool+=10; if(/[^A-Za-z0-9]/.test(v)) pool+=32;
+    var bits = Math.round(v.length*Math.log2(pool||1)); var low=v.toLowerCase(); var why=[];
+    if(/^(.)\1+$/.test(v)||/(0123|1234|2345|abcd|azer|qwer)/.test(low)){ bits=Math.min(bits,20); why.push('suite évidente'); }
+    if(/(password|motdepasse|admin|azerty|qwerty|123456|soleil|bonjour|helpnaud)/.test(low)){ bits=Math.min(bits,18); why.push('mot trop courant'); }
+    if(/(19|20)\d\d\s*[!?.]?$/.test(v)){ bits-=8; why.push('année devinable'); }
+    if(v.length<12) why.push('moins de 12 caractères');
+    bits=Math.max(0,bits); var lab = bits<40?'Faible':bits<60?'Moyen':bits<80?'Bon':'Très bon';
+    return {s:Math.min(100,bits),t:lab+' (≈ '+bits+' bits)'+(why.length?' · '+why.join(', '):'')};
+  }
   function clearAnim(){ anim.forEach(clearTimeout); anim = []; }
   function stageHtml(){
     var t = TABS.filter(function(x){ return x.id===cur; })[0], steps = SC[cur];
@@ -59073,7 +59104,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     if(steps && steps[stepI].on){ try{ steps[stepI].on(c); }catch(e){} }
     if(steps && playing){ var wait = steps[stepI].d || ((cur==='seul' && stepI===1) ? 5200 : (cur==='assist' && stepI===4 ? 7200 : 4200)); if(steps[stepI].hold) wait = 99999999; timer = setTimeout(next, wait); }
   }
-  function next(){ var st = SC[cur]; if(!st) return; if(stepI < st.length-1){ stepI++; } else { done[cur] = true; var order = ['entre','reflex','assist','seul','calme']; var i = order.indexOf(cur); if(i>=0 && i<order.length-1){ cur = order[i+1]; stepI = 0; } else { playing = false; } } render(); }
+  function next(){ var st = SC[cur]; if(!st) return; if(stepI < st.length-1){ stepI++; } else { done[cur] = true; var order = ['entre','reflex','assist','patrouille','seul','calme']; var i = order.indexOf(cur); if(i>=0 && i<order.length-1){ cur = order[i+1]; stepI = 0; } else { playing = false; } } render(); }
   function prev(){ if(stepI>0){ stepI--; render(); } }
   function setStep(i){ stepI = i; render(); }
 
@@ -59098,12 +59129,13 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       +'<div class="hs-note"><b>Démonstration interactive.</b> Les scènes ci-dessous sont une <b>simulation</b> : aucun appareil n’est réellement bloqué, aucun site figé, aucun appel passé. Ces actions demandent des connexions (hébergeur, comptes, téléphonie) qui seront branchées étape par étape. Les réglages, eux, sont bien enregistrés et pilotent la démonstration.</div>'
       +'<div class="hs-tabs" id="hs-tabs" role="tablist"></div><div id="hs-pill"></div><div class="hs-stage" id="hs-stage"></div>'
       +'<div class="hs-ctrl" id="hs-ctrl"><button id="hs-prev" aria-label="Étape précédente">◀</button><button id="hs-play"></button><button id="hs-next" aria-label="Étape suivante">▶</button><div class="hs-dots" id="hs-dots"></div><div id="hs-capbar" style="flex:1;display:flex"></div></div>'
-      +settingsHtml(c)+'</div>';
-    render();
+      +settingsHtml(c)+toolsHtml()+'</div>';
+    render(); ckn();
   }
   root.addEventListener('click', function(e){
     var t = e.target.closest('[data-tab]'); if(t){ var id = t.getAttribute('data-tab'); cur = id; stepI = 0; render(); return; }
     var h = e.target.closest('[data-hs]'); if(h){
+      if(h.getAttribute('data-hs')==='close-old'){ h.outerHTML = '<span style="color:#2f9e6b">fait ✓</span>'; log('Action de patrouille appliquée — simulation'); return; }
       if(h.getAttribute('data-hs')==='retire'){ h.outerHTML = '<span style="color:#2f9e6b">retiré ✓</span>'; log('Appareil inconnu retiré — simulation'); return; }
       if(h.getAttribute('data-hs')==='block' && cur==='assist' && stepI===1){ clearTimeout(timer); setStep(2); if(playing) timer = setTimeout(next, 3500); }
       else if(h.getAttribute('data-hs')==='ignore'){ var r = root.querySelector('.hs-phone'); if(r && !r.querySelector('.hs-result')){ r.insertAdjacentHTML('beforeend','<div class="hs-result" style="color:#8a5a12">Ignoré. Dans la vraie version, l’événement resterait dans le journal et l’agent surveillerait la suite.</div>'); log('Alerte ignorée — simulation'); } }
@@ -59118,6 +59150,9 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       root.querySelector('#hs-saved').textContent = 'Réglages enregistrés ✓'; log('Réglages enregistrés (délai '+d+' min)'); render();
     }
   });
+  root.addEventListener('input', function(e){ if(e.target.id==='hs-pw'){ var r = pwScore(e.target.value), t=root.querySelector('#hs-pwr'), b=root.querySelector('#hs-pwb'); if(t) t.textContent = r.t; if(b){ b.style.width = r.s+'%'; b.style.background = r.s<40?'#e4574a':r.s<60?'#e8a02a':'#2f9e6b'; } } });
+  root.addEventListener('change', function(e){ var k = e.target.getAttribute && e.target.getAttribute('data-ck'); if(k){ var CK={}; try{ CK=JSON.parse(localStorage.getItem('helpnaud_hsec_ck')||'{}'); }catch(x){} CK[k]=!!e.target.checked; try{ localStorage.setItem('helpnaud_hsec_ck', JSON.stringify(CK)); }catch(x){} ckn(); } });
+  function ckn(){ var all=root.querySelectorAll('[data-ck]'), on=root.querySelectorAll('[data-ck]:checked'), el=root.querySelector('#hs-ckn'); if(el) el.textContent = '· '+on.length+' / '+all.length+' faits'; }
   var obs = new MutationObserver(function(){ if(root.hidden){ clearTimeout(timer); clearAnim(); } else if(!root.dataset.built){ root.dataset.built='1'; build(); } else { render(); } });
   obs.observe(root,{attributes:true,attributeFilter:['hidden']});
   if(!root.hidden){ root.dataset.built='1'; build(); }
