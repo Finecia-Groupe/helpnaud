@@ -6788,6 +6788,18 @@
     });
   }
   function hnCaptchaOpt(token){ return token ? { captchaToken: token } : undefined; }
+  /* H-Sécurité : connexion « gardée » (verrouillage après N échecs, journal, alerte de nouveau pays). Inactive tant que la variable Netlify HSEC_LOGIN_PROXY n'est pas à 1 : on retombe alors sur la connexion normale (et aussi si le serveur est injoignable, pour ne jamais bloquer tout le monde). */
+  function hnGuardedSignIn(sb, creds){
+    function direct(){ return sb.auth.signInWithPassword(creds); }
+    return fetch('/.netlify/functions/hsec-guard', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ action:'login', email: creds.email, password: creds.password, captchaToken: creds.options && creds.options.captchaToken || '' }) })
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { r:r, j:j }; }); })
+      .then(function(x){
+        if(x.j && x.j.disabled) return direct();
+        if(x.r.ok && x.j.session) return sb.auth.setSession({ access_token: x.j.session.access_token, refresh_token: x.j.session.refresh_token });
+        if(x.r.status === 404 || x.r.status >= 500 || !x.j || !x.j.error) return direct();
+        return { data:{ user:null, session:null }, error:{ message: x.j.error, status: x.r.status === 401 ? 400 : x.r.status, code: x.r.status === 401 ? 'invalid_credentials' : (x.j.locked ? 'hsec_locked' : '') } };
+      }, direct);
+  }
   function fghlabOwnerSbInit(){
     if(fghlabSb) return fghlabSb;
     try{
@@ -6967,7 +6979,7 @@
     var btn = fghlabOwnerEl('fghlab-ownercloud-login-btn');
     if(btn) btn.disabled = true;
     fghlabOwnerMsg('', '');
-    return hnCaptchaToken().then(function(ct){ return sb.auth.signInWithPassword({ email: email, password: password, options: hnCaptchaOpt(ct) }); }).then(function(res){
+    return hnCaptchaToken().then(function(ct){ return hnGuardedSignIn(sb, { email: email, password: password, options: hnCaptchaOpt(ct) }); }).then(function(res){
       if(res.error) throw res.error;
       var ocE = fghlabOwnerEl('fghlab-ownercloud-code'), ocV = ocE ? ocE.value : ''; if(ocE) ocE.value = '';
       return ocEnforce(sb, ocV).then(function(){ return fghlabOwnerVerify(res.data && res.data.session); }).then(function(ok){
@@ -7439,7 +7451,7 @@
       fghlabOwnerCloud = null; fghlabOwnerRecovery = false; fghlabOwnerChangePwOpen = false;
       fghlabCloudRole = null;
       fghlabCloudClearMemberState();
-      return hnCaptchaToken().then(function(ct){ return sb.auth.signInWithPassword({ email: email, password: password, options: hnCaptchaOpt(ct) }); });
+      return hnCaptchaToken().then(function(ct){ return hnGuardedSignIn(sb, { email: email, password: password, options: hnCaptchaOpt(ct) }); });
     }).then(function(res){
       if(res.error){
         var st = res.error.status, code = String(res.error.code || '').toLowerCase(), m = String(res.error.message || '').toLowerCase();
@@ -15512,7 +15524,7 @@
     var cs = custSbInit();
     if(!cs){ custMsg('error', 'Service de connexion indisponible.'); return; }
     if(custBusy) return; custBusy = true; custMsg('', '');
-    hnCaptchaToken().then(function(ct){ return cs.auth.signInWithPassword({ email: String(email || '').trim(), password: pw, options: hnCaptchaOpt(ct) }); }).then(function(res){
+    hnCaptchaToken().then(function(ct){ return hnGuardedSignIn(cs, { email: String(email || '').trim(), password: pw, options: hnCaptchaOpt(ct) }); }).then(function(res){
       if(res.error) throw res.error;
       var oc = cEl('cust-login-code'), ocv = oc ? oc.value : ''; if(oc) oc.value = '';
       return ocEnforce(cs, ocv).then(function(){ custMsg('ok', 'Connecté.'); return custRefreshSession(); });
@@ -59083,6 +59095,39 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     bits=Math.max(0,bits); var lab = bits<40?'Faible':bits<60?'Moyen':bits<80?'Bon':'Très bon';
     return {s:Math.min(100,bits),t:lab+' (≈ '+bits+' bits)'+(why.length?' · '+why.join(', '):'')};
   }
+
+  /* ===== Protection réelle (serveur : netlify/functions/hsec-guard.js + supabase-hsec.sql) ===== */
+  var EP = '/.netlify/functions/hsec-guard', REAL = null;
+  function api(action, extra){
+    return Promise.resolve(typeof window.__hnAiToken === 'function' ? window.__hnAiToken() : null).catch(function(){ return null; }).then(function(t){
+      if(!t){ var e = new Error('auth'); e.auth = true; throw e; }
+      return fetch(EP, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer '+t }, body: JSON.stringify(Object.assign({ action:action }, extra||{})) })
+        .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok){ var e = new Error(j.error || 'Service indisponible.'); e.status = r.status; throw e; } return j; }); });
+    });
+  }
+  var KIND = { login_fail:'Mot de passe refusé', login_ok:'Connexion réussie', locked:'Compte verrouillé', blocked:'Connexion refusée (verrouillage)', new_country:'Pays jamais vu', sessions_closed:'Sessions fermées' };
+  function fdate(x){ try{ var d = new Date(x); return d.toLocaleDateString('fr-CA')+' '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }catch(e){ return ''; } }
+  function realHtml(){
+    var el = '<div class="hs-sec"><h3>🛡 Protection réelle de ton compte</h3>';
+    if(!REAL) return el+'<p class="hint">Chargement…</p></div>';
+    if(REAL.err) return el+'<p class="hint">'+esc(REAL.err)+'</p></div>';
+    var st = REAL.settings, al = REAL.alerts||[], ev = REAL.events||[];
+    el += '<p class="hint">Pays de cette connexion : <b>'+esc(REAL.currentCountry||'inconnu')+'</b> · verrouillage après échecs : <b>'+(REAL.proxyEnabled?'actif':'inactif')+'</b>'+(REAL.proxyEnabled?'':' <span class="hs-soon">à activer côté serveur</span>')+'</p>';
+    if(al.length) el += al.map(function(a){ return '<div class="hs-note" style="background:#fff1ef;border-color:#f1b7b0;color:#7a2018"><b>'+(a.kind==='locked'?'Compte verrouillé après trop d’essais':'Connexion depuis un pays jamais vu : '+esc(a.country||'?'))+'</b> · '+fdate(a.created_at)+'<div class="hs-ctrl" style="margin:6px 0 0"><button data-hsa="trust" data-id="'+a.id+'">'+(a.kind==='locked'?'C’était moi':'C’était moi (autoriser ce pays)')+'</button><button data-hsa="notme" data-id="'+a.id+'">Ce n’est pas moi</button></div></div>'; }).join('');
+    el += '<div class="hs-grid"><label>Mauvais mots de passe avant verrouillage<input type="number" min="2" max="20" id="hs-r-tries" value="'+st.tries+'"></label><label>Durée du verrouillage (minutes)<input type="number" min="5" max="1440" id="hs-r-lock" value="'+st.lockMinutes+'"></label><label>Pays habituels (séparés par une virgule)<input type="text" id="hs-r-kc" value="'+esc((st.knownCountries||[]).join(', '))+'"></label></div>'
+      +'<div class="hs-chk"><input type="checkbox" id="hs-r-an" '+(st.alertNewCountry?'checked':'')+'><label for="hs-r-an">M’alerter quand une connexion vient d’un pays jamais vu</label></div>'
+      +'<div class="hs-ctrl"><button id="hs-r-save">Enregistrer sur le serveur</button><button id="hs-r-close" style="color:#c3382c">Fermer toutes mes sessions</button><span id="hs-r-msg" class="hint"></span></div>'
+      +'<p class="hint">Le courriel et l’adresse IP sont conservés sous forme d’empreinte seulement, jamais en clair. Le journal est effacé après 90 jours.</p>'
+      +'<b>Journal des connexions</b><div class="hs-log" style="max-height:220px">'+(ev.length ? ev.map(function(x){ return '<div>'+fdate(x.created_at)+' · '+esc(KIND[x.kind]||x.kind)+(x.country?' · '+esc(x.country):'')+'</div>'; }).join('') : '<div>Aucun événement enregistré.</div>')+'</div></div>';
+    return el;
+  }
+  function loadReal(){
+    var box = root.querySelector('#hs-real'); if(!box) return;
+    api('status').then(function(j){ REAL = j; var c = cfgGet(); c.tries = j.settings.tries; if(j.settings.knownCountries && j.settings.knownCountries.length) c.countries = j.settings.knownCountries.join(', '); cfgSet(c); })
+      .catch(function(e){ REAL = { err: e.auth ? 'Connectez-vous à HelpNaud pour activer la protection réelle (journal, alertes, verrouillage).' : 'Protection réelle indisponible : '+(e.message||'')+' — vérifiez que supabase-hsec.sql a été exécuté et que la fonction hsec-guard est déployée.' }; })
+      .then(function(){ var b = root.querySelector('#hs-real'); if(b) b.innerHTML = realHtml(); });
+  }
+  function realMsg(t){ var m = root.querySelector('#hs-r-msg'); if(m) m.textContent = t; }
   function clearAnim(){ anim.forEach(clearTimeout); anim = []; }
   function stageHtml(){
     var t = TABS.filter(function(x){ return x.id===cur; })[0], steps = SC[cur];
@@ -59129,11 +59174,14 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       +'<div class="hs-note"><b>Démonstration interactive.</b> Les scènes ci-dessous sont une <b>simulation</b> : aucun appareil n’est réellement bloqué, aucun site figé, aucun appel passé. Ces actions demandent des connexions (hébergeur, comptes, téléphonie) qui seront branchées étape par étape. Les réglages, eux, sont bien enregistrés et pilotent la démonstration.</div>'
       +'<div class="hs-tabs" id="hs-tabs" role="tablist"></div><div id="hs-pill"></div><div class="hs-stage" id="hs-stage"></div>'
       +'<div class="hs-ctrl" id="hs-ctrl"><button id="hs-prev" aria-label="Étape précédente">◀</button><button id="hs-play"></button><button id="hs-next" aria-label="Étape suivante">▶</button><div class="hs-dots" id="hs-dots"></div><div id="hs-capbar" style="flex:1;display:flex"></div></div>'
-      +settingsHtml(c)+toolsHtml()+'</div>';
-    render(); ckn();
+      +'<div id="hs-real">'+realHtml()+'</div>'+settingsHtml(c)+toolsHtml()+'</div>';
+    render(); ckn(); loadReal();
   }
   root.addEventListener('click', function(e){
     var t = e.target.closest('[data-tab]'); if(t){ var id = t.getAttribute('data-tab'); cur = id; stepI = 0; render(); return; }
+    var ha = e.target.closest('[data-hsa]'); if(ha){ api('alert', { id: parseInt(ha.getAttribute('data-id'),10), decision: ha.getAttribute('data-hsa') }).then(function(){ if(ha.getAttribute('data-hsa')==='notme'){ alert('Par précaution : changez votre mot de passe maintenant, puis utilisez « Fermer toutes mes sessions ».'); } loadReal(); }).catch(function(x){ realMsg(x.message||'Erreur'); }); return; }
+    if(e.target.id==='hs-r-save'){ api('settings', { tries: parseInt(root.querySelector('#hs-r-tries').value,10), lockMinutes: parseInt(root.querySelector('#hs-r-lock').value,10), knownCountries: root.querySelector('#hs-r-kc').value.split(',').map(function(x){ return x.trim(); }).filter(Boolean), alertNewCountry: root.querySelector('#hs-r-an').checked }).then(function(){ loadReal(); setTimeout(function(){ realMsg('Enregistré ✓'); },400); }).catch(function(x){ realMsg(x.message||'Erreur'); }); return; }
+    if(e.target.id==='hs-r-close'){ if(!confirm('Fermer toutes les sessions, y compris celle-ci ? Vous devrez vous reconnecter partout.')) return; api('closeSessions').then(function(){ alert('Sessions fermées. Reconnectez-vous.'); location.reload(); }).catch(function(x){ realMsg(x.message||'Erreur'); }); return; }
     var h = e.target.closest('[data-hs]'); if(h){
       if(h.getAttribute('data-hs')==='close-old'){ h.outerHTML = '<span style="color:#2f9e6b">fait ✓</span>'; log('Action de patrouille appliquée — simulation'); return; }
       if(h.getAttribute('data-hs')==='retire'){ h.outerHTML = '<span style="color:#2f9e6b">retiré ✓</span>'; log('Appareil inconnu retiré — simulation'); return; }
@@ -59156,6 +59204,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   var obs = new MutationObserver(function(){ if(root.hidden){ clearTimeout(timer); clearAnim(); } else if(!root.dataset.built){ root.dataset.built='1'; build(); } else { render(); } });
   obs.observe(root,{attributes:true,attributeFilter:['hidden']});
   if(!root.hidden){ root.dataset.built='1'; build(); }
+  setTimeout(function(){ try{ if(!sessionStorage.getItem('hsec_rep')){ api('report').then(function(){ sessionStorage.setItem('hsec_rep','1'); }).catch(function(){}); } }catch(e){} }, 5000);
   window.hnHsec = { open:function(){ var b=document.querySelector('.nav-btn[data-view="hsec"]'); if(b) b.click(); } };
 })();
 </script>
