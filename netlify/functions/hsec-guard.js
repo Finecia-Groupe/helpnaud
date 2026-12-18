@@ -5,11 +5,15 @@
  *  - report : après une connexion normale réussie, enregistre l'événement et détecte un pays jamais vu.
  *  - status / settings / alert / closeSessions : réservées au compte connecté (jeton Supabase vérifié côté serveur).
  * Aucun mot de passe n'est stocké ni journalisé ; courriel et adresse IP ne sont conservés que sous forme d'empreinte salée (SHA-256).
- * Variables Netlify : SUPABASE_SECRET_KEY (déjà présente) ; HSEC_SALT (texte aléatoire, recommandé) ; HSEC_LOGIN_PROXY=1 (pour activer le verrouillage). */
+ * Courriel d'alerte (nouveau pays, verrouillage) : envoyé au courriel du compte via Resend, au plus un toutes les 30 minutes par compte ; jamais d'adresse IP dans le message.
+ * Variables Netlify : SUPABASE_SECRET_KEY (déjà présente) ; HSEC_SALT (texte aléatoire, recommandé) ; HSEC_LOGIN_PROXY=1 (pour activer le verrouillage) ;
+ *                     RESEND_API_KEY (déjà présente, pour les courriels d'alerte) ; INVITE_FROM (facultative). */
 'use strict';
 const crypto = require('crypto');
 const L = require('./stripe-lib.js');
 const { eq } = L;
+const FROM = process.env.INVITE_FROM || 'HelpNaud <noreply@helpnaud.ai>';
+const escH = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const hits = new Map();
 const limited = (k, max) => { const n = Date.now(), a = (hits.get(k) || []).filter(t => n - t < 60000); a.push(n); hits.set(k, a); return a.length > (max || 30); };
@@ -45,16 +49,39 @@ function makeDb(rest) {
     purge: () => rest('DELETE', 'hsec_events?created_at=lt.' + eq(iso(Date.now() - 90 * 864e5)), undefined, { Prefer: 'return=minimal' })
   };
 }
+function alertMail(kind, country, whenIso) {
+  const when = whenIso.replace('T', ' ').slice(0, 16) + ' UTC', link = L.SITE + '/';
+  const what = kind === 'locked' ? 'Plusieurs essais de connexion échoués ont verrouillé temporairement votre compte HelpNaud.' : 'Une connexion à votre compte HelpNaud a eu lieu depuis un pays que nous n’avions jamais vu : ' + (country || 'inconnu') + '.';
+  const subject = kind === 'locked' ? 'Alerte de sécurité HelpNaud : compte verrouillé' : 'Alerte de sécurité HelpNaud : nouveau pays de connexion';
+  const text = 'Bonjour,\n\n' + what + '\nQuand : ' + when + '\n\nSi c’était vous, ouvrez H-Sécurité et choisissez « C’était moi ».\nSinon : changez votre mot de passe maintenant, puis utilisez « Fermer toutes mes sessions » dans H-Sécurité.\n' + link + '\n\nHelpNaud — Powered by FINECIA GROUPE';
+  const html = '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1a2233;line-height:1.5"><h2 style="margin:0 0 12px">Alerte de sécurité</h2><p>' + escH(what) + '</p><p><b>Quand :</b> ' + escH(when) + '</p>' +
+    '<p>Si c’était vous, ouvrez <b>H-Sécurité</b> et choisissez « C’était moi ».<br>Sinon : changez votre mot de passe maintenant, puis utilisez « Fermer toutes mes sessions ».</p>' +
+    '<p><a href="' + escH(link) + '" style="display:inline-block;background:#12285a;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Ouvrir HelpNaud</a></p><p style="color:#667;font-size:12px">HelpNaud — Powered by FINECIA GROUPE</p></div>';
+  return { subject, text, html };
+}
+/* Envoie le courriel d'alerte (au plus 1 / 30 min / compte). Ne lève jamais d'erreur : l'alerte reste de toute façon visible dans H-Sécurité. */
+async function notifyMail(db, fetchImpl, st, to, kind, country) {
+  try {
+    const key = process.env.RESEND_API_KEY || '';
+    if (!key || !st || st.notify_email === false || !to) return false;
+    if (st.last_mail_at && Date.now() - Date.parse(st.last_mail_at) < 30 * 60000) return false;
+    const m = alertMail(kind, country, iso(Date.now()));
+    const r = await fetchImpl('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: FROM, to: [to], subject: m.subject, text: m.text, html: m.html }) });
+    if (!r.ok) return false;
+    await db.upsertSettings({ user_id: st.user_id, email_hash: st.email_hash, last_mail_at: iso(Date.now()) });
+    return true;
+  } catch (_) { return false; }
+}
 const knownList = s => (s && Array.isArray(s.known_countries)) ? s.known_countries : [];
 
 /* Compare le pays d'une connexion réussie aux pays connus ; apprend le premier pays ; crée une alerte sinon. */
-async function countryCheck(db, uid, settings, country, ih) {
+async function countryCheck(db, uid, settings, country, ih, mailFn) {
   if (!settings || !country) return false;
   const kn = knownList(settings);
   if (!kn.length) { await db.upsertSettings({ user_id: uid, email_hash: settings.email_hash, known_countries: [country], updated_at: iso(Date.now()) }); return false; }
   if (kn.some(c => norm(c) === norm(country))) return false;
   await db.event({ user_id: uid, email_hash: settings.email_hash, ip_hash: ih, country, kind: 'new_country', detail: 'Pays jamais vu' });
-  if (settings.alert_new_country !== false) await db.alert({ user_id: uid, kind: 'new_country', country, acked: false });
+  if (settings.alert_new_country !== false) { await db.alert({ user_id: uid, kind: 'new_country', country, acked: false }); if (mailFn) await mailFn('new_country', country); }
   return true;
 }
 
@@ -94,13 +121,13 @@ async function handle(event, deps) {
       const captcha = /captcha/i.test(String(j.error_code || '') + String(j.msg || j.message || ''));
       if (!captcha) {
         await db.event({ user_id: st && st.user_id || null, email_hash: eh, ip_hash: ih, country, kind: 'login_fail', detail: 'Mot de passe refusé' });
-        if (mine.length + 1 === tries && st && st.user_id) { await db.event({ user_id: st.user_id, email_hash: eh, ip_hash: ih, country, kind: 'locked', detail: 'Verrouillage après ' + tries + ' échecs' }); await db.alert({ user_id: st.user_id, kind: 'locked', country, acked: false }); }
+        if (mine.length + 1 === tries && st && st.user_id) { await db.event({ user_id: st.user_id, email_hash: eh, ip_hash: ih, country, kind: 'locked', detail: 'Verrouillage après ' + tries + ' échecs' }); await db.alert({ user_id: st.user_id, kind: 'locked', country, acked: false }); await notifyMail(db, fetchImpl, st, email, 'locked', country); }
       }
       throw new GErr(captcha ? 400 : 401, captcha ? 'Vérification anti-robot refusée. Réessayez.' : 'Courriel ou mot de passe incorrect.');
     }
     const uid = j.user && j.user.id;
     await db.event({ user_id: uid, email_hash: eh, ip_hash: ih, country, kind: 'login_ok', detail: 'Connexion réussie' });
-    let newCountry = false; try { newCountry = await countryCheck(db, uid, st, country, ih); } catch (_) {}
+    let newCountry = false; try { newCountry = await countryCheck(db, uid, st, country, ih, (k, c) => notifyMail(db, fetchImpl, st, email, k, c)); } catch (_) {}
     if (Math.random() < 0.02) db.purge().catch(() => {});
     return reply(200, { session: { access_token: j.access_token, refresh_token: j.refresh_token, expires_in: j.expires_in, token_type: j.token_type }, newCountry });
   }
@@ -114,17 +141,17 @@ async function handle(event, deps) {
     if ((await db.recentOk(u.id, ih, Date.now() - 600000)).length) return reply(200, { newCountry: false, deduped: true });
     await db.event({ user_id: u.id, email_hash: eh, ip_hash: ih, country, kind: 'login_ok', detail: 'Connexion réussie' });
     const st = await db.settingsByUser(u.id);
-    return reply(200, { newCountry: st ? await countryCheck(db, u.id, st, country, ih) : false });
+    return reply(200, { newCountry: st ? await countryCheck(db, u.id, st, country, ih, (k, c) => notifyMail(db, fetchImpl, st, u.email, k, c)) : false });
   }
   if (action === 'status') {
     let st = await db.settingsByUser(u.id);
     if (!st) st = await db.upsertSettings({ user_id: u.id, email_hash: eh });
     const [events, alerts] = await Promise.all([db.events(u.id), db.alerts(u.id)]);
-    return reply(200, { settings: { tries: st.tries, lockMinutes: st.lock_minutes, knownCountries: knownList(st), alertNewCountry: st.alert_new_country !== false }, events, alerts, currentCountry: country, proxyEnabled: process.env.HSEC_LOGIN_PROXY === '1' });
+    return reply(200, { settings: { tries: st.tries, lockMinutes: st.lock_minutes, knownCountries: knownList(st), alertNewCountry: st.alert_new_country !== false, notifyEmail: st.notify_email !== false }, events, alerts, currentCountry: country, proxyEnabled: process.env.HSEC_LOGIN_PROXY === '1', mailConfigured: !!process.env.RESEND_API_KEY });
   }
   if (action === 'settings') {
     const kc = Array.isArray(b.knownCountries) ? b.knownCountries.map(x => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, 30) : undefined;
-    const row = { user_id: u.id, email_hash: eh, tries: clamp(b.tries, 2, 20, 5), lock_minutes: clamp(b.lockMinutes, 5, 1440, 15), alert_new_country: b.alertNewCountry !== false, updated_at: iso(Date.now()) };
+    const row = { user_id: u.id, email_hash: eh, tries: clamp(b.tries, 2, 20, 5), lock_minutes: clamp(b.lockMinutes, 5, 1440, 15), alert_new_country: b.alertNewCountry !== false, notify_email: b.notifyEmail !== false, updated_at: iso(Date.now()) };
     if (kc) row.known_countries = kc;
     const st = await db.upsertSettings(row);
     return reply(200, { ok: true, settings: { tries: st.tries, lockMinutes: st.lock_minutes, knownCountries: knownList(st) } });
