@@ -20,7 +20,7 @@ const limited = (k, max) => { const n = Date.now(), a = (hits.get(k) || []).filt
 class GErr extends Error { constructor(status, message, extra) { super(message); this.status = status; this.extra = extra || {}; } }
 const reply = (status, obj) => ({ statusCode: status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, body: JSON.stringify(obj) });
 const clamp = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
-const salt = () => process.env.HSEC_SALT || ('hsec:' + (L.SB_SECRET || 'dev').slice(-12));
+const salt = () => { if (process.env.HSEC_SALT) return process.env.HSEC_SALT; if (global.__HSEC_DEV) return 'dev'; throw new GErr(503, 'Le serveur n’est pas configuré (HSEC_SALT manquante).'); };
 const h256 = s => crypto.createHash('sha256').update(salt() + '|' + String(s)).digest('hex');
 const hdr = (e, k) => { const h = e.headers || {}; return h[k] || h[k.toLowerCase()] || ''; };
 function geo(e) {
@@ -40,6 +40,7 @@ function makeDb(rest) {
     upsertSettings: row => rest('POST', 'hsec_settings?on_conflict=user_id', row, { Prefer: 'resolution=merge-duplicates,return=representation' }).then(r => r && r[0]),
     event: row => rest('POST', 'hsec_events', row, { Prefer: 'return=minimal' }),
     alert: row => rest('POST', 'hsec_alerts', row, { Prefer: 'return=minimal' }),
+    lastLock: (eh, ih) => rest('GET', 'hsec_events?email_hash=eq.' + eq(eh) + '&kind=eq.' + (ih ? 'locked&ip_hash=eq.' + eq(ih) : 'locked_acc') + '&select=created_at,until&order=created_at.desc&limit=1').then(r => r[0] || null),
     fails: (eh, ih, sinceMs) => rest('GET', 'hsec_events?email_hash=eq.' + eq(eh) + (ih ? '&ip_hash=eq.' + eq(ih) : '') + '&kind=eq.login_fail&created_at=gte.' + eq(iso(sinceMs)) + '&select=created_at&order=created_at.desc&limit=100'),
     events: uid => rest('GET', 'hsec_events?user_id=eq.' + eq(uid) + '&select=id,kind,country,detail,created_at&order=created_at.desc&limit=50'),
     alerts: uid => rest('GET', 'hsec_alerts?user_id=eq.' + eq(uid) + '&acked=eq.false&select=id,kind,country,created_at&order=created_at.desc&limit=20'),
@@ -105,25 +106,39 @@ async function handle(event, deps) {
     const eh = h256(email), st = await db.settingsByEmail(eh);
     const tries = clamp(st && st.tries, 2, 20, 5), lockMin = clamp(st && st.lock_minutes, 5, 1440, 15), winMin = clamp(st && st.window_minutes, 5, 1440, 15);
     const since = Date.now() - winMin * 60000;
-    const [mine, all] = await Promise.all([db.fails(eh, ih, since), db.fails(eh, null, since)]);
-    const lastMine = mine[0] && Date.parse(mine[0].created_at), lastAll = all[0] && Date.parse(all[0].created_at);
-    const lockedPair = mine.length >= tries && lastMine && Date.now() < lastMine + lockMin * 60000;
-    const lockedAcc = all.length >= tries * 4 && lastAll && Date.now() < lastAll + lockMin * 60000;
-    if (lockedPair || lockedAcc) {
-      const until = (lockedPair ? lastMine : lastAll) + lockMin * 60000;
+    /* Verrou = date d'expiration enregistrée au moment du blocage (indépendante du compteur) ; après expiration, le compteur repart de zéro. */
+    const [lockP, lockA] = await Promise.all([db.lastLock(eh, ih), db.lastLock(eh, null)]);
+    const active = l => l && l.until && Date.parse(l.until) > Date.now();
+    if (active(lockP) || active(lockA)) {
+      const until = Math.max(active(lockP) ? Date.parse(lockP.until) : 0, active(lockA) ? Date.parse(lockA.until) : 0);
       await db.event({ user_id: st && st.user_id || null, email_hash: eh, ip_hash: ih, country, kind: 'blocked', detail: 'Connexion refusée : verrouillage actif' });
       throw new GErr(429, 'Trop d’essais. Réessayez dans ' + Math.max(1, Math.ceil((until - Date.now()) / 60000)) + ' minute(s).', { locked: true });
     }
+    const sincePair = Math.max(since, lockP ? Date.parse(lockP.created_at) : 0), sinceAcc = Math.max(since, lockA ? Date.parse(lockA.created_at) : 0);
+    const [mine, all] = await Promise.all([db.fails(eh, ih, sincePair), db.fails(eh, null, sinceAcc)]);
     const body = { email, password: pw }; if (b.captchaToken) body.gotrue_meta_security = { captcha_token: String(b.captchaToken).slice(0, 4000) };
-    const r = await fetchImpl(L.SB_URL + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: L.SB_PUB, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
+    let r, j;
+    try {
+      r = await fetchImpl(L.SB_URL + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: L.SB_PUB, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      j = await r.json().catch(() => ({}));
+    } catch (_) { throw new GErr(503, 'Service de connexion momentanément indisponible. Réessayez.', { unavailable: true }); }
     if (!r.ok) {
-      const captcha = /captcha/i.test(String(j.error_code || '') + String(j.msg || j.message || ''));
-      if (!captcha) {
+      const txt = String(j.error_code || '') + ' ' + String(j.msg || j.message || j.error_description || '');
+      const captcha = /captcha/i.test(txt);
+      /* Seul un vrai refus d'identifiants compte comme un échec : une panne (5xx), une limite de débit (429) ou un compte non confirmé ne verrouillent jamais personne. */
+      const badCreds = !captcha && (r.status === 400 || r.status === 401 || r.status === 422) && /invalid_credentials|invalid login credentials/i.test(txt);
+      if (badCreds) {
         await db.event({ user_id: st && st.user_id || null, email_hash: eh, ip_hash: ih, country, kind: 'login_fail', detail: 'Mot de passe refusé' });
-        if (mine.length + 1 === tries && st && st.user_id) { await db.event({ user_id: st.user_id, email_hash: eh, ip_hash: ih, country, kind: 'locked', detail: 'Verrouillage après ' + tries + ' échecs' }); await db.alert({ user_id: st.user_id, kind: 'locked', country, acked: false }); await notifyMail(db, fetchImpl, st, email, 'locked', country); }
+        if (mine.length + 1 >= tries) {
+          await db.event({ user_id: st && st.user_id || null, email_hash: eh, ip_hash: ih, country, kind: 'locked', detail: 'Verrouillage après ' + tries + ' échecs', until: iso(Date.now() + lockMin * 60000) });
+          if (st && st.user_id) { await db.alert({ user_id: st.user_id, kind: 'locked', country, acked: false }); await notifyMail(db, fetchImpl, st, email, 'locked', country); }
+        } else if (all.length + 1 >= tries * 4) {
+          await db.event({ user_id: st && st.user_id || null, email_hash: eh, ip_hash: null, country, kind: 'locked_acc', detail: 'Verrouillage du compte (essais depuis plusieurs adresses)', until: iso(Date.now() + lockMin * 60000) });
+        }
       }
-      throw new GErr(captcha ? 400 : 401, captcha ? 'Vérification anti-robot refusée. Réessayez.' : 'Courriel ou mot de passe incorrect.');
+      if (captcha) throw new GErr(400, 'Vérification anti-robot refusée. Réessayez.');
+      if (badCreds) throw new GErr(401, 'Courriel ou mot de passe incorrect.');
+      throw new GErr(r.status >= 500 || r.status === 429 ? 503 : 400, r.status >= 500 || r.status === 429 ? 'Service de connexion momentanément indisponible. Réessayez.' : 'Connexion impossible. Vérifiez votre compte.', r.status >= 500 || r.status === 429 ? { unavailable: true } : {});
     }
     const uid = j.user && j.user.id;
     await db.event({ user_id: uid, email_hash: eh, ip_hash: ih, country, kind: 'login_ok', detail: 'Connexion réussie' });
