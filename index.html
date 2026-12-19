@@ -59633,6 +59633,14 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   if(!root.hidden){ root.dataset.built='1'; build(); }
   setTimeout(function(){ try{ deviceCheck(); watchAccount(); pollAlerts(); }catch(e){} }, 6000);
   window.addEventListener('hn-mfa-ok', function(){ try{ deviceCheck(); loadReal(); loadCenter(); }catch(e){} });
+  /* Lien « Sécuriser mon compte » des courriels d'alerte : ouvre H-Sécurité sur l'onglet Récupération et gel. */
+  var secTries = 0;
+  function goSecure(){
+    if(location.hash !== '#hsec-secure' || secTries++ > 12) return;
+    var nb = document.querySelector('.nav-btn[data-view="hsec"]'); if(nb) nb.click();
+    setTimeout(function(){ if(root.querySelector('.hs-center')){ CC = 'rec'; loadCenter(); try{ root.querySelector('.hs-center').scrollIntoView(); history.replaceState(null, '', location.pathname + location.search); }catch(e){} } else { setTimeout(goSecure, 3000); } }, 500);
+  }
+  setTimeout(goSecure, 2500); window.addEventListener('hn-mfa-ok', function(){ secTries = 0; setTimeout(goSecure, 800); });
   setTimeout(function(){ try{ if(!sessionStorage.getItem('hsec_rep')){ api('report').then(function(){ sessionStorage.setItem('hsec_rep','1'); }).catch(function(){}); } }catch(e){} }, 5000);
   window.hnHsec = { open:function(){ var b=document.querySelector('.nav-btn[data-view="hsec"]'); if(b) b.click(); } };
 })();
