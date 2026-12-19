@@ -51,6 +51,7 @@ const gcall=async(b,ip)=>{try{const r=await G.handle(ev(b,null,ip),deps);return 
  let rs=await call({action:'roleSet',email:'bob@ex.com',role:'admin'},a1);assert.equal(rs.s,403);assert(rs.j.mfaEnrollRequired);
  T.fx[A]=[{id:'f1',status:'verified',factor_type:'totp'}];
  rs=await call({action:'roleSet',email:'bob@ex.com',role:'admin'},a1);assert.equal(rs.s,403);assert(rs.j.mfaRequired,'aal1 avec facteur vérifié doit exiger le code');
+ {const n0=tb('hsec_devices').length;const dr=await call({action:'deviceReport',deviceId:'nouveauuuuuuuuuu12345',label:'InPrivate'},a1);assert.equal(dr.s,403);assert(dr.j.mfaRequired);assert.equal(tb('hsec_devices').length,n0,'aucun appareil enregistré avant aal2');assert.equal((await call({action:'deviceReport',deviceId:'nouveauuuuuuuuuu12345',label:'InPrivate'},a2)).s,200);}
  rs=await call({action:'roleSet',email:'bob@ex.com',role:'admin'},a2);assert.equal(rs.s,200);
  assert.equal((await call({action:'roleSet',email:'ghost@ex.com',role:'admin'},a2)).s,404);
  assert.equal((await call({action:'roleSet',email:'bob@ex.com',role:'root'},a2)).s,400);
