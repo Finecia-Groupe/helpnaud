@@ -62,11 +62,29 @@ async function stripe(method, path, params) {
   return j;
 }
 
-async function userFromToken(token) {
+/* Niveau d'assurance (aal1 / aal2) lu dans le jeton : le jeton a déjà été validé par Supabase juste avant. */
+function aalOf(token) { try { return JSON.parse(Buffer.from(String(token).split('.')[1], 'base64').toString('utf8')).aal || 'aal1'; } catch (_) { return 'aal1'; } }
+const _mfaCache = new Map();   // id → { v: a un facteur vérifié ?, t: horodatage } (60 s)
+async function hasVerifiedFactor(id) {
+  const c = _mfaCache.get(id); if (c && Date.now() - c.t < 60000) return c.v;
+  const r = await fetch(SB_URL + '/auth/v1/admin/users/' + encodeURIComponent(id), { headers: { apikey: SB_SECRET, Authorization: 'Bearer ' + SB_SECRET } });
+  if (!r.ok) throw new Error('factors ' + r.status);
+  const j = await r.json(), v = ((j && j.factors) || []).some(f => f.status === 'verified');
+  _mfaCache.set(id, { v, t: Date.now() }); if (_mfaCache.size > 500) _mfaCache.clear();
+  return v;
+}
+/* Si HSEC_ENFORCE_MFA=1 : un compte qui a une double authentification vérifiée n'est reconnu que si la session est validée (aal2).
+ * opts.allowAal1 : réservé à H-Sécurité (hsec-center / hsec-guard), qui doit répondre « code requis » plutôt que refuser. */
+async function userFromToken(token, opts) {
   const r = await fetch(SB_URL + '/auth/v1/user', { headers: { apikey: SB_PUB, Authorization: 'Bearer ' + token } });
   if (!r.ok) return null;
   const u = await r.json();
-  return u && u.id && u.email ? { id: u.id, email: u.email } : null;
+  if (!(u && u.id && u.email)) return null;
+  if (process.env.HSEC_ENFORCE_MFA === '1' && SB_SECRET && !(opts && opts.allowAal1) && aalOf(token) !== 'aal2') {
+    try { if (await hasVerifiedFactor(u.id)) return null; }
+    catch (e) { console.warn('hsec: vérification MFA impossible, accès maintenu', e && e.message); }   // en cas de panne : on ne bloque pas tout le monde
+  }
+  return { id: u.id, email: u.email };
 }
 async function rest(method, path, body, extra) {
   const r = await fetch(SB_URL + '/rest/v1/' + path, { method, headers: Object.assign({ apikey: SB_SECRET, Authorization: 'Bearer ' + SB_SECRET, 'Content-Type': 'application/json' }, extra || {}), body: body == null ? undefined : JSON.stringify(body) });
