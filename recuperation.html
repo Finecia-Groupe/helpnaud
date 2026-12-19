@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Récupération du compte — HelpNaud</title>
+<style>body{font:16px system-ui,sans-serif;background:#f3f5f9;margin:0;display:grid;place-items:center;min-height:100vh;color:#1c2330}main{background:#fff;max-width:440px;width:92%;padding:26px;border-radius:14px;box-shadow:0 4px 24px #0001}h1{font-size:21px;margin:0 0 6px}label{display:block;margin:12px 0 4px;font-size:14px}input[type=email],input[type=text]{width:100%;box-sizing:border-box;padding:10px;border:1px solid #c9cfda;border-radius:8px;font-size:16px}button{margin-top:16px;width:100%;padding:11px;border:0;border-radius:8px;background:#1d3b6f;color:#fff;font-size:16px;cursor:pointer}.c{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:14px}#m{margin-top:14px;font-size:14px}.ok{color:#1f6b45}.ko{color:#c3382c}small{color:#667}</style></head>
+<body><main>
+<h1>🛡 Récupérer l’accès à mon compte</h1>
+<p><small>Compte verrouillé, gelé, ou téléphone de double authentification perdu : utilisez l’un de vos <b>codes de récupération</b> (format XXXX-XXXX-XXXX). Chaque code ne sert qu’une seule fois.</small></p>
+<form id="f" autocomplete="off">
+<label for="e">Courriel du compte</label><input id="e" type="email" required autocomplete="email">
+<label for="c">Code de récupération</label><input id="c" type="text" required maxlength="14" placeholder="XXXX-XXXX-XXXX" autocapitalize="characters" spellcheck="false">
+<div class="c"><input id="r" type="checkbox"><label for="r" style="margin:0">J’ai perdu mon application d’authentification : réinitialiser ma double authentification (je la réactiverai ensuite).</label></div>
+<button id="b" type="submit">Débloquer mon compte</button></form>
+<div id="m" role="status"></div>
+<p><small>Après le déblocage, connectez-vous, changez votre mot de passe puis régénérez de nouveaux codes dans H‑Sécurité.</small></p>
+<p><small><a href="/">Retour à HelpNaud</a></small></p>
+</main>
+<script>
+document.getElementById('f').addEventListener('submit',function(ev){ev.preventDefault();var m=document.getElementById('m'),b=document.getElementById('b');b.disabled=true;m.className='';m.textContent='Vérification…';
+fetch('/.netlify/functions/hsec-center',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'recover',email:document.getElementById('e').value.trim(),code:document.getElementById('c').value.trim(),resetMfa:document.getElementById('r').checked})})
+.then(function(r){return r.json().catch(function(){return{}}).then(function(j){return{r:r,j:j}})}).then(function(x){b.disabled=false;
+if(x.r.ok){m.className='ok';m.textContent='Compte débloqué. Il vous reste '+x.j.remaining+' code(s)'+(x.j.mfaReset?' ; la double authentification a été réinitialisée':'')+'. Vous pouvez vous connecter.';document.getElementById('c').value='';}
+else{m.className='ko';m.textContent=x.j.error||'Échec. Réessayez.';}}).catch(function(){b.disabled=false;m.className='ko';m.textContent='Service indisponible. Réessayez.';});});
+</script></body></html>
