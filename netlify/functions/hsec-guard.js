@@ -159,7 +159,7 @@ async function handle(event, deps) {
   }
 
   const tok = String(hdr(event, 'authorization')).replace(/^Bearer\s+/i, '');
-  const u = tok ? await userFromToken(tok) : null;
+  const u = tok ? await userFromToken(tok, { allowAal1: true }) : null;
   if (!u) throw new GErr(401, 'Connexion requise.');
   const eh = h256(norm(u.email));
 
