@@ -59632,9 +59632,55 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   obs.observe(root,{attributes:true,attributeFilter:['hidden']});
   if(!root.hidden){ root.dataset.built='1'; build(); }
   setTimeout(function(){ try{ deviceCheck(); watchAccount(); pollAlerts(); }catch(e){} }, 6000);
+  window.addEventListener('hn-mfa-ok', function(){ try{ deviceCheck(); loadReal(); loadCenter(); }catch(e){} });
   setTimeout(function(){ try{ if(!sessionStorage.getItem('hsec_rep')){ api('report').then(function(){ sessionStorage.setItem('hsec_rep','1'); }).catch(function(){}); } }catch(e){} }, 5000);
   window.hnHsec = { open:function(){ var b=document.querySelector('.nav-btn[data-view="hsec"]'); if(b) b.click(); } };
 })();
 </script>
 
+<script id="hn-mfa-gate-js">
+/* Porte de double authentification : tant que le code n'est pas validé (aal2), l'application reste couverte. */
+(function(){
+  var ov = null, busy = false;
+  function ctx(){ return typeof window.__hnAuthCtx === 'function' ? Promise.resolve(window.__hnAuthCtx()).catch(function(){ return null; }) : Promise.resolve(null); }
+  function hide(){ if(ov){ ov.remove(); ov = null; } document.documentElement.style.overflow = ''; }
+  function show(x, fid){
+    if(ov) return;
+    ov = document.createElement('div'); ov.id = 'hn-mfa-gate'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); ov.setAttribute('aria-labelledby','hn-mfa-t');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#f3f5f9;display:grid;place-items:center;font-family:system-ui,sans-serif;color:#1c2330';
+    ov.innerHTML = '<form style="background:#fff;max-width:400px;width:92%;padding:26px;border-radius:14px;box-shadow:0 4px 24px #0002" autocomplete="off">'
+      +'<h2 id="hn-mfa-t" style="margin:0 0 6px;font-size:21px">🛡 Double authentification</h2>'
+      +'<p style="font-size:14px;color:#556">Saisissez le code à 6 chiffres affiché par votre application d’authentification pour ouvrir votre espace HelpNaud.</p>'
+      +'<input id="hn-mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Code à 6 chiffres" style="width:100%;box-sizing:border-box;padding:12px;font-size:24px;letter-spacing:.35em;text-align:center;border:1px solid #c9cfda;border-radius:8px">'
+      +'<button id="hn-mfa-ok" type="submit" style="margin-top:14px;width:100%;padding:11px;border:0;border-radius:8px;background:#1d3b6f;color:#fff;font-size:16px;cursor:pointer">Valider</button>'
+      +'<div id="hn-mfa-msg" role="status" style="min-height:20px;margin-top:10px;font-size:14px;color:#c3382c"></div>'
+      +'<p style="font-size:13px;margin:6px 0 0"><a href="/recuperation.html" style="color:#1d3b6f">Téléphone perdu ? Utiliser un code de récupération</a></p>'
+      +'<p style="font-size:13px;margin:6px 0 0"><a href="#" id="hn-mfa-out" style="color:#1d3b6f">Se déconnecter</a></p></form>';
+    document.body.appendChild(ov); document.documentElement.style.overflow = 'hidden';
+    var f = ov.querySelector('form'), inp = ov.querySelector('#hn-mfa-code'), msg = ov.querySelector('#hn-mfa-msg'), btn = ov.querySelector('#hn-mfa-ok');
+    setTimeout(function(){ try{ inp.focus(); }catch(e){} }, 50);
+    ov.querySelector('#hn-mfa-out').addEventListener('click', function(e){ e.preventDefault(); Promise.resolve(x.sb.auth.signOut()).catch(function(){}).then(function(){ location.reload(); }); });
+    f.addEventListener('submit', function(e){
+      e.preventDefault(); var code = inp.value.replace(/\s/g,''); if(!/^\d{6}$/.test(code)){ msg.textContent = 'Code à 6 chiffres requis.'; return; }
+      btn.disabled = true; msg.style.color = '#556'; msg.textContent = 'Vérification…';
+      var m = x.sb.auth.mfa;
+      (m.challengeAndVerify ? m.challengeAndVerify({ factorId:fid, code:code }) : m.challenge({ factorId:fid }).then(function(c){ if(c.error) return c; return m.verify({ factorId:fid, challengeId:c.data.id, code:code }); }))
+        .then(function(r){ if(r && r.error) throw r.error; hide(); try{ window.dispatchEvent(new Event('hn-mfa-ok')); }catch(e){} })
+        .catch(function(){ btn.disabled = false; msg.style.color = '#c3382c'; msg.textContent = 'Code incorrect ou expiré. Réessayez.'; inp.value = ''; inp.focus(); });
+    });
+  }
+  function check(){
+    if(busy || ov) return; busy = true;
+    ctx().then(function(x){
+      if(!x || !x.sb || !x.token || !x.sb.auth || !x.sb.auth.mfa) return;
+      var m = x.sb.auth.mfa;
+      return Promise.all([m.getAuthenticatorAssuranceLevel(), m.listFactors()]).then(function(r){
+        var l = r[0].data || {}, fs = ((r[1].data && r[1].data.totp) || []).filter(function(v){ return v.status === 'verified'; });
+        if(l.nextLevel === 'aal2' && l.currentLevel !== 'aal2' && fs.length) show(x, fs[0].id);
+      });
+    }).catch(function(){}).then(function(){ busy = false; });
+  }
+  setTimeout(check, 800); setInterval(check, 3000); window.addEventListener('focus', check);
+})();
+</script>
 </body></html>
