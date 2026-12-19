@@ -108,6 +108,7 @@ async function handle(event, deps) {
   const mailTo = async (kind) => { const st = await stOf(); return notifyMail(db, fetchImpl, st, u.email, kind, country); };
 
   if (action === 'deviceReport') {
+    if (verified.length && aal !== 'aal2') throw new GErr(403, 'Vérifiez d’abord votre double authentification.', { mfaRequired: true });
     const id = String(b.deviceId || ''); if (!/^[A-Za-z0-9_-]{16,64}$/.test(id)) throw new GErr(400, 'Appareil invalide.');
     const dh = h256('dev|' + id), label = String(b.label || 'Appareil').replace(/[<>]/g, '').slice(0, 80), cur = await c.device(u.id, dh);
     if (cur) { if (cur.revoked) return reply(200, { revoked: true }); await c.devTouch(cur.id, { last_seen: iso(Date.now()), country, label }); return reply(200, { revoked: false, isNew: false }); }
