@@ -6797,7 +6797,7 @@
         if(x.j && x.j.disabled) return direct();
         if(x.r.ok && x.j.session) return sb.auth.setSession({ access_token: x.j.session.access_token, refresh_token: x.j.session.refresh_token });
         if(x.r.status === 404 || x.r.status >= 500 || !x.j || !x.j.error) return direct();
-        return { data:{ user:null, session:null }, error:{ message: x.j.error, status: x.r.status === 401 ? 400 : x.r.status, code: x.r.status === 401 ? 'invalid_credentials' : (x.j.locked ? 'hsec_locked' : '') } };
+        return { data:{ user:null, session:null }, error:{ message: x.j.error + ((x.j.locked || x.j.frozen) ? ' Besoin d’aide ? Ouvrez /recuperation.html' : ''), status: x.r.status === 401 ? 400 : x.r.status, code: x.r.status === 401 ? 'invalid_credentials' : (x.j.locked ? 'hsec_locked' : (x.j.frozen ? 'hsec_frozen' : '')) } };
       }, direct);
   }
   function fghlabOwnerSbInit(){
@@ -14772,6 +14772,7 @@
   }
   function aiServerToken(){ return aiServerSession().then(function(x){ return x ? x.token : null; }); }
   window.__hnAiToken = aiServerToken;
+  window.__hnAuthCtx = aiServerSession;
   window.__hnSyncCredits = function(c){ try{ aiServerSync(c); }catch(e){} };
   window.__hnAiCall = function(i, o, j){ return aiServerCall(i, o, j); };
   function aiServerFile(file){
@@ -59084,6 +59085,14 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
 #view-hsec .hs-rxrec{display:flex;flex-direction:column;gap:12px;width:min(380px,100%)}#view-hsec .hs-rxrec div{position:relative;background:#14161d;color:#fff;border-radius:16px;padding:14px 16px 14px 64px;opacity:0;animation:hsin .5s forwards}
 #view-hsec .hs-rxrec i{position:absolute;left:14px;top:12px;width:38px;height:38px;border-radius:10px;background:#2a2e3a;font-style:normal;display:flex;align-items:center;justify-content:center;font-size:20px}#view-hsec .hs-rxrec b{display:block}#view-hsec .hs-rxrec small{color:#b7c0cc}
 #view-hsec .hs-rxrec .hs-bigbtn{background:#e0594b;padding:12px 0;opacity:1;animation:none;border-radius:12px}
+
+.hs-ctabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.hs-ctab{border:1px solid #d5dae3;background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}.hs-ctab.on{background:#1d3b6f;color:#fff;border-color:#1d3b6f}
+.hs-realb{font-size:11px;background:#e3f4ea;color:#1f6b45;border-radius:6px;padding:2px 7px;vertical-align:middle}
+.hs-cbody{margin-top:6px}.hs-cscore{display:flex;gap:16px;align-items:center;margin:8px 0}.hs-cscore .ring{width:92px;height:92px;border-radius:50%;display:grid;place-items:center}.hs-cscore .ring>div{width:70px;height:70px;border-radius:50%;background:#fff;display:grid;place-items:center;text-align:center;line-height:1}.hs-cscore .ring b{font-size:24px}.hs-cscore .lv{font-size:18px;font-weight:700}
+.hs-cind{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;margin:8px 0}.hs-cind>div{display:flex;justify-content:space-between;gap:8px;border:1px solid #e3e6ec;border-radius:8px;padding:6px 9px;font-size:13px}
+.hs-crec{padding-left:18px}.hs-crec li{margin:4px 0}.hs-crec li.high{color:#a02a1f}.hs-cai{white-space:pre-wrap;background:#f6f8fb;border:1px solid #e1e5ec;border-radius:8px;padding:10px;font:13px system-ui}
+.hs-dev{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #e3e6ec;border-radius:8px;padding:7px 10px;margin:5px 0}.hs-inc{border:1px solid #e3e6ec;border-radius:10px;padding:9px 11px;margin:7px 0}.hs-sev{font-size:11px;border-radius:6px;padding:1px 6px;background:#eef;}.hs-sev.critical,.hs-sev.high{background:#fde3df;color:#9a2418}
+.hs-codes{font:16px monospace;background:#fff;border:1px dashed #bbb;padding:10px;border-radius:8px}
 </style>
 <script>
 (function(){
@@ -59142,9 +59151,9 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   ];
   function cardsHtml(){ return '<div class="hs-cards"><div class="hs-card" style="animation-delay:0s"><span>☾</span>tu dors</div><div class="hs-card" style="animation-delay:.5s"><span>▦</span>en réunion</div><div class="hs-card" style="animation-delay:1s"><span>▯</span>téléphone éteint</div></div>'; }
   function robotSvg(){ return '<svg class="hs-robot" viewBox="0 0 96 112"><circle cx="48" cy="6" r="4" fill="#e8742a"/><path d="M48 10v10" stroke="#777" stroke-width="3"/><rect x="14" y="20" width="68" height="36" rx="12" fill="#5d6166"/><circle cx="34" cy="38" r="5" fill="#e8742a"/><circle cx="62" cy="38" r="5" fill="#e8742a"/><rect x="20" y="62" width="56" height="34" rx="12" fill="#777c82"/><circle cx="48" cy="79" r="5" fill="#e8742a"/><rect x="6" y="64" width="9" height="28" rx="4" fill="#777c82"/><rect x="81" y="64" width="9" height="28" rx="4" fill="#777c82"/></svg>'; }
-  function siteWin(){ return '<div class="hs-win"><div class="hs-bar"><s></s><s></s><s></s><em>mon-site.exemple</em></div><div style="padding:10px 12px;font-weight:800">Ma boutique</div><div class="hs-prod"><div><span></span>Article A<br>59 €</div><div><span></span>Article B<br>79 €</div><div><span></span>Article C<br>89 €</div></div><div class="hs-okmsg">tes clients voient tout ✓</div></div>'; }
+  function siteWin(){ return '<div class="hs-win"><div class="hs-bar"><s></s><s></s><s></s><em>mon-site.exemple</em></div><div style="padding:10px 12px;font-weight:800">Ma boutique</div><div class="hs-prod"><div><span></span>Article A<br>59$</div><div><span></span>Article B<br>79$</div><div><span></span>Article C<br>89$</div></div><div class="hs-okmsg">tes clients voient tout ✓</div></div>'; }
   function admWin(c, state){
-    return '<div class="hs-win adm"><div class="hs-bar"><s></s><s></s><s></s><em>mon-site.exemple/admin</em></div><div class="hs-adm-h">Administration</div><div class="hs-row"><span>Prix</span><span>79 €</span></div><div class="hs-row"><span>Paiement</span><span>en ligne</span></div><div class="hs-row"><span>Produits</span><span>3</span></div>'
+    return '<div class="hs-win adm"><div class="hs-bar"><s></s><s></s><s></s><em>mon-site.exemple/admin</em></div><div class="hs-adm-h">Administration</div><div class="hs-row"><span>Prix</span><span>79$</span></div><div class="hs-row"><span>Paiement</span><span>en ligne</span></div><div class="hs-row"><span>Produits</span><span>3</span></div>'
       +'<div class="hs-adm-b"><span class="x">Modifier'+(state>=1&&c.freeze?' ✕':'')+'</span><span>'+(state>=2&&c.noexport?'⤓ bloqué':'Exporter')+'</span></div><span class="hs-lock">'+(c.freeze?'🔒 site figé':'site actif')+'</span></div>';
   }
   SC.seul = [
@@ -59191,7 +59200,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     { cap:'Et malgré tout ça…', d:4200, html:function(){ return winB('mon-site.exemple/admin','<div class="hs-adm-h" style="background:#111;display:flex;justify-content:space-between"><span>Administration</span><small style="font-weight:600">tout est protégé</small></div>'+[['🔒','un mot de passe par site'],['🛡','la double vérification'],['🗝','une clé d’accès']].map(function(r,i){ return '<div class="hs-row" style="color:#222;padding:14px 16px;font-weight:700;opacity:0;animation:hsin .4s '+(0.3+i*0.5)+'s forwards"><span>'+r[0]+' '+r[1]+'</span><span style="color:#2f9e6b">✓</span></div>'; }).join('')+'<div style="height:40px"></div>'); } },
     { cap:'… un pirate peut quand même entrer. Comme un microbe dans le corps.', d:4600, html:function(){ return bodySvg(true); } },
     { cap:'Le corps se bat tout de suite, les symptômes viennent plus tard', d:5200, html:function(){ return bodySvg(false)+tline('le corps se bat','les symptômes','l’hôpital',2); } },
-    { cap:'De même, ton site réagit tout seul, tout de suite', d:5200, html:function(){ return winB('mon-site.exemple','<div style="padding:10px 14px;font-weight:800">Ma boutique</div><div class="hs-prod"><div><span></span>Article A<br>59 €</div><div><span></span>Article B<br>79 €</div><div><span></span>Article C<br>89 €</div></div>')+'<div class="hs-orpill">🛡 il réagit tout seul</div>'+tline('ton site réagit','','l’hôpital',1); }, on:function(){ log('Scène « il est entré » vue — simulation'); } }
+    { cap:'De même, ton site réagit tout seul, tout de suite', d:5200, html:function(){ return winB('mon-site.exemple','<div style="padding:10px 14px;font-weight:800">Ma boutique</div><div class="hs-prod"><div><span></span>Article A<br>59$</div><div><span></span>Article B<br>79$</div><div><span></span>Article C<br>89$</div></div>')+'<div class="hs-orpill">🛡 il réagit tout seul</div>'+tline('ton site réagit','','l’hôpital',1); }, on:function(){ log('Scène « il est entré » vue — simulation'); } }
   ];
   SC.reflex = [
     { cap:'Quelqu’un se connecte depuis un pays où tu n’as jamais mis les pieds', d:5600, html:function(c){ var pays=(c.countries||'').split(',').map(function(x){ return x.trim(); }).filter(Boolean).slice(0,4); if(!pays.length) pays=['Togo','France'];
@@ -59210,14 +59219,14 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   function rxNotif(hl,btns,red,dev,ctry,tm){ dev=dev||'appareil inconnu'; ctry=ctry||'autre pays'; tm=tm||'14:30'; return '<div class="hs-ph-n"><div class="hs-ph-nh"><span class="hs-ph-ic">🛡</span>Alerte H‑Sécurité</div><b>Quelqu’un vient d’entrer</b><div'+(red?' class="r"':'')+'>📱 '+dev+'</div><div><span'+(hl?' class="hl"':'')+'>🌐 '+ctry+'</span></div><div'+(red?' class="r"':'')+'>🕐 '+tm+'</div>'+(btns?'<div class="hs-ph-b"><span class="ok'+(btns==='done'?' fade':'')+'">C’est moi</span><span class="no'+(btns==='press'||btns==='done'?' press':'')+'">'+(btns==='done'?'Bloqué ✓':'Bloquer')+'</span></div>':'')+'</div>'; }
   function rxPhone(inner,t){ return '<div class="hs-ph"><i class="hs-notch"></i><div class="hs-ph-d">'+rxDate()+'</div><div class="hs-ph-c">'+(t||'14:30')+'</div>'+inner+'<b class="hs-home"></b></div>'; }
   function rxBank(inner){ return '<div class="hs-ph lt"><i class="hs-notch"></i><div class="hs-ph-app"><h5>💳 Ma banque <small>(exemple)</small></h5>'+inner+'</div><b class="hs-home"></b></div>'; }
-  function rxCard(blocked,tilt){ return '<div class="hs-rxcard'+(blocked?' blk':'')+'"'+(tilt?' style="transform:rotate(-8deg)"':'')+'><i class="hs-rxchip"></i><span class="hs-rxpan">•••• 4821</span><em>CARTE D’EXEMPLE</em>'+(blocked?'<u>🔒</u>':'')+'</div>'; }
+  function rxCard(blocked,tilt){ return '<div class="hs-rxcard'+(blocked?' blk':'')+'"'+(tilt?' style="transform:rotate(-8deg)"':'')+'><i class="hs-rxchip"></i><span class="hs-rxpan">•••• 4242</span><em>CARTE D’EXEMPLE</em>'+(blocked?'<u>🔒</u>':'')+'</div>'; }
   function rxAdm(rows,extra){ return winB('mon-site.exemple/admin','<div class="hs-adm-h" style="background:#3c4048">Administration</div>'+rows+(extra||''),'width:min(330px,100%)'); }
   function rxRow(a,b,cls){ return '<div class="hs-row '+(cls||'')+'" style="color:#222;font-weight:700"><span>'+a+'</span><span class="'+(cls==='bad'?'r':'')+'" style="font-family:ui-monospace,monospace;font-weight:600;font-size:12px">'+b+'</span></div>'; }
   function rxPlug(on){ return '<div class="hs-plug'+(on?' on':'')+'"><span class="cd"></span><span class="pg"></span><span class="gp"></span></div>'; }
   var RX = [
     { cap:'Un inconnu vient d’entrer dans l’administration', d:5000, html:function(){ return rxChips(0)+rxPhone(rxNotif(false,false,false))+rxAdm('<div class="hs-row" style="color:#222"><span>Connecté</span><b class="r">un inconnu</b></div><div class="hs-cap" style="text-align:left;padding:2px 12px">Clients</div>'+rxRow('Awa K.','awa@exemple.com')+rxRow('Marc D.','marc@exemple.com')+rxRow('Faux client','x@pirate.exemple','bad')+rxRow('Paiement vers','ton compte'))+'<div class="hs-rxthief"><i></i><b></b></div>'; } },
     { cap:'Il copie les adresses de tes clients', d:4600, html:function(){ return rxChips(0)+rxPhone(rxNotif(false,false,false))+rxAdm('<div class="hs-row" style="color:#222"><span>Connecté</span><b class="r">un inconnu</b></div>'+rxRow('Awa K.','awa@exemple.com')+rxRow('Marc D.','marc@exemple.com')+rxRow('Faux client','x@pirate.exemple','bad')+rxRow('Paiement vers','ton compte'),'<span class="hs-env" style="animation-delay:.2s">✉</span><span class="hs-env" style="animation-delay:1s">✉</span><span class="hs-env" style="animation-delay:1.8s">✉</span>')+'<div class="hs-rxthief"><i></i><b></b></div>'; } },
-    { cap:'Il détourne l’argent de tes ventes', d:4600, html:function(){ return rxChips(0)+rxPhone(rxNotif(false,false,false))+rxAdm('<div class="hs-row" style="color:#222"><span>Connecté</span><b class="r">un inconnu</b></div>'+rxRow('Awa K.','awa@exemple.com')+rxRow('Marc D.','marc@exemple.com')+rxRow('Faux client','x@pirate.exemple','bad')+rxRow('Paiement vers','<span class="r">un autre compte</span>'),'<span class="hs-coin">€</span>')+'<div class="hs-rxthief"><i></i><b></b></div>'; } },
+    { cap:'Il détourne l’argent de tes ventes', d:4600, html:function(){ return rxChips(0)+rxPhone(rxNotif(false,false,false))+rxAdm('<div class="hs-row" style="color:#222"><span>Connecté</span><b class="r">un inconnu</b></div>'+rxRow('Awa K.','awa@exemple.com')+rxRow('Marc D.','marc@exemple.com')+rxRow('Faux client','x@pirate.exemple','bad')+rxRow('Paiement vers','<span class="r">un autre compte</span>'),'<span class="hs-coin">$</span>')+'<div class="hs-rxthief"><i></i><b></b></div>'; } },
     { cap:'Et la connexion vient d’un autre pays', d:5600, html:function(c){ var home=(c.countries||'').split(',')[0].trim()||'Canada'; return rxChips(0)+rxPhone(rxNotif(true,false,false))+'<div style="display:flex;flex-direction:column;gap:10px;width:min(330px,100%)">'+winB('mon-site.exemple/admin','<div style="padding:14px;text-align:center"><b>Mon site</b><div class="hs-cap">Administration</div><div class="hs-fld">admin@exemple.com</div><div class="hs-fld">••••••••••</div><div class="hs-okbtn">Connecté ✓</div></div>','width:100%')+'<div class="hs-pill">🌐 tu vis au <b class="gr">'+esc(home)+'</b></div><div class="hs-pill" style="animation-delay:.9s">🌐 connexion : <b class="r">autre pays</b></div></div>'; } },
     { cap:'Sous ce message, deux boutons : « C’est moi » ou « Bloquer »', d:5200, html:function(){ return rxChips(0)+rxPhone(rxNotif(true,true,true))+'<div class="hs-dwrap">'+doorHtml(false)+'</div>'; } },
     { cap:'Sans ton action, la porte reste ouverte', d:5200, html:function(){ return rxChips(0)+rxPhone(rxNotif(true,true,true))+'<div class="hs-dwrap"><div class="hs-red">la porte reste ouverte</div>'+doorHtml(false)+'</div>'; } },
@@ -59228,16 +59237,16 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     { cap:'Tu appuies sur « Bloquer la carte »', d:5200, html:function(){ return rxChips(1)+rxBank(rxCard(false,false)+'<div class="hs-ok2">Carte active</div><div class="hs-bigbtn">Bloquer la carte</div>')+'<div class="hs-rxcardw">'+rxCard(false,true)+'</div>'; } },
     { cap:'Et même si quelqu’un l’a en main…', d:4600, html:function(){ return rxChips(1)+rxBank(rxCard(true,false)+'<div class="hs-ok2 r">Carte bloquée</div><div class="hs-bigbtn dis">Carte bloquée ✓</div>')+'<div class="hs-rxcardw">'+rxCard(true,true)+'</div>'; } },
     { cap:'… plus aucun paiement ne passe', d:5600, html:function(){ return rxChips(1)+rxBank(rxCard(true,false)+'<div class="hs-ok2 r">Carte bloquée</div><div class="hs-bigbtn dis">Carte bloquée ✓</div>')+'<div class="hs-rxcardw" style="flex-direction:column;gap:8px"><div class="hs-rxthief s"><i></i><b></b></div><div class="hs-term"><div class="hs-scr">Refusé ✕</div><div class="hs-keys"><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>'; } },
-    { cap:'Ton site va recevoir le même bouton : Bloquer', d:6200, html:function(){ return rxChips(1)+rxBank(rxCard(true,false)+'<div class="hs-ok2 r">Carte bloquée</div><div class="hs-bigbtn dis">Carte bloquée ✓</div>')+'<div style="display:flex;flex-direction:column;gap:14px;align-items:center">'+rxAdm(rxRow('Prix des articles','79 €')+rxRow('Paiement vers','ton compte')+rxRow('Connectés','1'))+'<div class="hs-bigbtn" style="width:220px">Bloquer</div></div>'; } }
+    { cap:'Ton site va recevoir le même bouton : Bloquer', d:6200, html:function(){ return rxChips(1)+rxBank(rxCard(true,false)+'<div class="hs-ok2 r">Carte bloquée</div><div class="hs-bigbtn dis">Carte bloquée ✓</div>')+'<div style="display:flex;flex-direction:column;gap:14px;align-items:center">'+rxAdm(rxRow('Prix des articles','79$')+rxRow('Paiement vers','ton compte')+rxRow('Connectés','1'))+'<div class="hs-bigbtn" style="width:220px">Bloquer</div></div>'; } }
   ];
   RX.forEach(function(x){ SC.reflex.push(x); });
 
   /* ===== Réflexes : « Verrou » et « Site » (démonstration) ===== */
   function rxPerson(col,label,st,out){ return '<div class="hs-rxpp'+(out?' out':'')+'"><b>'+label+'</b><small class="'+(st==='on'?'on':'off')+'">'+(st==='on'?'● connecté':(st==='kick'?'✕ dehors':'○ déconnecté'))+'</small>'+(out?'<span class="ex">⎋</span>':'<span class="hd" style="background:'+col+'"></span><span class="bd" style="background:'+col+'"></span>')+'</div>'; }
   function rxPeople(mode){ var o=(mode!=='on'); return winB('mon-site.exemple/admin','<div class="hs-adm-h" style="background:#3c4048">Connectés</div><div class="hs-rxpeople">'+rxPerson('#4ea66c','toi',mode==='on'?'on':'off',o)+rxPerson('#5f87b8','ton associé',mode==='on'?'on':'off',o)+rxPerson('#e0594b','un inconnu',mode==='on'?'on':(mode==='kick'?'kick':'off'),o)+'</div>','width:min(380px,100%)'); }
-  function rxShop(lock){ return '<div class="hs-rxshopw">'+(lock?'<div class="hs-rxro">🔒 lecture seule</div>':'')+winB('boutique-exemple.com','<div style="display:flex;justify-content:space-between;padding:10px 14px;font-weight:800"><span>🛍 Boutique d’exemple</span><span>🛒</span></div><div class="hs-rxprods"><div><span>🎧</span>Casque<b>59 €</b></div><div><span>👟</span>Baskets<b>79 €</b></div><div><span>⌚</span>Montre<b>89 €</b></div></div><div class="hs-rxbuy">Acheter les baskets</div>','width:min(380px,100%)')+'</div>'; }
+  function rxShop(lock){ return '<div class="hs-rxshopw">'+(lock?'<div class="hs-rxro">🔒 lecture seule</div>':'')+winB('boutique-exemple.com','<div style="display:flex;justify-content:space-between;padding:10px 14px;font-weight:800"><span>🛍 Boutique d’exemple</span><span>🛒</span></div><div class="hs-rxprods"><div><span>🎧</span>Casque<b>59$</b></div><div><span>👟</span>Baskets<b>79$</b></div><div><span>⌚</span>Montre<b>89$</b></div></div><div class="hs-rxbuy">Acheter les baskets</div>','width:min(380px,100%)')+'</div>'; }
   function rxPad(open,red){ return '<div class="hs-rxpad'+(open?' open':'')+(red?' red':'')+'"><i></i><b><u></u></b></div>'; }
-  function rxLaptop(){ return '<div class="hs-rxlap"><div class="sc"><b>Modifier le prix</b><span>79 € → ?</span></div><i></i><em>le pirate, page ouverte</em></div>'; }
+  function rxLaptop(){ return '<div class="hs-rxlap"><div class="sc"><b>Modifier le prix</b><span>79$ → ?</span></div><i></i><em>le pirate, page ouverte</em></div>'; }
   var PROMPT='Crée une adresse secrète de blocage. Quand on l’appelle avec la bonne clé, déconnecte tout le monde de la page d’administration, et refuse toute modification jusqu’à ce que je rouvre moi-même.';
   function rxAi(inner,typed){ return '<div class="hs-rxai"><div class="hd">🤖 l’intelligence artificielle qui a construit ton site</div><small>toi</small><p id="hs-rxp">'+(typed?'':esc(PROMPT))+'</p><div class="bot"><i></i></div><div class="out">'+inner+'</div><div class="in">écris ta demande…</div></div>'; }
   var RX2 = [
@@ -59245,9 +59254,9 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     { cap:'1 · Tout le monde est mis dehors', d:6200, html:function(){ return rxChips(2)+'<div id="hs-rxpeople">'+rxPeople('on')+'</div><div class="hs-bigbtn" style="width:190px;align-self:flex-start;margin-top:40px">Bloquer</div><div class="hs-rxban"><b>1</b>tout le monde est mis dehors</div>'; },
       on:function(){ anim.push(setTimeout(function(){ var b=root.querySelector('#hs-rxpeople'); if(b) b.innerHTML=rxPeople('off'); },1500)); anim.push(setTimeout(function(){ var b=root.querySelector('#hs-rxpeople'); if(b) b.innerHTML=rxPeople('kick'); },3300)); } },
     { cap:'2 · Le site passe en lecture seule : tes clients voient toujours ta boutique', d:5600, html:function(){ return rxChips(2)+rxShop(true)+'<div class="hs-rxeyes"><span>👁</span><span>👁</span></div>'; } },
-    { cap:'… mais aucune modification n’est acceptée : ni ton prix, ni ton produit, ni ton moyen de paiement', d:6200, html:function(){ return rxChips(2)+rxShop(true)+'<div class="hs-rxcards">'+[['✎ Prix','79 €'],['✎ Produit','Baskets'],['✎ Paiement','ton compte']].map(function(x,i){ return '<div class="ed"><b>'+x[0]+'</b><span>'+x[1]+'</span><div class="rf" style="animation-delay:'+(1.2+i*.5)+'s">🔒<br>refusé</div></div>'; }).join('')+'</div>'; } },
-    { cap:'Le verrou est le plus important : chaque modification passe d’abord par lui', d:6800, html:function(){ return rxChips(2)+'<div class="hs-rxflow">'+rxLaptop()+'<div class="mid"><span class="tag">nouveau prix</span>'+rxPad(true,false)+'<b>le verrou</b></div>'+rxAdm(rxRow('Prix','79 €')+rxRow('Paiement','ton compte'))+'</div><div class="hs-rxban"><b>🔒</b>chaque modification passe d’abord par le verrou</div>'; } },
-    { cap:'Verrou fermé : modification refusée', d:5600, html:function(){ return rxChips(2)+'<div class="hs-rxflow">'+rxLaptop()+'<div class="mid"><span class="tag" style="transform:translateX(-40px)">nouveau prix</span>'+rxPad(false,true)+'<b>le verrou</b><div class="hs-rxref">✕ refusée</div></div>'+rxAdm(rxRow('Prix','79 €')+rxRow('Paiement','ton compte'))+'</div><div class="hs-rxban"><b>🔒</b>verrou fermé : modification refusée</div>'; } },
+    { cap:'… mais aucune modification n’est acceptée : ni ton prix, ni ton produit, ni ton moyen de paiement', d:6200, html:function(){ return rxChips(2)+rxShop(true)+'<div class="hs-rxcards">'+[['✎ Prix','79$'],['✎ Produit','Baskets'],['✎ Paiement','ton compte']].map(function(x,i){ return '<div class="ed"><b>'+x[0]+'</b><span>'+x[1]+'</span><div class="rf" style="animation-delay:'+(1.2+i*.5)+'s">🔒<br>refusé</div></div>'; }).join('')+'</div>'; } },
+    { cap:'Le verrou est le plus important : chaque modification passe d’abord par lui', d:6800, html:function(){ return rxChips(2)+'<div class="hs-rxflow">'+rxLaptop()+'<div class="mid"><span class="tag">nouveau prix</span>'+rxPad(true,false)+'<b>le verrou</b></div>'+rxAdm(rxRow('Prix','79$')+rxRow('Paiement','ton compte'))+'</div><div class="hs-rxban"><b>🔒</b>chaque modification passe d’abord par le verrou</div>'; } },
+    { cap:'Verrou fermé : modification refusée', d:5600, html:function(){ return rxChips(2)+'<div class="hs-rxflow">'+rxLaptop()+'<div class="mid"><span class="tag" style="transform:translateX(-40px)">nouveau prix</span>'+rxPad(false,true)+'<b>le verrou</b><div class="hs-rxref">✕ refusée</div></div>'+rxAdm(rxRow('Prix','79$')+rxRow('Paiement','ton compte'))+'</div><div class="hs-rxban"><b>🔒</b>verrou fermé : modification refusée</div>'; } },
     { cap:'Pour brancher ce réflexe, il y a deux étapes', d:5200, html:function(){ return rxChips(2)+'<div class="hs-rxtwo"><div><em>1</em><span>🤖</span>dans ton site</div><div><em>2</em><span>⛓</span>dans ton outil d’automatisation</div></div>'; } },
     { cap:'1 · Dans ton site', d:4600, html:function(){ return rxChips(3)+'<div class="hs-rxban" style="align-self:flex-start"><b>1</b>dans ton site</div>'+rxShop(false); } },
     { cap:'Tu demandes à l’intelligence artificielle qui a construit ton site : « déconnecte tout le monde »', d:7600, html:function(){ return rxChips(3)+rxAi('<div class="hs-rxout" id="hs-rxo"></div>',true); },
@@ -59279,10 +59288,10 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     { cap:'Le dernier bloc envoie le message vers une adresse. Tu y mets l’adresse et la clé', d:5400, html:function(){ return rxChips(4)+rxAuto(rxFlow(7),'<div class="hs-rxpn"><h5>Requête web <small>POST</small></h5><label>adresse (où envoyer le message)</label><div class="inp2"></div><label>clé (pour avoir le droit d’appuyer)</label><div class="inp2"></div></div>'); } },
     { cap:'Tu colles l’adresse et la clé… et c’est tout (exemple)', d:5600, html:function(){ return rxChips(4)+rxAuto(rxFlow(7),'<div class="hs-rxpn"><h5>Requête web <small>POST</small></h5><label>adresse (où envoyer le message)</label><div class="inp2 mono">'+ADDR+'</div><label>clé (pour avoir le droit d’appuyer)</label><div class="inp2 mono">••••••••••••••</div></div>'); } },
     { cap:'Essai : prends un deuxième téléphone', d:5000, html:function(){ return rxChips(5)+rxPhone('','14:35').replace('class="hs-ph"','class="hs-ph"')+rxPhL('<div class="hs-rxlg"><b>Mon site</b><small>Administration</small><i></i><i></i><span>Se connecter</span></div>'); } },
-    { cap:'Cette fois, c’est le premier téléphone qui reçoit l’alerte', d:5200, html:function(){ return rxChips(5)+rxPhone(rxNotif(true,true,false,'Téléphone 2','autre pays','14:35')+rxTag('ton téléphone'),'14:35')+rxPhL('<div class="hs-ph-app" style="padding:0"><div class="hs-adm-h" style="background:#3c4048;margin-top:36px;text-align:left">Administration</div>'+rxRow('Prix des baskets','79 €')+rxRow('Paiement vers','ton compte')+'</div>',rxTag('le pirate','r')); } },
-    { cap:'Sur l’autre téléphone, tu appuies sur « Bloquer »', d:4400, html:function(){ return rxChips(5)+rxPhone(rxNotif(true,'done',false,'Téléphone 2','autre pays','14:35')+rxTag('ton téléphone'),'14:35')+rxPhL('<div class="hs-ph-app" style="padding:0"><div class="hs-adm-h" style="background:#3c4048;margin-top:36px;text-align:left">Administration</div>'+rxRow('Prix des baskets','79 €')+rxRow('Paiement vers','ton compte')+'</div>',rxTag('le pirate','r')); } },
+    { cap:'Cette fois, c’est le premier téléphone qui reçoit l’alerte', d:5200, html:function(){ return rxChips(5)+rxPhone(rxNotif(true,true,false,'Téléphone 2','autre pays','14:35')+rxTag('ton téléphone'),'14:35')+rxPhL('<div class="hs-ph-app" style="padding:0"><div class="hs-adm-h" style="background:#3c4048;margin-top:36px;text-align:left">Administration</div>'+rxRow('Prix des baskets','79$')+rxRow('Paiement vers','ton compte')+'</div>',rxTag('le pirate','r')); } },
+    { cap:'Sur l’autre téléphone, tu appuies sur « Bloquer »', d:4400, html:function(){ return rxChips(5)+rxPhone(rxNotif(true,'done',false,'Téléphone 2','autre pays','14:35')+rxTag('ton téléphone'),'14:35')+rxPhL('<div class="hs-ph-app" style="padding:0"><div class="hs-adm-h" style="background:#3c4048;margin-top:36px;text-align:left">Administration</div>'+rxRow('Prix des baskets','79$')+rxRow('Paiement vers','ton compte')+'</div>',rxTag('le pirate','r')); } },
     { cap:'Le pirate est déconnecté', d:4400, html:function(){ return rxChips(5)+rxPhone(rxNotif(true,'done',false,'Téléphone 2','autre pays','14:35')+rxTag('ton téléphone'),'14:35')+rxPhL('<div class="hs-rxdc"><span>⎋</span><b>Déconnecté</b></div>',rxTag('le pirate','r')); } },
-    { cap:'Il se reconnecte, et essaie de changer un prix… refusé', d:5600, html:function(){ return rxChips(5)+rxPhone(rxNotif(true,'done',false,'Téléphone 2','autre pays','14:35')+rxTag('ton téléphone'),'14:35')+rxPhL('<div class="hs-ph-app" style="padding:0"><div class="hs-adm-h" style="background:#3c4048;margin-top:36px;text-align:left">Administration</div>'+rxRow('Prix des baskets','<span class="r">79 €</span>')+rxRow('Paiement vers','ton compte')+'<div class="hs-rxrf" style="margin:14px 10px;background:#fde8e6;color:#b03a2e;border-radius:10px">🔒 Refusé : lecture seule</div></div>',rxTag('le pirate','r')); } },
+    { cap:'Il se reconnecte, et essaie de changer un prix… refusé', d:5600, html:function(){ return rxChips(5)+rxPhone(rxNotif(true,'done',false,'Téléphone 2','autre pays','14:35')+rxTag('ton téléphone'),'14:35')+rxPhL('<div class="hs-ph-app" style="padding:0"><div class="hs-adm-h" style="background:#3c4048;margin-top:36px;text-align:left">Administration</div>'+rxRow('Prix des baskets','<span class="r">79$</span>')+rxRow('Paiement vers','ton compte')+'<div class="hs-rxrf" style="margin:14px 10px;background:#fde8e6;color:#b03a2e;border-radius:10px">🔒 Refusé : lecture seule</div></div>',rxTag('le pirate','r')); } },
     { cap:'Pendant ce temps, un client achète des baskets sans rien remarquer', d:5600, html:function(){ return rxChips(5)+rxShop(false)+rxBP('#5f87b8','')+'<div class="hs-rxban"><b>👁</b>le client ne remarque rien</div>'; } },
     { cap:'Pour rouvrir, il n’y a que toi : propriétaire ou administrateur', d:5200, html:function(){ return rxChips(5)+rxBP('#4ea66c','toi')+'<div class="hs-rxsmall">'+rxShop(true)+'</div>'; } },
     { cap:'Tu rouvres avec ta clé d’accès : celle qui demande ton empreinte ou ton code', d:6400, html:function(){ return rxChips(5)+'<div class="hs-rxsec">'+rxBP('#4ea66c','toi')+'<div class="hs-rxusb"><div class="c">☝</div><small>ta clé d’accès</small></div>'+winB('boutique-exemple.com/admin','<div style="padding:14px;text-align:center"><b>Boutique d’exemple</b><div class="hs-cap">Rouvrir le site</div><div class="hs-fld">clé d’accès</div><div class="hs-cap" style="text-align:left">nouveau mot de passe</div><div class="hs-fld">&nbsp;</div><div class="hs-bigbtn" style="background:#14161d;box-shadow:none">Rouvrir</div></div>','width:min(300px,100%)')+'</div>'; } }
@@ -59346,7 +59355,8 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
         .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok){ var e = new Error(j.error || 'Service indisponible.'); e.status = r.status; throw e; } return j; }); });
     });
   }
-  var KIND = { login_fail:'Mot de passe refusé', login_ok:'Connexion réussie', locked:'Compte verrouillé', blocked:'Connexion refusée (verrouillage)', new_country:'Pays jamais vu', sessions_closed:'Sessions fermées' };
+  var ALK = { locked:'Compte verrouillé après trop d’essais', frozen:'Compte gelé', recovery:'Un code de récupération a été utilisé', sensitive:'Modification sensible de votre compte', new_device:'Nouvel appareil connecté' };
+  var KIND = { unlocked:'Compte débloqué', frozen:'Compte gelé', unfrozen:'Compte dégelé', recovery_used:'Code de récupération utilisé', recovery_fail:'Code de récupération refusé', login_fail:'Mot de passe refusé', login_ok:'Connexion réussie', locked:'Compte verrouillé', blocked:'Connexion refusée (verrouillage)', new_country:'Pays jamais vu', sessions_closed:'Sessions fermées' };
   function fdate(x){ try{ var d = new Date(x); return d.toLocaleDateString('fr-CA')+' '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }catch(e){ return ''; } }
   function realHtml(){
     var el = '<div class="hs-sec"><h3>🛡 Protection réelle de ton compte</h3>';
@@ -59354,7 +59364,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     if(REAL.err) return el+'<p class="hint">'+esc(REAL.err)+'</p></div>';
     var st = REAL.settings, al = REAL.alerts||[], ev = REAL.events||[];
     el += '<p class="hint">Pays de cette connexion : <b>'+esc(REAL.currentCountry||'inconnu')+'</b> · verrouillage après échecs : <b>'+(REAL.proxyEnabled?'actif':'inactif')+'</b>'+(REAL.proxyEnabled?'':' <span class="hs-soon">à activer côté serveur</span>')+'</p>';
-    if(al.length) el += al.map(function(a){ return '<div class="hs-note" style="background:#fff1ef;border-color:#f1b7b0;color:#7a2018"><b>'+(a.kind==='locked'?'Compte verrouillé après trop d’essais':'Connexion depuis un pays jamais vu : '+esc(a.country||'?'))+'</b> · '+fdate(a.created_at)+'<div class="hs-ctrl" style="margin:6px 0 0"><button data-hsa="trust" data-id="'+a.id+'">'+(a.kind==='locked'?'C’était moi':'C’était moi (autoriser ce pays)')+'</button><button data-hsa="notme" data-id="'+a.id+'">Ce n’est pas moi</button></div></div>'; }).join('');
+    if(al.length) el += al.map(function(a){ return '<div class="hs-note" style="background:#fff1ef;border-color:#f1b7b0;color:#7a2018"><b>'+(ALK[a.kind] || ('Connexion depuis un pays jamais vu : '+esc(a.country||'?')))+'</b> · '+fdate(a.created_at)+'<div class="hs-ctrl" style="margin:6px 0 0"><button data-hsa="trust" data-id="'+a.id+'">'+(a.kind==='new_country'?'C’était moi (autoriser ce pays)':'C’était moi')+'</button><button data-hsa="notme" data-id="'+a.id+'">Ce n’est pas moi</button></div></div>'; }).join('');
     el += '<div class="hs-grid"><label>Mauvais mots de passe avant verrouillage<input type="number" min="2" max="20" id="hs-r-tries" value="'+st.tries+'"></label><label>Durée du verrouillage (minutes)<input type="number" min="5" max="1440" id="hs-r-lock" value="'+st.lockMinutes+'"></label><label>Pays habituels (séparés par une virgule)<input type="text" id="hs-r-kc" value="'+esc((st.knownCountries||[]).join(', '))+'"></label></div>'
       +'<div class="hs-chk"><input type="checkbox" id="hs-r-an" '+(st.alertNewCountry?'checked':'')+'><label for="hs-r-an">M’alerter quand une connexion vient d’un pays jamais vu</label></div>'
       +'<div class="hs-chk"><input type="checkbox" id="hs-r-ne" '+(st.notifyEmail?'checked':'')+'><label for="hs-r-ne">M’envoyer aussi un courriel d’alerte (au plus un toutes les 30 minutes)'+(REAL.mailConfigured?'':' <span class="hs-soon">envoi non configuré sur le serveur</span>')+'</label></div>'
@@ -59395,6 +59405,180 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   function prev(){ if(stepI>0){ stepI--; render(); } }
   function setStep(i){ stepI = i; render(); }
 
+
+  /* ===== Centre de sécurité (RÉEL : serveur hsec-center + Supabase) ===== */
+  var EP2 = '/.netlify/functions/hsec-center', CC = 'dash', CD = {};
+  var CT = [['dash','Tableau de bord'],['mfa','Double authentification'],['dev','Appareils'],['roles','Rôles'],['inc','Incidents'],['jr','Journal'],['rec','Récupération et gel'],['rep','Rapports'],['plan','Plan d’incident']];
+  function api2(action, extra){
+    return Promise.resolve(typeof window.__hnAiToken === 'function' ? window.__hnAiToken() : null).catch(function(){ return null; }).then(function(t){
+      if(!t){ var e0 = new Error('auth'); e0.auth = true; throw e0; }
+      return fetch(EP2, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer '+t }, body: JSON.stringify(Object.assign({ action:action }, extra||{})) })
+        .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok){ var e = new Error(j.error || 'Service indisponible.'); e.status = r.status; e.mfa = !!j.mfaRequired; e.enroll = !!j.mfaEnrollRequired; throw e; } return j; }); });
+    });
+  }
+  function sbCtx(){ return typeof window.__hnAuthCtx === 'function' ? Promise.resolve(window.__hnAuthCtx()).catch(function(){ return null; }) : Promise.resolve(null); }
+  function devId(){ try{ var d = localStorage.getItem('helpnaud_hsec_dev'); if(!d || d.length < 16){ var a = new Uint8Array(18); crypto.getRandomValues(a); d = Array.prototype.map.call(a, function(x){ return ('0'+x.toString(16)).slice(-2); }).join(''); localStorage.setItem('helpnaud_hsec_dev', d); } return d; }catch(e){ return 'sans-stockage-' + Date.now().toString(36) + 'abcdefgh'; } }
+  function devLabel(){ var u = navigator.userAgent||'', b = /Edg\//.test(u)?'Edge':/Firefox\//.test(u)?'Firefox':/Chrome\//.test(u)?'Chrome':/Safari\//.test(u)?'Safari':'Navigateur', o = /Windows/.test(u)?'Windows':/iPhone|iPad/.test(u)?'iOS':/Android/.test(u)?'Android':/Mac OS/.test(u)?'macOS':/Linux/.test(u)?'Linux':'système inconnu'; return b+' · '+o; }
+  function deviceCheck(){
+    return api2('deviceReport', { deviceId: devId(), label: devLabel() }).then(function(j){
+      if(j && j.revoked){ sbCtx().then(function(x){ return x && x.sb.auth.signOut({ scope:'local' }); }).catch(function(){}).then(function(){ try{ alert('Cet appareil a été révoqué depuis H‑Sécurité : vous êtes déconnecté.'); }catch(e){} location.reload(); }); }
+    }).catch(function(){});
+  }
+  var LV = { 'faible':['#2f9e6b','Risque faible'], 'moyen':['#d98a1a','Risque moyen'], 'élevé':['#d9582c','Risque élevé'], 'critique':['#c3382c','Risque critique'] };
+  function cmsg(t, bad){ var m = root.querySelector('#hs-c-msg'); if(m){ m.textContent = t || ''; m.style.color = bad ? '#c3382c' : '#2f7d55'; } }
+  function cerr(e){ if(e && e.auth) return 'Connectez-vous à HelpNaud pour utiliser le Centre de sécurité.'; if(e && e.mfa) return 'Validez d’abord votre double authentification (onglet « Double authentification »).'; if(e && e.enroll) return 'Cette action exige la double authentification : activez-la d’abord.'; return (e && e.message) || 'Erreur.'; }
+  var SEVL = { low:'Faible', medium:'Moyen', high:'Élevé', critical:'Critique' }, STL = { open:'Ouvert', investigating:'En cours', resolved:'Résolu' };
+  var AUDL = { password_change:'Mot de passe modifié', email_change:'Courriel modifié', mfa_enrolled:'Double authentification activée', mfa_removed:'Double authentification retirée', profile_update:'Profil modifié', role_change:'Rôle modifié', new_device:'Nouvel appareil', device_revoked:'Appareil révoqué', incident_created:'Incident créé', incident_updated:'Incident mis à jour', recovery_generated:'Codes de récupération générés', recovery_used:'Code de récupération utilisé', frozen:'Compte gelé', unfrozen:'Compte dégelé', report_exported:'Rapport exporté' };
+  function ctabs(){ return '<div class="hs-ctabs" role="tablist">'+CT.map(function(x){ return '<button class="hs-ctab'+(x[0]===CC?' on':'')+'" data-hsc="tab" data-v="'+x[0]+'">'+esc(x[1])+'</button>'; }).join('')+'</div>'; }
+  function centerHtml(){
+    return '<div class="hs-sec hs-center"><h3>🛡 Centre de sécurité <span class="hs-realb">RÉEL · serveur</span></h3><p class="hint">Ces protections fonctionnent côté serveur (Supabase + Netlify). Les scènes animées plus haut restent une <b>simulation pédagogique</b>.</p>'
+      +ctabs()+'<div id="hs-c-body" class="hs-cbody"><p class="hint">Chargement…</p></div><div id="hs-c-msg" class="hint" role="status"></div></div>';
+  }
+  function setBody(h){ var b = root.querySelector('#hs-c-body'); if(b) b.innerHTML = h; }
+  function loadCenter(){
+    var t = root.querySelector('.hs-center .hs-ctabs'); if(t) t.outerHTML = ctabs();
+    if(!root.querySelector('#hs-c-body')) return;
+    setBody('<p class="hint">Chargement…</p>');
+    var f = { dash:cDash, mfa:cMfa, dev:cDev, roles:cRoles, inc:cInc, jr:cJr, rec:cRec, rep:cRep, plan:cPlan }[CC];
+    Promise.resolve().then(f).catch(function(e){ setBody('<p class="hint">'+esc(cerr(e))+(e && e.status===500 ? ' — vérifiez que supabase-hsec2.sql a été exécuté.' : '')+'</p>'); });
+  }
+  function cDash(){
+    return api2('dashboard').then(function(j){ CD.dash = j; var lv = LV[j.level]||LV['moyen'], i = j.indicators;
+      var ind = [['Double authentification', i.mfa?'activée':'non activée', i.mfa], ['Session validée (aal2)', i.aal==='aal2'?'oui':'non', i.aal==='aal2'||!i.mfa], ['Codes de récupération restants', String(i.recoveryCodes), i.recoveryCodes>0], ['Mots de passe refusés (24 h)', String(i.failedLogins24h), i.failedLogins24h===0], ['Verrouillages (7 j)', String(i.lockouts7d), i.lockouts7d===0], ['Pays jamais vus (7 j)', String(i.newCountries7d), i.newCountries7d===0], ['Alertes à traiter', String(i.openAlerts), i.openAlerts===0], ['Appareils actifs', String(i.devicesActive), i.devicesActive<=5], ['Incidents ouverts', String(i.openIncidents), i.openIncidents===0], ['Verrouillage après échecs', i.loginProxy?'actif':'inactif', i.loginProxy]];
+      setBody('<div class="hs-cscore"><div class="ring" style="background:conic-gradient('+lv[0]+' '+j.score+'%,#e6e8ec 0)"><div><b>'+j.score+'</b><small>/100</small></div></div><div><div class="lv" style="color:'+lv[0]+'">'+lv[1]+'</div><div class="hint">Votre rôle : <b>'+esc(ROLEL[j.role]||j.role)+'</b>'+(i.frozen?' · <b style="color:#c3382c">compte gelé</b>':'')+'</div><div class="hint">Score calculé sur vos indicateurs réels (règles automatiques).</div></div></div>'
+        +'<div class="hs-cind">'+ind.map(function(x){ return '<div><span>'+esc(x[0])+'</span><b style="color:'+(x[2]?'#2f7d55':'#c3382c')+'">'+esc(x[1])+'</b></div>'; }).join('')+'</div>'
+        +'<b>Recommandations personnalisées</b>'+(j.recommendations.length?'<ul class="hs-crec">'+j.recommendations.map(function(r){ return '<li class="'+esc(r.sev)+'">'+esc(r.text)+'</li>'; }).join('')+'</ul>':'<p class="hint">Rien à signaler : bon travail.</p>')
+        +'<div class="hs-ctrl"><button data-hsc="ai">✨ Analyse par l’assistant IA</button><span class="hint">Seuls les indicateurs chiffrés ci-dessus sont envoyés à l’IA (ni courriel, ni adresse IP).</span></div><pre id="hs-c-ai" class="hs-cai" hidden></pre>'); });
+  }
+  function cMfa(){
+    return sbCtx().then(function(x){
+      if(!x || !x.sb) throw Object.assign(new Error('auth'), { auth:true });
+      var m = x.sb.auth.mfa;
+      return Promise.all([m.listFactors(), m.getAuthenticatorAssuranceLevel()]).then(function(r){
+        var all = ((r[0].data && r[0].data.all) || []).filter(function(f){ return f.factor_type==='totp'; }), lvl = r[1].data || {};
+        var ver = all.filter(function(f){ return f.status==='verified'; })[0];
+        var need = lvl.nextLevel==='aal2' && lvl.currentLevel!=='aal2' && ver;
+        setBody('<p class="hint">Une application d’authentification (Google Authenticator, Microsoft Authenticator, Authy, 1Password…) génère un code à 6 chiffres. Même si votre mot de passe est volé, le pirate ne peut pas entrer.</p>'
+          +(need?'<div class="hs-note" style="background:#fff8e6;border-color:#f0d58a;color:#6b4a00"><b>Votre session n’a pas encore validé le code.</b> Saisissez-le pour débloquer les actions sensibles.<div class="hs-ctrl"><input id="hs-c-code" inputmode="numeric" maxlength="6" placeholder="Code à 6 chiffres" style="width:150px"><button data-hsc="mfaverify" data-id="'+esc(ver.id)+'">Valider</button></div></div>':'')
+          +'<b>Mes facteurs</b>'+(all.length?all.map(function(f){ return '<div class="hs-dev"><span>'+esc(f.friendly_name||'Application d’authentification')+' · <i>'+(f.status==='verified'?'actif':'non terminé')+'</i></span><button data-hsc="mfaremove" data-id="'+esc(f.id)+'" data-st="'+esc(f.status)+'">Retirer</button></div>'; }).join(''):'<p class="hint">Aucun facteur : votre compte n’est protégé que par le mot de passe.</p>')
+          +'<div class="hs-ctrl"><button data-hsc="enroll">+ Activer la double authentification</button></div><div id="hs-c-enroll"></div>'
+          +'<p class="hint">Si l’activation échoue, ouvrez Supabase › Authentication › Sign In / Providers › Multi-Factor et activez TOTP.</p>');
+      });
+    });
+  }
+  function cDev(){
+    return api2('devices', { deviceId: devId() }).then(function(j){
+      setBody('<p class="hint">Appareils vus sur votre compte. Un appareil révoqué est déconnecté à sa prochaine vérification (au chargement de HelpNaud). Pour tout fermer tout de suite, utilisez « Fermer toutes mes sessions ».</p>'
+        +(j.devices.length?j.devices.map(function(d){ return '<div class="hs-dev"><span>'+esc(d.label)+(d.current?' <b style="color:#2f7d55">(cet appareil)</b>':'')+(d.country?' · '+esc(d.country):'')+'<br><small class="hint">vu le '+fdate(d.lastSeen)+' · premier passage '+fdate(d.firstSeen)+'</small></span>'+(d.revoked?'<i class="hint">révoqué</i>':(d.current?'':'<button data-hsc="devrev" data-id="'+esc(String(d.id))+'">Révoquer</button>'))+'</div>'; }).join(''):'<p class="hint">Aucun appareil enregistré pour le moment.</p>'));
+    });
+  }
+  var ROLEL = { owner:'Propriétaire', admin:'Administrateur', security:'Sécurité', member:'Membre' };
+  function cRoles(){
+    return api2('roles').then(function(j){
+      var own = j.role==='owner';
+      setBody('<p class="hint">Votre rôle : <b>'+esc(ROLEL[j.role]||j.role)+'</b>. Propriétaire : gère les rôles et voit tout. Administrateur : incidents et journal de l’organisation. Sécurité : lecture des incidents et du journal. Membre : son propre compte. Les rôles commandent l’accès aux vues d’administration de H‑Sécurité (pas l’ensemble de l’application).</p>'
+        +(j.roles && j.roles.length?j.roles.map(function(r){ return '<div class="hs-dev"><span>'+esc(r.label||'?')+(r.you?' <b>(vous)</b>':'')+' · '+esc(ROLEL[r.role]||r.role)+'</span></div>'; }).join(''):'')
+        +(own?'<div class="hs-ctrl"><input id="hs-r-mail" type="email" placeholder="courriel de la personne" style="min-width:210px"><select id="hs-r-role"><option value="admin">Administrateur</option><option value="security">Sécurité</option><option value="owner">Propriétaire</option><option value="member">Membre (retirer)</option></select><button data-hsc="roleset">Attribuer</button></div><p class="hint">La personne doit s’être connectée une fois. Action protégée par la double authentification.'+(j.envOwner?'':' Astuce : définissez HSEC_OWNER_EMAIL pour désigner le premier propriétaire.')+'</p>':'<p class="hint">Seul le propriétaire peut attribuer des rôles.</p>'));
+    });
+  }
+  function cInc(){
+    return api2('incidents', { scope:'mine' }).then(function(j){
+      setBody('<div class="hs-ctrl"><input id="hs-i-t" placeholder="Titre de l’incident" style="min-width:220px"><select id="hs-i-s"><option value="low">Faible</option><option value="medium" selected>Moyen</option><option value="high">Élevé</option><option value="critical">Critique</option></select><button data-hsc="inccreate">Déclarer</button></div>'
+        +(j.incidents.length?j.incidents.map(function(n){ var ms = Array.isArray(n.measures)?n.measures:[]; return '<div class="hs-inc"><b>'+esc(n.title)+'</b> <span class="hs-sev '+esc(n.severity)+'">'+esc(SEVL[n.severity]||n.severity)+'</span> <i>'+esc(STL[n.status]||n.status)+'</i> <small class="hint">'+fdate(n.created_at)+(n.source==='auto'?' · automatique':'')+'</small>'+(ms.length?'<ul>'+ms.map(function(x){ return '<li>'+esc(x.t)+' <small class="hint">'+fdate(x.at)+'</small></li>'; }).join('')+'</ul>':'')
+          +(n.status!=='resolved'?'<div class="hs-ctrl"><input id="hs-m-'+esc(String(n.id))+'" placeholder="Mesure corrective prise" style="min-width:200px"><button data-hsc="incmeasure" data-id="'+esc(String(n.id))+'">Ajouter</button>'+(n.status==='open'?'<button data-hsc="incstat" data-st="investigating" data-id="'+esc(String(n.id))+'">En cours</button>':'')+'<button data-hsc="incstat" data-st="resolved" data-id="'+esc(String(n.id))+'">Marquer résolu</button></div>':'')+'</div>'; }).join(''):'<p class="hint">Aucun incident enregistré.</p>')
+        +'<p class="hint">Les verrouillages et gels créent automatiquement un incident.</p>');
+    });
+  }
+  function cJr(){
+    return api2('auditList', { scope:'mine' }).then(function(j){
+      setBody('<p class="hint">Modifications sensibles de votre compte (mot de passe, courriel, double authentification, appareils, rôles, codes). Elles sont <b>déclarées par l’application</b> au moment du changement et enregistrées côté serveur.</p>'
+        +(j.audit.length?'<div class="hs-log" style="max-height:260px">'+j.audit.map(function(a){ return '<div>'+fdate(a.created_at)+' · <b>'+esc(AUDL[a.kind]||a.kind)+'</b>'+(a.detail?' — '+esc(a.detail):'')+'</div>'; }).join('')+'</div>':'<p class="hint">Rien d’enregistré pour l’instant.</p>'));
+    });
+  }
+  function cRec(){
+    return Promise.all([api2('dashboard'), Promise.resolve()]).then(function(r){ var i = r[0].indicators;
+      setBody('<div class="hs-note" style="background:#eef7f1;border-color:#b9dcc6"><b>Pourquoi c’est essentiel :</b> les codes de récupération sont votre « clé de secours ». Ils permettent de reprendre la main (et de réinitialiser la double authentification) si vous perdez votre téléphone ou si le compte est gelé. <b>Sans eux, le propriétaire peut perdre l’accès à son administration.</b></div>'
+        +'<p>Codes restants : <b>'+i.recoveryCodes+'</b>'+(i.recoveryCodes?'':' <span style="color:#c3382c">— générez-les maintenant</span>')+'</p>'
+        +'<div class="hs-ctrl"><button data-hsc="recgen">'+(i.recoveryCodes?'Régénérer 10 nouveaux codes (annule les anciens)':'Générer mes 10 codes')+'</button></div><div id="hs-c-codes"></div>'
+        +'<hr><h4>Débloquer un compte verrouillé ou gelé</h4><p class="hint">Si vous ne pouvez plus vous connecter, ouvrez <b>/recuperation.html</b> et saisissez votre courriel + un code. Chaque code ne sert qu’une fois.</p>'
+        +'<h4>Gel d’urgence</h4>'+(i.frozen?'<p style="color:#c3382c"><b>Le compte est gelé.</b></p><div class="hs-ctrl"><button data-hsc="unfreeze">Dégeler le compte</button></div>':'<p class="hint">Ferme <b>toutes</b> les sessions de ce compte et interdit toute nouvelle connexion jusqu’au déblocage par code. Les sessions déjà ouvertes peuvent rester valides jusqu’à environ une heure (durée d’un jeton). Ne touche pas encore les sites H‑Web.</p><div class="hs-ctrl"><button data-hsc="freeze" style="background:#c3382c;color:#fff">Geler mon compte</button></div>'));
+    });
+  }
+  function csvq(v){ v = String(v==null?'':v); if(/^[=+\-@\t\r]/.test(v)) v = "'"+v; return '"'+v.replace(/"/g,'""')+'"'; }
+  function download(name, mime, txt){ var b = new Blob([txt], { type:mime }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+  function reportCsv(d){
+    var L = [['Rapport de sécurité H-Sécurité','Généré le',d.generatedAt],['Compte',d.account],['Score',d.dashboard.score,'Niveau',d.dashboard.level],[],['SECTION','Date','Type','Détail']];
+    (d.events||[]).forEach(function(e){ L.push(['Connexion', e.created_at, e.kind, [e.country, e.detail].filter(Boolean).join(' ')]); });
+    (d.audit||[]).forEach(function(e){ L.push(['Journal', e.created_at, AUDL[e.kind]||e.kind, e.detail||'']); });
+    (d.incidents||[]).forEach(function(e){ L.push(['Incident', e.created_at, (SEVL[e.severity]||e.severity)+' / '+(STL[e.status]||e.status), e.title]); });
+    (d.devices||[]).forEach(function(e){ L.push(['Appareil', e.lastSeen, e.revoked?'révoqué':'actif', e.label+(e.country?' ('+e.country+')':'')]); });
+    return '\ufeff'+L.map(function(r){ return r.map(csvq).join(';'); }).join('\r\n');
+  }
+  function reportPrint(d){
+    var w = window.open('', '_blank'); if(!w){ cmsg('Autorisez les fenêtres pour exporter le PDF.', true); return; }
+    var i = d.dashboard.indicators, rows = function(a, f){ return a.length ? a.map(f).join('') : '<tr><td colspan="3">Aucun</td></tr>'; };
+    w.document.write('<!doctype html><meta charset="utf-8"><title>Rapport de sécurité</title><style>body{font:14px system-ui,sans-serif;margin:28px;color:#1c2330}h1{font-size:22px}h2{font-size:16px;margin-top:22px;border-bottom:1px solid #ccd}table{border-collapse:collapse;width:100%}td,th{border:1px solid #dde;padding:5px 8px;text-align:left;font-size:12.5px}.sc{font-size:34px;font-weight:700}@media print{button{display:none}}</style>'
+      +'<button onclick="print()">Imprimer / Enregistrer en PDF</button><h1>Rapport de sécurité — H‑Sécurité</h1><p>Généré le '+esc(new Date(d.generatedAt).toLocaleString())+' · Compte : '+esc(d.account)+'</p>'
+      +'<p class="sc">'+d.dashboard.score+'/100 — '+esc((LV[d.dashboard.level]||['','?'])[1])+'</p><p>Double authentification : '+(i.mfa?'activée':'non activée')+' · Codes de récupération : '+i.recoveryCodes+' · Échecs 24 h : '+i.failedLogins24h+' · Verrouillages 7 j : '+i.lockouts7d+' · Appareils actifs : '+i.devicesActive+'</p>'
+      +'<h2>Recommandations</h2><ul>'+d.dashboard.recommendations.map(function(r){ return '<li>'+esc(r.text)+'</li>'; }).join('')+'</ul>'
+      +'<h2>Incidents et mesures correctives</h2><table><tr><th>Date</th><th>Incident</th><th>Gravité / statut</th></tr>'+rows(d.incidents||[], function(n){ return '<tr><td>'+esc(n.created_at)+'</td><td>'+esc(n.title)+'</td><td>'+esc((SEVL[n.severity]||n.severity)+' / '+(STL[n.status]||n.status))+'</td></tr>'; })+'</table>'
+      +'<h2>Modifications sensibles</h2><table><tr><th>Date</th><th>Type</th><th>Détail</th></tr>'+rows(d.audit||[], function(a){ return '<tr><td>'+esc(a.created_at)+'</td><td>'+esc(AUDL[a.kind]||a.kind)+'</td><td>'+esc(a.detail||'')+'</td></tr>'; })+'</table>'
+      +'<h2>Événements de connexion</h2><table><tr><th>Date</th><th>Type</th><th>Pays</th></tr>'+rows((d.events||[]).slice(0,100), function(e){ return '<tr><td>'+esc(e.created_at)+'</td><td>'+esc(KIND[e.kind]||e.kind)+'</td><td>'+esc(e.country||'')+'</td></tr>'; })+'</table>'
+      +'<h2>Appareils</h2><table><tr><th>Appareil</th><th>Dernière activité</th><th>État</th></tr>'+rows(d.devices||[], function(x){ return '<tr><td>'+esc(x.label)+'</td><td>'+esc(x.lastSeen||'')+'</td><td>'+(x.revoked?'révoqué':'actif')+'</td></tr>'; })+'</table>'
+      +'<p style="margin-top:24px;font-size:11px;color:#667">Document confidentiel. Les adresses IP et courriels ne sont pas conservés en clair par H‑Sécurité.</p>');
+    w.document.close();
+  }
+  function cRep(){
+    setBody('<p class="hint">Rapport réel construit à partir de vos données serveur (connexions, journal, incidents, appareils). Il exige la double authentification validée si elle est activée. L’export est lui-même consigné au journal.</p><div class="hs-ctrl"><button data-hsc="repcsv">⬇ Télécharger en CSV</button><button data-hsc="reppdf">⬇ Rapport PDF (imprimer / enregistrer)</button></div>');
+  }
+  var PLAN_K = 'helpnaud_hsec_plan';
+  function planGet(){ try{ return JSON.parse(localStorage.getItem(PLAN_K)||'{}'); }catch(e){ return {}; } }
+  var PLAN_STEPS = ['Isoler : geler le compte ou fermer les sessions (onglet Récupération et gel)','Changer le mot de passe et activer la double authentification','Révoquer les appareils inconnus (onglet Appareils)','Vérifier le journal et noter l’heure de la première anomalie','Déclarer l’incident et consigner chaque mesure corrective','Prévenir les personnes concernées (message modèle ci-dessous)','Si des données de clients sont touchées : informer l’autorité de protection des données selon la loi applicable','Après coup : régénérer les codes de récupération, relire les recommandations'];
+  function cPlan(){
+    var p = planGet(), ck = p.ck||{};
+    setBody('<p class="hint">Plan d’incident enregistré <b>sur cet appareil</b> (aide-mémoire, pas une protection automatique).</p>'
+      +PLAN_STEPS.map(function(s,i){ return '<div class="hs-chk"><input type="checkbox" id="hs-p'+i+'" data-hsc="plan" '+(ck[i]?'checked':'')+'><label for="hs-p'+i+'">'+esc(s)+'</label></div>'; }).join('')
+      +'<h4>Contacts d’urgence</h4><textarea id="hs-p-ct" rows="3" style="width:100%" placeholder="Nom, téléphone, courriel (hébergeur, banque, avocat, responsable sécurité…)">'+esc(p.ct||'')+'</textarea>'
+      +'<h4>Message modèle aux clients</h4><textarea id="hs-p-msg" rows="5" style="width:100%">'+esc(p.msg||'Bonjour,\n\nNous avons détecté une activité inhabituelle sur notre service le [date]. Par précaution, nous avons bloqué les accès concernés et lancé une vérification. Aucune action n’est requise de votre part pour le moment ; par prudence, ne communiquez jamais votre mot de passe ni vos codes. Nous vous tiendrons informés.\n\nL’équipe')+'</textarea>'
+      +'<div class="hs-ctrl"><button data-hsc="plansave">Enregistrer</button><button data-hsc="plancopy">Copier le message</button></div>');
+  }
+  var AUTH_WATCH = false;
+  function watchAccount(){
+    if(AUTH_WATCH) return; AUTH_WATCH = true;
+    sbCtx().then(function(x){ if(!x || !x.sb || !x.sb.auth.onAuthStateChange) return; var last = null;
+      x.sb.auth.getUser().then(function(r){ last = r && r.data && r.data.user ? r.data.user.email : null; }).catch(function(){});
+      x.sb.auth.onAuthStateChange(function(ev, ses){ if(ev==='PASSWORD_RECOVERY'){ api2('audit', { kind:'password_change', detail:'Réinitialisation par lien' }).catch(function(){}); }
+        if(ev==='USER_UPDATED'){ var em = ses && ses.user && ses.user.email; if(last && em && em!==last){ api2('audit', { kind:'email_change', detail:'Changement de courriel' }).catch(function(){}); } if(em) last = em; else api2('audit', { kind:'password_change', detail:'Mise à jour du compte' }).catch(function(){}); } });
+    }).catch(function(){});
+  }
+  function pollAlerts(){ setInterval(function(){ if(document.hidden || !root.querySelector('#hs-real')) return; loadReal(); }, 60000); }
+  function cAct(el){
+    var a = el.getAttribute('data-hsc'), id = el.getAttribute('data-id'), run = function(p, ok){ return p.then(function(){ cmsg(ok||'Fait.'); loadCenter(); }).catch(function(e){ cmsg(cerr(e), true); }); };
+    if(a==='tab'){ CC = el.getAttribute('data-v'); cmsg(''); loadCenter(); return; }
+    if(a==='ai'){ var o = root.querySelector('#hs-c-ai'), d = CD.dash; if(!d || typeof window.__hnAiCall!=='function'){ cmsg('Assistant IA indisponible.', true); return; } o.hidden = false; o.textContent = 'Analyse en cours…';
+      var facts = JSON.stringify({ score:d.score, niveau:d.level, indicateurs:d.indicators });
+      window.__hnAiCall('Tu es un expert en cybersécurité. À partir de ces indicateurs anonymes d’un compte (JSON), donne en français 5 actions prioritaires, courtes, concrètes, classées par urgence. Indicateurs : '+facts, { modelTier:'lumiere', lite:true, userQ:'Analyse de sécurité de mon compte' }, false).then(function(r){ o.textContent = (r && r.text) || 'Pas de réponse.'; }).catch(function(){ o.textContent = 'Assistant IA indisponible.'; }); return; }
+    if(a==='enroll'){ sbCtx().then(function(x){ return x.sb.auth.mfa.enroll({ factorType:'totp', friendlyName:'HelpNaud '+new Date().toISOString().slice(0,10) }); }).then(function(r){ if(r.error) throw r.error; var d = r.data, b = root.querySelector('#hs-c-enroll');
+        b.innerHTML = '<div class="hs-note"><b>1.</b> Scannez ce code avec votre application d’authentification (ou saisissez la clé).<br><img alt="QR" src="'+esc(d.totp.qr_code)+'" style="width:160px;height:160px;background:#fff"><br><code>'+esc(d.totp.secret)+'</code><br><b>2.</b> Saisissez le code à 6 chiffres :<div class="hs-ctrl"><input id="hs-c-code" inputmode="numeric" maxlength="6" style="width:130px"><button data-hsc="mfaconfirm" data-id="'+esc(d.id)+'">Activer</button></div></div>'; }).catch(function(e){ cmsg('Activation impossible : '+((e && e.message)||'MFA non disponible')+'.', true); }); return; }
+    if(a==='mfaconfirm' || a==='mfaverify'){ var code = (root.querySelector('#hs-c-code')||{}).value||''; if(!/^\d{6}$/.test(code.trim())){ cmsg('Code à 6 chiffres requis.', true); return; }
+      run(sbCtx().then(function(x){ var m = x.sb.auth.mfa; return m.challengeAndVerify ? m.challengeAndVerify({ factorId:id, code:code.trim() }) : m.challenge({ factorId:id }).then(function(c){ return m.verify({ factorId:id, challengeId:c.data.id, code:code.trim() }); }); }).then(function(r){ if(r.error) throw r.error; return a==='mfaconfirm' ? api2('audit', { kind:'mfa_enrolled', detail:'Application d’authentification' }) : null; }), a==='mfaconfirm'?'Double authentification activée. Générez maintenant vos codes de récupération.':'Code validé.'); return; }
+    if(a==='mfaremove'){ if(!confirm('Retirer ce facteur ? Votre compte sera moins protégé.')) return;
+      run(sbCtx().then(function(x){ return x.sb.auth.mfa.unenroll({ factorId:id }); }).then(function(r){ if(r.error) throw r.error; return el.getAttribute('data-st')==='verified' ? api2('audit', { kind:'mfa_removed', detail:'Facteur retiré' }) : null; }), 'Facteur retiré.'); return; }
+    if(a==='devrev'){ run(api2('deviceRevoke', { id:id }), 'Appareil révoqué.'); return; }
+    if(a==='roleset'){ run(api2('roleSet', { email:(root.querySelector('#hs-r-mail')||{}).value, role:(root.querySelector('#hs-r-role')||{}).value }), 'Rôle mis à jour.'); return; }
+    if(a==='inccreate'){ run(api2('incidentCreate', { title:(root.querySelector('#hs-i-t')||{}).value, severity:(root.querySelector('#hs-i-s')||{}).value }), 'Incident déclaré.'); return; }
+    if(a==='incmeasure'){ var m = (root.querySelector('#hs-m-'+id)||{}).value; if(!m){ cmsg('Décrivez la mesure.', true); return; } run(api2('incidentUpdate', { id:id, measure:m }), 'Mesure ajoutée.'); return; }
+    if(a==='incstat'){ run(api2('incidentUpdate', { id:id, status:el.getAttribute('data-st') }), 'Statut mis à jour.'); return; }
+    if(a==='recgen'){ if(CD.hadCodes && !confirm('Les anciens codes seront annulés. Continuer ?')) return; api2('recoveryGenerate').then(function(j){ var b = root.querySelector('#hs-c-codes'); CD.hadCodes = true;
+        b.innerHTML = '<div class="hs-note" style="background:#fff8e6;border-color:#f0d58a"><b>Notez-les maintenant : ils ne seront plus jamais affichés.</b> Conservez-les hors ligne (papier, coffre), pas dans le même téléphone.<pre class="hs-codes">'+j.codes.map(esc).join('\n')+'</pre><div class="hs-ctrl"><button data-hsc="codesdl">Télécharger (.txt)</button><button data-hsc="codesprint">Imprimer</button></div></div>'; b.__codes = j.codes; cmsg('Codes générés.'); }).catch(function(e){ cmsg(cerr(e), true); }); return; }
+    if(a==='codesdl' || a==='codesprint'){ var c = (root.querySelector('#hs-c-codes')||{}).__codes||[]; if(a==='codesdl'){ download('helpnaud-codes-recuperation.txt','text/plain','HelpNaud — codes de récupération (usage unique)\nGardez ce fichier hors ligne.\n\n'+c.join('\n')+'\n'); } else { var w = window.open('','_blank'); if(w){ w.document.write('<pre style="font:18px monospace">HelpNaud — codes de récupération\n\n'+c.map(esc).join('\n')+'</pre>'); w.document.close(); w.print(); } } return; }
+    if(a==='freeze'){ if(!confirm('Geler le compte ? Toutes vos sessions seront fermées, vous serez déconnecté et ne pourrez revenir qu’avec un code de récupération (/recuperation.html).')) return; api2('freeze', { reason:'Gel demandé depuis H-Sécurité' }).then(function(){ return sbCtx(); }).then(function(x){ return x && x.sb.auth.signOut({ scope:'local' }); }).catch(function(e){ if(e && (e.status===409 || e.mfa || e.enroll)){ cmsg(cerr(e), true); throw e; } }).then(function(){ alert('Compte gelé. Pour revenir : /recuperation.html avec un code de récupération.'); location.reload(); }).catch(function(){}); return; }
+    if(a==='unfreeze'){ run(api2('unfreeze'), 'Compte dégelé.'); return; }
+    if(a==='repcsv' || a==='reppdf'){ api2('reportData').then(function(d){ if(a==='repcsv') download('rapport-securite-'+new Date().toISOString().slice(0,10)+'.csv','text/csv;charset=utf-8',reportCsv(d)); else reportPrint(d); cmsg('Rapport généré.'); }).catch(function(e){ cmsg(cerr(e), true); }); return; }
+    if(a==='plansave'){ var ck = {}; PLAN_STEPS.forEach(function(_,i){ var b = root.querySelector('#hs-p'+i); if(b && b.checked) ck[i] = 1; }); try{ localStorage.setItem(PLAN_K, JSON.stringify({ ck:ck, ct:(root.querySelector('#hs-p-ct')||{}).value, msg:(root.querySelector('#hs-p-msg')||{}).value })); cmsg('Plan enregistré sur cet appareil.'); }catch(e){ cmsg('Enregistrement impossible.', true); } return; }
+    if(a==='plancopy'){ var t = (root.querySelector('#hs-p-msg')||{}).value||''; (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){ cmsg('Message copié.'); }).catch(function(){ cmsg('Copie impossible : sélectionnez le texte.', true); }); return; }
+  }
+
   function settingsHtml(c){
     return '<div class="hs-sec"><h3>Réglages de l’agent (enregistrés sur cet appareil)</h3><div class="hs-grid">'
       +'<label>Délai d’attente de ta réponse (minutes)<input type="number" min="1" max="30" id="hs-delay" value="'+c.delay+'"></label>'
@@ -59416,10 +59600,11 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       +'<div class="hs-note"><b>Démonstration interactive.</b> Les scènes ci-dessous sont une <b>simulation</b> : aucun appareil n’est réellement bloqué, aucun site figé, aucun appel passé. Ces actions demandent des connexions (hébergeur, comptes, téléphonie) qui seront branchées étape par étape. Les réglages, eux, sont bien enregistrés et pilotent la démonstration.</div>'
       +'<div class="hs-tabs" id="hs-tabs" role="tablist"></div><div id="hs-pill"></div><div class="hs-stage" id="hs-stage"></div>'
       +'<div class="hs-ctrl" id="hs-ctrl"><button id="hs-prev" aria-label="Étape précédente">◀</button><button id="hs-play"></button><button id="hs-next" aria-label="Étape suivante">▶</button><div class="hs-dots" id="hs-dots"></div><div id="hs-capbar" style="flex:1;display:flex"></div></div>'
-      +'<div id="hs-real">'+realHtml()+'</div>'+settingsHtml(c)+toolsHtml()+'</div>';
-    render(); ckn(); loadReal();
+      +'<div id="hs-real">'+realHtml()+'</div>'+centerHtml()+settingsHtml(c)+toolsHtml()+'</div>';
+    render(); ckn(); loadReal(); loadCenter();
   }
   root.addEventListener('click', function(e){
+    var hc = e.target.closest('button[data-hsc]'); if(hc){ cAct(hc); return; }
     var t = e.target.closest('[data-tab]'); if(t){ var id = t.getAttribute('data-tab'); cur = id; stepI = 0; render(); return; }
     var ha = e.target.closest('[data-hsa]'); if(ha){ api('alert', { id: parseInt(ha.getAttribute('data-id'),10), decision: ha.getAttribute('data-hsa') }).then(function(){ if(ha.getAttribute('data-hsa')==='notme'){ alert('Par précaution : changez votre mot de passe maintenant, puis utilisez « Fermer toutes mes sessions ».'); } loadReal(); }).catch(function(x){ realMsg(x.message||'Erreur'); }); return; }
     if(e.target.id==='hs-r-save'){ api('settings', { tries: parseInt(root.querySelector('#hs-r-tries').value,10), lockMinutes: parseInt(root.querySelector('#hs-r-lock').value,10), knownCountries: root.querySelector('#hs-r-kc').value.split(',').map(function(x){ return x.trim(); }).filter(Boolean), alertNewCountry: root.querySelector('#hs-r-an').checked, notifyEmail: root.querySelector('#hs-r-ne').checked }).then(function(){ loadReal(); setTimeout(function(){ realMsg('Enregistré ✓'); },400); }).catch(function(x){ realMsg(x.message||'Erreur'); }); return; }
@@ -59446,6 +59631,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   var obs = new MutationObserver(function(){ if(root.hidden){ clearTimeout(timer); clearAnim(); } else if(!root.dataset.built){ root.dataset.built='1'; build(); } else { render(); } });
   obs.observe(root,{attributes:true,attributeFilter:['hidden']});
   if(!root.hidden){ root.dataset.built='1'; build(); }
+  setTimeout(function(){ try{ deviceCheck(); watchAccount(); pollAlerts(); }catch(e){} }, 6000);
   setTimeout(function(){ try{ if(!sessionStorage.getItem('hsec_rep')){ api('report').then(function(){ sessionStorage.setItem('hsec_rep','1'); }).catch(function(){}); } }catch(e){} }, 5000);
   window.hnHsec = { open:function(){ var b=document.querySelector('.nav-btn[data-view="hsec"]'); if(b) b.click(); } };
 })();
