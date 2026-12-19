@@ -89,7 +89,7 @@ async function handle(event, deps) {
 
   /* ---------- Actions authentifiées ---------- */
   const tok = String(hdr(event, 'authorization')).replace(/^Bearer\s+/i, '');
-  const u = tok ? await userFromToken(tok) : null;
+  const u = tok ? await userFromToken(tok, { allowAal1: true }) : null;
   if (!u) throw new GErr(401, 'Connexion requise.');
   if (limited('ac' + u.id, 60)) throw new GErr(429, 'Trop de requêtes. Réessayez dans une minute.');
   const eh = h256(norm(u.email)), aal = aalOf(tok);
