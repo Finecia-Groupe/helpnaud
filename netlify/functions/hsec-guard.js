@@ -42,6 +42,8 @@ function makeDb(rest) {
     alert: row => rest('POST', 'hsec_alerts', row, { Prefer: 'return=minimal' }),
     lastLock: (eh, ih) => rest('GET', 'hsec_events?email_hash=eq.' + eq(eh) + '&kind=eq.' + (ih ? 'locked&ip_hash=eq.' + eq(ih) : 'locked_acc') + '&select=created_at,until&order=created_at.desc&limit=1').then(r => r[0] || null),
     fails: (eh, ih, sinceMs) => rest('GET', 'hsec_events?email_hash=eq.' + eq(eh) + (ih ? '&ip_hash=eq.' + eq(ih) : '') + '&kind=eq.login_fail&created_at=gte.' + eq(iso(sinceMs)) + '&select=created_at&order=created_at.desc&limit=100'),
+    lastUnlock: eh => rest('GET', 'hsec_events?email_hash=eq.' + eq(eh) + '&kind=eq.unlocked&select=created_at&order=created_at.desc&limit=1').then(r => r[0] || null),
+    incident: row => rest('POST', 'hsec_incidents', row, { Prefer: 'return=minimal' }),
     events: uid => rest('GET', 'hsec_events?user_id=eq.' + eq(uid) + '&select=id,kind,country,detail,created_at&order=created_at.desc&limit=50'),
     alerts: uid => rest('GET', 'hsec_alerts?user_id=eq.' + eq(uid) + '&acked=eq.false&select=id,kind,country,created_at&order=created_at.desc&limit=20'),
     recentOk: (uid, ih, sinceMs) => rest('GET', 'hsec_events?user_id=eq.' + eq(uid) + '&ip_hash=eq.' + eq(ih) + '&kind=eq.login_ok&created_at=gte.' + eq(iso(sinceMs)) + '&select=id&limit=1'),
@@ -52,8 +54,15 @@ function makeDb(rest) {
 }
 function alertMail(kind, country, whenIso) {
   const when = whenIso.replace('T', ' ').slice(0, 16) + ' UTC', link = L.SITE + '/';
-  const what = kind === 'locked' ? 'Plusieurs essais de connexion échoués ont verrouillé temporairement votre compte HelpNaud.' : 'Une connexion à votre compte HelpNaud a eu lieu depuis un pays que nous n’avions jamais vu : ' + (country || 'inconnu') + '.';
-  const subject = kind === 'locked' ? 'Alerte de sécurité HelpNaud : compte verrouillé' : 'Alerte de sécurité HelpNaud : nouveau pays de connexion';
+  const MSG = {
+    locked: ['Plusieurs essais de connexion échoués ont verrouillé temporairement votre compte HelpNaud.', 'compte verrouillé'],
+    frozen: ['Votre compte HelpNaud a été gelé : toutes les sessions ont été fermées et les connexions sont bloquées. Seul un code de récupération permet de le débloquer.', 'compte gelé'],
+    recovery: ['Un code de récupération a été utilisé pour débloquer votre compte HelpNaud.', 'code de récupération utilisé'],
+    sensitive: ['Une modification sensible a été faite sur votre compte HelpNaud (mot de passe, courriel ou double authentification).', 'modification sensible du compte'],
+    new_device: ['Un nouvel appareil s’est connecté à votre compte HelpNaud.', 'nouvel appareil']
+  };
+  const what = MSG[kind] ? MSG[kind][0] : 'Une connexion à votre compte HelpNaud a eu lieu depuis un pays que nous n’avions jamais vu : ' + (country || 'inconnu') + '.';
+  const subject = 'Alerte de sécurité HelpNaud : ' + (MSG[kind] ? MSG[kind][1] : 'nouveau pays de connexion');
   const text = 'Bonjour,\n\n' + what + '\nQuand : ' + when + '\n\nSi c’était vous, ouvrez H-Sécurité et choisissez « C’était moi ».\nSinon : changez votre mot de passe maintenant, puis utilisez « Fermer toutes mes sessions » dans H-Sécurité.\n' + link + '\n\nHelpNaud — Powered by FINECIA GROUPE';
   const html = '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1a2233;line-height:1.5"><h2 style="margin:0 0 12px">Alerte de sécurité</h2><p>' + escH(what) + '</p><p><b>Quand :</b> ' + escH(when) + '</p>' +
     '<p>Si c’était vous, ouvrez <b>H-Sécurité</b> et choisissez « C’était moi ».<br>Sinon : changez votre mot de passe maintenant, puis utilisez « Fermer toutes mes sessions ».</p>' +
@@ -107,14 +116,16 @@ async function handle(event, deps) {
     const tries = clamp(st && st.tries, 2, 20, 5), lockMin = clamp(st && st.lock_minutes, 5, 1440, 15), winMin = clamp(st && st.window_minutes, 5, 1440, 15);
     const since = Date.now() - winMin * 60000;
     /* Verrou = date d'expiration enregistrée au moment du blocage (indépendante du compteur) ; après expiration, le compteur repart de zéro. */
-    const [lockP, lockA] = await Promise.all([db.lastLock(eh, ih), db.lastLock(eh, null)]);
-    const active = l => l && l.until && Date.parse(l.until) > Date.now();
+    if (st && st.frozen) { await db.event({ user_id: st.user_id, email_hash: eh, ip_hash: ih, country, kind: 'blocked', detail: 'Connexion refusée : compte gelé' }); throw new GErr(423, 'Ce compte est gelé. Utilisez un code de récupération pour le débloquer.', { frozen: true }); }
+    const [lockP, lockA, unl] = await Promise.all([db.lastLock(eh, ih), db.lastLock(eh, null), db.lastUnlock(eh)]);
+    const unlAt = unl ? Date.parse(unl.created_at) : 0;
+    const active = l => l && l.until && Date.parse(l.until) > Date.now() && Date.parse(l.created_at) > unlAt;
     if (active(lockP) || active(lockA)) {
       const until = Math.max(active(lockP) ? Date.parse(lockP.until) : 0, active(lockA) ? Date.parse(lockA.until) : 0);
       await db.event({ user_id: st && st.user_id || null, email_hash: eh, ip_hash: ih, country, kind: 'blocked', detail: 'Connexion refusée : verrouillage actif' });
       throw new GErr(429, 'Trop d’essais. Réessayez dans ' + Math.max(1, Math.ceil((until - Date.now()) / 60000)) + ' minute(s).', { locked: true });
     }
-    const sincePair = Math.max(since, lockP ? Date.parse(lockP.created_at) : 0), sinceAcc = Math.max(since, lockA ? Date.parse(lockA.created_at) : 0);
+    const sincePair = Math.max(since, unlAt, lockP ? Date.parse(lockP.created_at) : 0), sinceAcc = Math.max(since, unlAt, lockA ? Date.parse(lockA.created_at) : 0);
     const [mine, all] = await Promise.all([db.fails(eh, ih, sincePair), db.fails(eh, null, sinceAcc)]);
     const body = { email, password: pw }; if (b.captchaToken) body.gotrue_meta_security = { captcha_token: String(b.captchaToken).slice(0, 4000) };
     let r, j;
@@ -131,7 +142,7 @@ async function handle(event, deps) {
         await db.event({ user_id: st && st.user_id || null, email_hash: eh, ip_hash: ih, country, kind: 'login_fail', detail: 'Mot de passe refusé' });
         if (mine.length + 1 >= tries) {
           await db.event({ user_id: st && st.user_id || null, email_hash: eh, ip_hash: ih, country, kind: 'locked', detail: 'Verrouillage après ' + tries + ' échecs', until: iso(Date.now() + lockMin * 60000) });
-          if (st && st.user_id) { await db.alert({ user_id: st.user_id, kind: 'locked', country, acked: false }); await notifyMail(db, fetchImpl, st, email, 'locked', country); }
+          if (st && st.user_id) { await db.alert({ user_id: st.user_id, kind: 'locked', country, acked: false }); await notifyMail(db, fetchImpl, st, email, 'locked', country); try { await db.incident({ user_id: st.user_id, title: 'Verrouillage après ' + tries + ' échecs de connexion', severity: 'medium', status: 'open', source: 'auto', measures: ['Verrouillage automatique du compte pour ' + lockMin + ' minutes'] }); } catch (_) {} }
         } else if (all.length + 1 >= tries * 4) {
           await db.event({ user_id: st && st.user_id || null, email_hash: eh, ip_hash: null, country, kind: 'locked_acc', detail: 'Verrouillage du compte (essais depuis plusieurs adresses)', until: iso(Date.now() + lockMin * 60000) });
         }
@@ -195,3 +206,4 @@ exports.handler = async event => {
   catch (e) { return reply(e.status || 500, Object.assign({ error: e.status ? e.message : 'Erreur du serveur.' }, e.extra || {})); }
 };
 exports.handle = handle; exports._hits = hits; exports.h256 = h256;
+exports.util = { GErr, reply, clamp, geo, clientIp, norm, iso, limited, hdr, makeDb, notifyMail, escH };
