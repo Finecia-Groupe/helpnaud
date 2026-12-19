@@ -7,7 +7,7 @@
 const crypto = require('crypto');
 const L = require('./stripe-lib.js');
 const G = require('./hsec-guard.js');
-const { GErr, reply, clamp, geo, clientIp, norm, iso, limited, hdr, makeDb, notifyMail } = G.util;
+const { GErr, reply, clamp, geo, clientIp, norm, iso, limited, hdr, makeDb, notifyMail, mailInfo } = G.util;
 const h256 = G.h256, eq = L.eq;
 
 const ROLES = ['owner', 'admin', 'security', 'member'];
@@ -83,7 +83,7 @@ async function handle(event, deps) {
     await db.event({ user_id: st.user_id, email_hash: eh, ip_hash: ih, country, kind: 'recovery_used', detail: 'Code de récupération utilisé' + (mfaReset ? ' (double authentification réinitialisée)' : '') });
     await c.audit({ user_id: st.user_id, actor_id: st.user_id, kind: 'recovery_used', detail: mfaReset ? 'MFA réinitialisée' : 'Déblocage', country });
     await db.alert({ user_id: st.user_id, kind: 'recovery', country, acked: false });
-    await notifyMail(db, fetchImpl, Object.assign({}, st, { last_mail_at: null }), email, 'recovery', country);
+    await notifyMail(db, fetchImpl, Object.assign({}, st, { last_mail_at: null }), email, 'recovery', country, mailInfo(event));
     return reply(200, { ok: true, remaining: (await c.recLeft(st.user_id)).length, mfaReset });
   }
 
@@ -105,7 +105,7 @@ async function handle(event, deps) {
   const who = mask(u.email);
   const audit = (kind, detail) => c.audit({ user_id: u.id, actor_id: u.id, kind, detail: String(detail || '').slice(0, 300), country });
   const stOf = async () => (await db.settingsByUser(u.id)) || (await db.upsertSettings({ user_id: u.id, email_hash: eh }));
-  const mailTo = async (kind) => { const st = await stOf(); return notifyMail(db, fetchImpl, st, u.email, kind, country); };
+  const mailTo = async (kind) => { const st = await stOf(); return notifyMail(db, fetchImpl, st, u.email, kind, country, mailInfo(event)); };
 
   if (action === 'deviceReport') {
     if (verified.length && aal !== 'aal2') throw new GErr(403, 'Vérifiez d’abord votre double authentification.', { mfaRequired: true });
