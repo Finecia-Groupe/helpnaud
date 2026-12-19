@@ -52,33 +52,52 @@ function makeDb(rest) {
     purge: () => rest('DELETE', 'hsec_events?created_at=lt.' + eq(iso(Date.now() - 90 * 864e5)), undefined, { Prefer: 'return=minimal' })
   };
 }
-function alertMail(kind, country, whenIso) {
-  const when = whenIso.replace('T', ' ').slice(0, 16) + ' UTC', link = L.SITE + '/';
+/* Détails de l'événement pour le courriel : navigateur / système (depuis l'en-tête de la requête), heure locale (fuseau fourni par Netlify), référence. */
+function mailInfo(e) {
+  const ua = String(hdr(e, 'user-agent') || '');
+  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navigateur inconnu';
+  const os = /Windows/.test(ua) ? 'Windows' : /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'macOS' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : 'Système inconnu';
+  let tz = ''; try { const g = JSON.parse(Buffer.from(hdr(e, 'x-nf-geo'), 'base64').toString('utf8')); tz = (g && g.timezone) || ''; } catch (_) {}
+  return { browser: br, os, tz: String(tz).slice(0, 60), ref: 'HN-' + Date.now().toString(36).toUpperCase() + '-' + crypto.randomBytes(2).toString('hex').toUpperCase() };
+}
+const BYPASS_THROTTLE = ['sensitive', 'frozen', 'recovery'];   // jamais retenus par la limite « 1 courriel / 30 min »
+function alertMail(kind, country, whenIso, info) {
+  info = info || {};
+  const when = whenIso.replace('T', ' ').slice(0, 16) + ' UTC', link = L.SITE + '/#hsec-secure', logo = L.SITE + '/apple-touch-icon.png';
+  let local = '';
+  if (info.tz) { try { local = new Date(whenIso).toLocaleString('fr-CA', { timeZone: info.tz, dateStyle: 'long', timeStyle: 'short' }) + ' (' + info.tz + ')'; } catch (_) { local = ''; } }
   const MSG = {
     locked: ['Plusieurs essais de connexion échoués ont verrouillé temporairement votre compte HelpNaud.', 'compte verrouillé'],
     frozen: ['Votre compte HelpNaud a été gelé : toutes les sessions ont été fermées et les connexions sont bloquées. Seul un code de récupération permet de le débloquer.', 'compte gelé'],
     recovery: ['Un code de récupération a été utilisé pour débloquer votre compte HelpNaud.', 'code de récupération utilisé'],
-    sensitive: ['Une modification sensible a été faite sur votre compte HelpNaud (mot de passe, courriel ou double authentification).', 'modification sensible du compte'],
+    sensitive: ['Une modification sensible a été faite sur votre compte HelpNaud (mot de passe, courriel, double authentification ou codes de récupération).', 'modification sensible du compte'],
     new_device: ['Un nouvel appareil s’est connecté à votre compte HelpNaud.', 'nouvel appareil']
   };
   const what = MSG[kind] ? MSG[kind][0] : 'Une connexion à votre compte HelpNaud a eu lieu depuis un pays que nous n’avions jamais vu : ' + (country || 'inconnu') + '.';
   const subject = 'Alerte de sécurité HelpNaud : ' + (MSG[kind] ? MSG[kind][1] : 'nouveau pays de connexion');
-  const text = 'Bonjour,\n\n' + what + '\nQuand : ' + when + '\n\nSi c’était vous, ouvrez H-Sécurité et choisissez « C’était moi ».\nSinon : changez votre mot de passe maintenant, puis utilisez « Fermer toutes mes sessions » dans H-Sécurité.\n' + link + '\n\nHelpNaud — Powered by FINECIA GROUPE';
-  const html = '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1a2233;line-height:1.5"><h2 style="margin:0 0 12px">Alerte de sécurité</h2><p>' + escH(what) + '</p><p><b>Quand :</b> ' + escH(when) + '</p>' +
-    '<p>Si c’était vous, ouvrez <b>H-Sécurité</b> et choisissez « C’était moi ».<br>Sinon : changez votre mot de passe maintenant, puis utilisez « Fermer toutes mes sessions ».</p>' +
-    '<p><a href="' + escH(link) + '" style="display:inline-block;background:#12285a;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Ouvrir HelpNaud</a></p><p style="color:#667;font-size:12px">HelpNaud — Powered by FINECIA GROUPE</p></div>';
+  const rows = [['Quand', (local ? local + ' — ' : '') + when]];
+  if (info.browser) rows.push(['Navigateur', info.browser]);
+  if (info.os) rows.push(['Système', info.os]);
+  if (country) rows.push(['Pays', country]);
+  if (info.ref) rows.push(['Référence', info.ref]);
+  const text = 'Bonjour,\n\n' + what + '\n\n' + rows.map(r => r[0] + ' : ' + r[1]).join('\n') + '\n\nSi c’était vous, ouvrez H-Sécurité et choisissez « C’était moi ».\nSinon : sécurisez votre compte maintenant (changez votre mot de passe, puis « Fermer toutes mes sessions ») :\n' + link + '\n\nHelpNaud — Powered by FINECIA GROUPE';
+  const html = '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1a2233;line-height:1.5"><p style="margin:0 0 10px"><img src="' + escH(logo) + '" alt="HelpNaud" width="44" height="44" style="border-radius:10px;vertical-align:middle"> <b style="font-size:18px;vertical-align:middle">HelpNaud</b></p><h2 style="margin:0 0 12px">Alerte de sécurité</h2><p>' + escH(what) + '</p>' +
+    '<table style="border-collapse:collapse;font-size:14px;margin:8px 0">' + rows.map(r => '<tr><td style="padding:3px 14px 3px 0;color:#556"><b>' + escH(r[0]) + '</b></td><td style="padding:3px 0">' + escH(r[1]) + '</td></tr>').join('') + '</table>' +
+    '<p>Si c’était vous, ouvrez <b>H-Sécurité</b> et choisissez « C’était moi ».<br>Sinon, sécurisez votre compte maintenant.</p>' +
+    '<p><a href="' + escH(link) + '" style="display:inline-block;background:#c3382c;color:#fff;padding:11px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Sécuriser mon compte</a></p><p style="color:#667;font-size:12px">HelpNaud — Powered by FINECIA GROUPE. Nous ne vous demandons jamais votre mot de passe ni vos codes par courriel.</p></div>';
   return { subject, text, html };
 }
-/* Envoie le courriel d'alerte (au plus 1 / 30 min / compte). Ne lève jamais d'erreur : l'alerte reste de toute façon visible dans H-Sécurité. */
-async function notifyMail(db, fetchImpl, st, to, kind, country) {
+/* Envoie le courriel d'alerte (au plus 1 / 30 min / compte, sauf modifications sensibles, gel et récupération). Ne lève jamais d'erreur : l'alerte reste visible dans H-Sécurité. */
+async function notifyMail(db, fetchImpl, st, to, kind, country, info) {
   try {
     const key = process.env.RESEND_API_KEY || '';
     if (!key || !st || st.notify_email === false || !to) return false;
-    if (st.last_mail_at && Date.now() - Date.parse(st.last_mail_at) < 30 * 60000) return false;
-    const m = alertMail(kind, country, iso(Date.now()));
+    const bypass = BYPASS_THROTTLE.indexOf(kind) >= 0;
+    if (!bypass && st.last_mail_at && Date.now() - Date.parse(st.last_mail_at) < 30 * 60000) return false;
+    const m = alertMail(kind, country, iso(Date.now()), info);
     const r = await fetchImpl('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: FROM, to: [to], subject: m.subject, text: m.text, html: m.html }) });
     if (!r.ok) return false;
-    await db.upsertSettings({ user_id: st.user_id, email_hash: st.email_hash, last_mail_at: iso(Date.now()) });
+    if (!bypass) await db.upsertSettings({ user_id: st.user_id, email_hash: st.email_hash, last_mail_at: iso(Date.now()) });
     return true;
   } catch (_) { return false; }
 }
@@ -142,7 +161,7 @@ async function handle(event, deps) {
         await db.event({ user_id: st && st.user_id || null, email_hash: eh, ip_hash: ih, country, kind: 'login_fail', detail: 'Mot de passe refusé' });
         if (mine.length + 1 >= tries) {
           await db.event({ user_id: st && st.user_id || null, email_hash: eh, ip_hash: ih, country, kind: 'locked', detail: 'Verrouillage après ' + tries + ' échecs', until: iso(Date.now() + lockMin * 60000) });
-          if (st && st.user_id) { await db.alert({ user_id: st.user_id, kind: 'locked', country, acked: false }); await notifyMail(db, fetchImpl, st, email, 'locked', country); try { await db.incident({ user_id: st.user_id, title: 'Verrouillage après ' + tries + ' échecs de connexion', severity: 'medium', status: 'open', source: 'auto', measures: ['Verrouillage automatique du compte pour ' + lockMin + ' minutes'] }); } catch (_) {} }
+          if (st && st.user_id) { await db.alert({ user_id: st.user_id, kind: 'locked', country, acked: false }); await notifyMail(db, fetchImpl, st, email, 'locked', country, mailInfo(event)); try { await db.incident({ user_id: st.user_id, title: 'Verrouillage après ' + tries + ' échecs de connexion', severity: 'medium', status: 'open', source: 'auto', measures: ['Verrouillage automatique du compte pour ' + lockMin + ' minutes'] }); } catch (_) {} }
         } else if (all.length + 1 >= tries * 4) {
           await db.event({ user_id: st && st.user_id || null, email_hash: eh, ip_hash: null, country, kind: 'locked_acc', detail: 'Verrouillage du compte (essais depuis plusieurs adresses)', until: iso(Date.now() + lockMin * 60000) });
         }
@@ -153,7 +172,7 @@ async function handle(event, deps) {
     }
     const uid = j.user && j.user.id;
     await db.event({ user_id: uid, email_hash: eh, ip_hash: ih, country, kind: 'login_ok', detail: 'Connexion réussie' });
-    let newCountry = false; try { newCountry = await countryCheck(db, uid, st, country, ih, (k, c) => notifyMail(db, fetchImpl, st, email, k, c)); } catch (_) {}
+    let newCountry = false; try { newCountry = await countryCheck(db, uid, st, country, ih, (k, c) => notifyMail(db, fetchImpl, st, email, k, c, mailInfo(event))); } catch (_) {}
     if (Math.random() < 0.02) db.purge().catch(() => {});
     return reply(200, { session: { access_token: j.access_token, refresh_token: j.refresh_token, expires_in: j.expires_in, token_type: j.token_type }, newCountry });
   }
@@ -167,7 +186,7 @@ async function handle(event, deps) {
     if ((await db.recentOk(u.id, ih, Date.now() - 600000)).length) return reply(200, { newCountry: false, deduped: true });
     await db.event({ user_id: u.id, email_hash: eh, ip_hash: ih, country, kind: 'login_ok', detail: 'Connexion réussie' });
     const st = await db.settingsByUser(u.id);
-    return reply(200, { newCountry: st ? await countryCheck(db, u.id, st, country, ih, (k, c) => notifyMail(db, fetchImpl, st, u.email, k, c)) : false });
+    return reply(200, { newCountry: st ? await countryCheck(db, u.id, st, country, ih, (k, c) => notifyMail(db, fetchImpl, st, u.email, k, c, mailInfo(event))) : false });
   }
   if (action === 'status') {
     let st = await db.settingsByUser(u.id);
@@ -206,4 +225,4 @@ exports.handler = async event => {
   catch (e) { return reply(e.status || 500, Object.assign({ error: e.status ? e.message : 'Erreur du serveur.' }, e.extra || {})); }
 };
 exports.handle = handle; exports._hits = hits; exports.h256 = h256;
-exports.util = { GErr, reply, clamp, geo, clientIp, norm, iso, limited, hdr, makeDb, notifyMail, escH };
+exports.util = { GErr, reply, clamp, geo, clientIp, norm, iso, limited, hdr, makeDb, notifyMail, mailInfo, escH };
