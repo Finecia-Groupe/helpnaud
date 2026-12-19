@@ -58947,6 +58947,60 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
 #view-hsec .hs-prog i{position:absolute;left:0;top:0;bottom:0;width:6%;background:#e4574a}
 #view-hsec .hs-prog span{position:relative}
 #view-hsec .hs-trap{margin-top:12px;background:#111;color:#fff;border-radius:16px;padding:12px 16px;align-items:center;gap:12px;font-size:15px}
+
+#view-hsec .hs-rxc{flex-basis:100%;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:4px}
+#view-hsec .hs-rxc span{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:74px;padding:6px 8px;border-radius:12px;background:#fff;border:2px solid transparent;font:700 11px/1.1 ui-monospace,monospace;color:#7b8794;letter-spacing:.04em;text-transform:uppercase}
+#view-hsec .hs-rxc span b{font-size:18px;font-weight:400}
+#view-hsec .hs-rxc span.on{border-color:#e8833a;color:#222}
+#view-hsec .hs-rxc span.ok{border-color:#9fd3b6;color:#2f7d55}
+#view-hsec .hs-rxc span.soon{opacity:.45}
+#view-hsec .hs-ph{position:relative;width:210px;height:370px;border-radius:34px;border:9px solid #17141c;background:linear-gradient(#3e4a8c,#8a62a8);box-shadow:0 12px 28px rgba(0,0,0,.25);color:#fff;text-align:center;box-sizing:border-box;flex:none;overflow:hidden}
+#view-hsec .hs-ph.lt{background:#faf8f5;color:#111}
+#view-hsec .hs-notch{position:absolute;top:8px;left:50%;width:70px;height:20px;margin-left:-35px;border-radius:12px;background:#17141c}
+#view-hsec .hs-home{position:absolute;bottom:7px;left:50%;width:80px;height:4px;margin-left:-40px;border-radius:3px;background:#17141c}
+#view-hsec .hs-ph:not(.lt) .hs-home{background:#111}
+#view-hsec .hs-ph-d{margin-top:40px;font-size:11px;opacity:.9}#view-hsec .hs-ph-c{font:800 42px/1.1 system-ui;margin-bottom:12px}
+#view-hsec .hs-ph-n{margin:0 8px;background:#fff;color:#111;border-radius:14px;padding:9px 10px;text-align:left;font-size:11px;line-height:1.6;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+#view-hsec .hs-ph-n b{display:block;font-size:13px;margin:2px 0 3px}#view-hsec .hs-ph-nh{display:flex;gap:6px;align-items:center;color:#444;font-weight:600}
+#view-hsec .hs-ph-ic{display:inline-flex;width:16px;height:16px;border-radius:50%;background:#3f95e6;align-items:center;justify-content:center;font-size:9px}
+#view-hsec .hs-ph-n .r{color:#b03a2e}#view-hsec .hs-ph-n .hl{background:#fde6cf;border-radius:6px;padding:0 4px}
+#view-hsec .hs-ph-b{display:flex;gap:8px;margin-top:6px}#view-hsec .hs-ph-b span{flex:1;text-align:center;padding:6px 0;border-radius:10px;font-weight:700}
+#view-hsec .hs-ph-b .ok{background:#e7f4ec;color:#1e6b43}#view-hsec .hs-ph-b .no{background:#fbe3e0;color:#b03a2e;transition:.3s}#view-hsec .hs-ph-b .no.press{background:#e0594b;color:#fff;animation:hspress .5s .2s both}
+@keyframes hspress{50%{transform:scale(.92)}}
+#view-hsec .hs-ph-app{padding:34px 12px 0}#view-hsec .hs-ph-app h5{margin:0 0 10px;font-size:14px}#view-hsec .hs-ph-app h5 small{font-weight:500;color:#777;font-size:10px}
+#view-hsec .hs-rxcard{position:relative;width:170px;height:104px;border-radius:12px;background:linear-gradient(145deg,#2a2d38,#14161d);color:#fff;text-align:left;padding:12px;box-sizing:border-box;box-shadow:0 8px 18px rgba(0,0,0,.25);margin:0 auto;transition:.4s}
+#view-hsec .hs-ph-app .hs-rxcard{width:100%;height:96px}
+#view-hsec .hs-rxchip{display:block;width:26px;height:20px;border-radius:5px;background:#e3b650}
+#view-hsec .hs-rxpan{position:absolute;left:12px;bottom:26px;font:600 13px ui-monospace,monospace;letter-spacing:.08em}
+#view-hsec .hs-rxcard em{position:absolute;left:12px;bottom:10px;font:600 8px system-ui;letter-spacing:.1em;opacity:.7;font-style:normal}
+#view-hsec .hs-rxcard.blk{filter:grayscale(.6);opacity:.7}#view-hsec .hs-rxcard u{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:26px}
+#view-hsec .hs-rxcard.blk u{isolation:isolate}#view-hsec .hs-rxcard.blk u::before{content:"";position:absolute;width:44px;height:44px;border-radius:50%;background:#e0594b;z-index:-1}
+#view-hsec .hs-rxcardw{position:relative;display:flex;align-items:center;justify-content:center;width:240px;min-height:150px}
+#view-hsec .hs-rxcardw .hs-rxcard{width:210px;height:128px}
+#view-hsec .hs-rxq{position:absolute;top:0;right:6px;width:28px;height:28px;border-radius:50%;background:#e0594b;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center}
+#view-hsec .hs-ok2{text-align:center;font-weight:700;color:#1e6b43;margin:12px 0;font-size:13px}#view-hsec .hs-ok2.r{color:#b03a2e}
+#view-hsec .hs-bigbtn{background:#e0594b;color:#fff;font-weight:800;text-align:center;padding:12px 0;border-radius:12px;box-shadow:0 4px 0 #a8352b;margin:0 0 6px}#view-hsec .hs-bigbtn.dis{background:#8f95a0;box-shadow:0 4px 0 #a8352b}
+#view-hsec .hs-rxthief{position:relative;width:90px;height:130px;flex:none}
+#view-hsec .hs-rxthief i{display:block;position:absolute;left:25px;top:0;width:40px;height:40px;border-radius:50%;background:#e0594b}#view-hsec .hs-rxthief i::after{content:"";position:absolute;left:-4px;top:15px;width:48px;height:8px;background:#222}
+#view-hsec .hs-rxthief b{display:block;position:absolute;left:10px;top:44px;width:70px;height:80px;border-radius:35px 35px 0 0;background:#e0594b}
+#view-hsec .hs-rxthief.s{transform:scale(.7);height:100px}
+#view-hsec .hs-env{position:absolute;right:20px;top:40px;font-size:20px;color:#b03a2e;opacity:0;animation:hsenv 1.6s infinite}
+@keyframes hsenv{0%{opacity:0;transform:translate(0,0)}20%{opacity:1}100%{opacity:0;transform:translate(-90px,130px)}}
+#view-hsec .hs-coin{position:absolute;left:50%;bottom:14px;width:34px;height:34px;border-radius:50%;background:radial-gradient(#f4d572,#d9a62e);color:#8a5d00;font-weight:800;display:flex;align-items:center;justify-content:center;animation:hscoin 1.6s infinite}
+@keyframes hscoin{0%{transform:translateY(0);opacity:1}100%{transform:translateY(-70px);opacity:0}}
+#view-hsec .hs-win .r,#view-hsec .hs-row .r{color:#b03a2e}#view-hsec .hs-row.bad{background:#fde8e6}#view-hsec .hs-win{position:relative}
+#view-hsec .hs-pill{background:#fff;border-radius:12px;padding:10px 14px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.08);opacity:0;animation:hsin .5s .2s forwards}#view-hsec .hs-pill .gr{color:#2f7d55}#view-hsec .hs-pill .r{color:#c3382c}
+#view-hsec .hs-pill.hs-tm{background:#17141c;color:#fff;opacity:1;animation:none;margin:6px auto 0;width:max-content}
+#view-hsec .hs-okbtn{background:#4ea66c;color:#fff;font-weight:700;border-radius:8px;padding:9px;margin-top:8px}
+#view-hsec .hs-dwrap{position:relative;display:flex;flex-direction:column;align-items:center;min-width:190px}
+#view-hsec .hs-red{color:#c3382c;font-weight:700;font-size:13px;margin-bottom:8px}
+#view-hsec .hs-plugrow{display:flex;align-items:center;gap:6px}
+#view-hsec .hs-plug{position:relative;width:90px;height:20px;flex:none}#view-hsec .hs-plug .cd{position:absolute;left:0;top:8px;width:50px;height:4px;background:#4a505c}
+#view-hsec .hs-plug .pg{position:absolute;left:44px;top:2px;width:18px;height:16px;border-radius:4px;background:#4a505c}#view-hsec .hs-plug .gp{position:absolute;left:66px;top:8px;width:20px;height:4px;background:#4ea66c;transform:scaleX(0);transform-origin:left}
+#view-hsec .hs-plug.on .gp{animation:hsgp .5s .3s forwards}@keyframes hsgp{to{transform:scaleX(1)}}
+#view-hsec .hs-pad{position:absolute;right:14px;top:55%;font-size:28px;background:#4ea66c;border-radius:8px;padding:2px 6px}
+#view-hsec .hs-term{width:130px;background:#22252d;border-radius:14px;padding:10px}#view-hsec .hs-scr{background:#fde8e6;color:#b03a2e;font-weight:800;text-align:center;padding:14px 0;border-radius:8px}
+#view-hsec .hs-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}#view-hsec .hs-keys i{display:block;height:12px;border-radius:5px;background:#4a505c}
 </style>
 <script>
 (function(){
@@ -59066,6 +59120,34 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       on:function(){ anim.push(setTimeout(function(){ var d=root.querySelector('#hs-dlw'); if(d) d.innerHTML='<div class="hs-prog"><i></i><span>téléchargement… 2 %</span></div><div class="hs-cap" style="text-align:right">⌛ il attend…</div>'; var t=root.querySelector('#hs-trap'); if(t) t.style.display='flex'; log('Piège déclenché : fausse page d’administration consultée — simulation'); },2600)); } }
   ];
   function doorHtml(shut,delay){ return '<div class="hs-bigdoor"><div class="hs-dframe"><div class="hs-dleaf'+(shut?' shut':'')+'" style="'+(shut?'animation-delay:'+delay+'s':'')+'"><i></i></div></div></div>'; }
+
+  /* ===== Réflexes : « Inconnu » et « Carte » (démonstration, visuels originaux) ===== */
+  function rxChips(act){ var it=[['Inconnu','👤'],['Carte','💳'],['Verrou','🔒'],['Site','🌐'],['Automatisation','☰']]; return '<div class="hs-rxc">'+it.map(function(x,i){ return '<span class="'+(i===act?'on':(i<act?'ok':(i>1?'soon':'')))+'"><b>'+(i<act?'✓':x[1])+'</b>'+x[0]+'</span>'; }).join('')+'</div>'; }
+  function rxDate(){ try{ return new Date().toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'short'}); }catch(e){ return ''; } }
+  function rxNotif(hl,btns,red){ return '<div class="hs-ph-n"><div class="hs-ph-nh"><span class="hs-ph-ic">🛡</span>Alerte H‑Sécurité</div><b>Quelqu’un vient d’entrer</b><div'+(red?' class="r"':'')+'>📱 appareil inconnu</div><div><span'+(hl?' class="hl"':'')+'>🌐 autre pays</span></div><div'+(red?' class="r"':'')+'>🕐 14:30</div>'+(btns?'<div class="hs-ph-b"><span class="ok">C’est moi</span><span class="no'+(btns==='press'?' press':'')+'">Bloquer</span></div>':'')+'</div>'; }
+  function rxPhone(inner){ return '<div class="hs-ph"><i class="hs-notch"></i><div class="hs-ph-d">'+rxDate()+'</div><div class="hs-ph-c">14:30</div>'+inner+'<b class="hs-home"></b></div>'; }
+  function rxBank(inner){ return '<div class="hs-ph lt"><i class="hs-notch"></i><div class="hs-ph-app"><h5>💳 Ma banque <small>(exemple)</small></h5>'+inner+'</div><b class="hs-home"></b></div>'; }
+  function rxCard(blocked,tilt){ return '<div class="hs-rxcard'+(blocked?' blk':'')+'"'+(tilt?' style="transform:rotate(-8deg)"':'')+'><i class="hs-rxchip"></i><span class="hs-rxpan">•••• 4821</span><em>CARTE D’EXEMPLE</em>'+(blocked?'<u>🔒</u>':'')+'</div>'; }
+  function rxAdm(rows,extra){ return winB('mon-site.exemple/admin','<div class="hs-adm-h" style="background:#3c4048">Administration</div>'+rows+(extra||''),'width:min(330px,100%)'); }
+  function rxRow(a,b,cls){ return '<div class="hs-row '+(cls||'')+'" style="color:#222;font-weight:700"><span>'+a+'</span><span class="'+(cls==='bad'?'r':'')+'" style="font-family:ui-monospace,monospace;font-weight:600;font-size:12px">'+b+'</span></div>'; }
+  function rxPlug(on){ return '<div class="hs-plug'+(on?' on':'')+'"><span class="cd"></span><span class="pg"></span><span class="gp"></span></div>'; }
+  var RX = [
+    { cap:'Un inconnu vient d’entrer dans l’administration', d:5000, html:function(){ return rxChips(0)+rxPhone(rxNotif(false,false,false))+rxAdm('<div class="hs-row" style="color:#222"><span>Connecté</span><b class="r">un inconnu</b></div><div class="hs-cap" style="text-align:left;padding:2px 12px">Clients</div>'+rxRow('Awa K.','awa@exemple.com')+rxRow('Marc D.','marc@exemple.com')+rxRow('Faux client','x@pirate.exemple','bad')+rxRow('Paiement vers','ton compte'))+'<div class="hs-rxthief"><i></i><b></b></div>'; } },
+    { cap:'Il copie les adresses de tes clients', d:4600, html:function(){ return rxChips(0)+rxPhone(rxNotif(false,false,false))+rxAdm('<div class="hs-row" style="color:#222"><span>Connecté</span><b class="r">un inconnu</b></div>'+rxRow('Awa K.','awa@exemple.com')+rxRow('Marc D.','marc@exemple.com')+rxRow('Faux client','x@pirate.exemple','bad')+rxRow('Paiement vers','ton compte'),'<span class="hs-env" style="animation-delay:.2s">✉</span><span class="hs-env" style="animation-delay:1s">✉</span><span class="hs-env" style="animation-delay:1.8s">✉</span>')+'<div class="hs-rxthief"><i></i><b></b></div>'; } },
+    { cap:'Il détourne l’argent de tes ventes', d:4600, html:function(){ return rxChips(0)+rxPhone(rxNotif(false,false,false))+rxAdm('<div class="hs-row" style="color:#222"><span>Connecté</span><b class="r">un inconnu</b></div>'+rxRow('Awa K.','awa@exemple.com')+rxRow('Marc D.','marc@exemple.com')+rxRow('Faux client','x@pirate.exemple','bad')+rxRow('Paiement vers','<span class="r">un autre compte</span>'),'<span class="hs-coin">€</span>')+'<div class="hs-rxthief"><i></i><b></b></div>'; } },
+    { cap:'Et la connexion vient d’un autre pays', d:5600, html:function(c){ var home=(c.countries||'').split(',')[0].trim()||'Canada'; return rxChips(0)+rxPhone(rxNotif(true,false,false))+'<div style="display:flex;flex-direction:column;gap:10px;width:min(330px,100%)">'+winB('mon-site.exemple/admin','<div style="padding:14px;text-align:center"><b>Mon site</b><div class="hs-cap">Administration</div><div class="hs-fld">admin@exemple.com</div><div class="hs-fld">••••••••••</div><div class="hs-okbtn">Connecté ✓</div></div>','width:100%')+'<div class="hs-pill">🌐 tu vis au <b class="gr">'+esc(home)+'</b></div><div class="hs-pill" style="animation-delay:.9s">🌐 connexion : <b class="r">autre pays</b></div></div>'; } },
+    { cap:'Sous ce message, deux boutons : « C’est moi » ou « Bloquer »', d:5200, html:function(){ return rxChips(0)+rxPhone(rxNotif(true,true,true))+'<div class="hs-dwrap">'+doorHtml(false)+'</div>'; } },
+    { cap:'Sans ton action, la porte reste ouverte', d:5200, html:function(){ return rxChips(0)+rxPhone(rxNotif(true,true,true))+'<div class="hs-dwrap"><div class="hs-red">la porte reste ouverte</div>'+doorHtml(false)+'</div>'; } },
+    { cap:'Tu appuies sur « Bloquer » : le robot coupe la connexion', d:6200, html:function(){ return rxChips(0)+rxPhone(rxNotif(true,'press',true))+'<div class="hs-dwrap"><div class="hs-plugrow">'+rxPlug(true)+doorHtml(true,1.6)+'</div><div class="hs-pill hs-tm" id="hs-rxt">⏱ 0,0 seconde</div></div>'; },
+      on:function(){ var seq=[['0,0',0],['0,3',500],['0,6',900],['0,8',1300],['1,0',1700]]; seq.forEach(function(x){ anim.push(setTimeout(function(){ var t=root.querySelector('#hs-rxt'); if(t) t.textContent='⏱ '+x[0]+' seconde'; },x[1]+400)); }); } },
+    { cap:'Porte fermée en environ une seconde (démonstration)', d:5000, html:function(){ return rxChips(0)+rxPhone(rxNotif(true,'press',true))+'<div class="hs-dwrap"><div class="hs-plugrow">'+rxPlug(true)+'<div class="hs-bigdoor"><div class="hs-dframe"><div class="hs-dleaf" style="transform:none"><i></i><span class="hs-pad">🔒</span></div></div></div></div><div class="hs-pill hs-tm">⏱ 1,0 seconde</div></div>'; } },
+    { cap:'Pense à ta carte : si tu la perds, tu ouvres l’application', d:5200, html:function(){ return rxChips(1)+rxPhone('')+'<div class="hs-rxcardw">'+rxCard(false,true)+'<span class="hs-rxq">?</span></div>'; } },
+    { cap:'Tu appuies sur « Bloquer la carte »', d:5200, html:function(){ return rxChips(1)+rxBank(rxCard(false,false)+'<div class="hs-ok2">Carte active</div><div class="hs-bigbtn">Bloquer la carte</div>')+'<div class="hs-rxcardw">'+rxCard(false,true)+'</div>'; } },
+    { cap:'Et même si quelqu’un l’a en main…', d:4600, html:function(){ return rxChips(1)+rxBank(rxCard(true,false)+'<div class="hs-ok2 r">Carte bloquée</div><div class="hs-bigbtn dis">Carte bloquée ✓</div>')+'<div class="hs-rxcardw">'+rxCard(true,true)+'</div>'; } },
+    { cap:'… plus aucun paiement ne passe', d:5600, html:function(){ return rxChips(1)+rxBank(rxCard(true,false)+'<div class="hs-ok2 r">Carte bloquée</div><div class="hs-bigbtn dis">Carte bloquée ✓</div>')+'<div class="hs-rxcardw" style="flex-direction:column;gap:8px"><div class="hs-rxthief s"><i></i><b></b></div><div class="hs-term"><div class="hs-scr">Refusé ✕</div><div class="hs-keys"><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>'; } },
+    { cap:'Ton site va recevoir le même bouton : Bloquer', d:6200, html:function(){ return rxChips(1)+rxBank(rxCard(true,false)+'<div class="hs-ok2 r">Carte bloquée</div><div class="hs-bigbtn dis">Carte bloquée ✓</div>')+'<div style="display:flex;flex-direction:column;gap:14px;align-items:center">'+rxAdm(rxRow('Prix des articles','79 €')+rxRow('Paiement vers','ton compte')+rxRow('Connectés','1'))+'<div class="hs-bigbtn" style="width:220px">Bloquer</div></div>'; } }
+  ];
+  RX.forEach(function(x){ SC.reflex.push(x); });
 
   var PCHK = [['Connexions des dernières 24 h','ok'],['Appareils connus','ok'],['Mots de passe faibles','warn'],['Sessions anciennes','warn'],['Double vérification','ok'],['Sauvegardes récentes','ok'],['Certificat du site','ok'],['Pages sensibles exposées','ok']];
   SC.patrouille = [
