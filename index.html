@@ -59355,7 +59355,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
         .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok){ var e = new Error(j.error || 'Service indisponible.'); e.status = r.status; throw e; } return j; }); });
     });
   }
-  var ALK = { locked:'Compte verrouillé après trop d’essais', frozen:'Compte gelé', recovery:'Un code de récupération a été utilisé', sensitive:'Modification sensible de votre compte', new_device:'Nouvel appareil connecté' };
+  var ALK = { locked:'Compte verrouillé après trop d’essais', frozen:'Compte gelé', recovery:'Un code de récupération a été utilisé', sensitive:'Modification sensible de votre compte', new_device:'Nouvel appareil connecté', anomaly:'Comportement inhabituel détecté', site_frozen:'Un de vos sites H‑Web a été suspendu par l’administration' };
   var KIND = { unlocked:'Compte débloqué', frozen:'Compte gelé', unfrozen:'Compte dégelé', recovery_used:'Code de récupération utilisé', recovery_fail:'Code de récupération refusé', login_fail:'Mot de passe refusé', login_ok:'Connexion réussie', locked:'Compte verrouillé', blocked:'Connexion refusée (verrouillage)', new_country:'Pays jamais vu', sessions_closed:'Sessions fermées' };
   function fdate(x){ try{ var d = new Date(x); return d.toLocaleDateString('fr-CA')+' '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }catch(e){ return ''; } }
   function realHtml(){
@@ -59408,12 +59408,19 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
 
   /* ===== Centre de sécurité (RÉEL : serveur hsec-center + Supabase) ===== */
   var EP2 = '/.netlify/functions/hsec-center', CC = 'dash', CD = {};
-  var CT = [['dash','Tableau de bord'],['mfa','Double authentification'],['dev','Appareils'],['roles','Rôles'],['inc','Incidents'],['jr','Journal'],['rec','Récupération et gel'],['rep','Rapports'],['plan','Plan d’incident']];
+  var CT = [['dash','Tableau de bord'],['mfa','Double authentification'],['dev','Appareils'],['roles','Rôles'],['inc','Incidents'],['jr','Journal'],['rec','Récupération et gel'],['web','Sites H‑Web'],['rep','Rapports'],['conf','Conformité'],['plan','Plan d’incident']];
   function api2(action, extra){
     return Promise.resolve(typeof window.__hnAiToken === 'function' ? window.__hnAiToken() : null).catch(function(){ return null; }).then(function(t){
       if(!t){ var e0 = new Error('auth'); e0.auth = true; throw e0; }
       return fetch(EP2, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer '+t }, body: JSON.stringify(Object.assign({ action:action }, extra||{})) })
         .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok){ var e = new Error(j.error || 'Service indisponible.'); e.status = r.status; e.mfa = !!j.mfaRequired; e.enroll = !!j.mfaEnrollRequired; throw e; } return j; }); });
+    });
+  }
+  function api3(action, extra){
+    return Promise.resolve(typeof window.__hnAiToken === 'function' ? window.__hnAiToken() : null).catch(function(){ return null; }).then(function(t){
+      if(!t){ var e0 = new Error('auth'); e0.auth = true; throw e0; }
+      return fetch('/.netlify/functions/hweb-publish', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer '+t }, body: JSON.stringify(Object.assign({ action:action }, extra||{})) })
+        .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok){ var e = new Error(j.error || 'Service indisponible.'); e.status = r.status; throw e; } return j; }); });
     });
   }
   function sbCtx(){ return typeof window.__hnAuthCtx === 'function' ? Promise.resolve(window.__hnAuthCtx()).catch(function(){ return null; }) : Promise.resolve(null); }
@@ -59439,7 +59446,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     var t = root.querySelector('.hs-center .hs-ctabs'); if(t) t.outerHTML = ctabs();
     if(!root.querySelector('#hs-c-body')) return;
     setBody('<p class="hint">Chargement…</p>');
-    var f = { dash:cDash, mfa:cMfa, dev:cDev, roles:cRoles, inc:cInc, jr:cJr, rec:cRec, rep:cRep, plan:cPlan }[CC];
+    var f = { dash:cDash, mfa:cMfa, dev:cDev, roles:cRoles, inc:cInc, jr:cJr, rec:cRec, web:cWeb, conf:cConf, rep:cRep, plan:cPlan }[CC];
     Promise.resolve().then(f).catch(function(e){ setBody('<p class="hint">'+esc(cerr(e))+(e && e.status===500 ? ' — vérifiez que supabase-hsec2.sql a été exécuté.' : '')+'</p>'); });
   }
   function cDash(){
@@ -59447,6 +59454,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       var ind = [['Double authentification', i.mfa?'activée':'non activée', i.mfa], ['Session validée (aal2)', i.aal==='aal2'?'oui':'non', i.aal==='aal2'||!i.mfa], ['Codes de récupération restants', String(i.recoveryCodes), i.recoveryCodes>0], ['Mots de passe refusés (24 h)', String(i.failedLogins24h), i.failedLogins24h===0], ['Verrouillages (7 j)', String(i.lockouts7d), i.lockouts7d===0], ['Pays jamais vus (7 j)', String(i.newCountries7d), i.newCountries7d===0], ['Alertes à traiter', String(i.openAlerts), i.openAlerts===0], ['Appareils actifs', String(i.devicesActive), i.devicesActive<=5], ['Incidents ouverts', String(i.openIncidents), i.openIncidents===0], ['Verrouillage après échecs', i.loginProxy?'actif':'inactif', i.loginProxy]];
       setBody('<div class="hs-cscore"><div class="ring" style="background:conic-gradient('+lv[0]+' '+j.score+'%,#e6e8ec 0)"><div><b>'+j.score+'</b><small>/100</small></div></div><div><div class="lv" style="color:'+lv[0]+'">'+lv[1]+'</div><div class="hint">Votre rôle : <b>'+esc(ROLEL[j.role]||j.role)+'</b>'+(i.frozen?' · <b style="color:#c3382c">compte gelé</b>':'')+'</div><div class="hint">Score calculé sur vos indicateurs réels (règles automatiques).</div></div></div>'
         +'<div class="hs-cind">'+ind.map(function(x){ return '<div><span>'+esc(x[0])+'</span><b style="color:'+(x[2]?'#2f7d55':'#c3382c')+'">'+esc(x[1])+'</b></div>'; }).join('')+'</div>'
+        +'<b>Comportements inhabituels détectés</b>'+((j.anomalies||[]).length?'<ul class="hs-crec">'+j.anomalies.map(function(a){ return '<li class="'+(a.sev==='high'?'high':'')+'">'+esc(a.text)+'</li>'; }).join('')+'</ul>':'<p class="hint">Aucun comportement inhabituel détecté (analyse automatique par règles : connexions, appareils, échecs, publications).</p>')
         +'<b>Recommandations personnalisées</b>'+(j.recommendations.length?'<ul class="hs-crec">'+j.recommendations.map(function(r){ return '<li class="'+esc(r.sev)+'">'+esc(r.text)+'</li>'; }).join('')+'</ul>':'<p class="hint">Rien à signaler : bon travail.</p>')
         +'<div class="hs-ctrl"><button data-hsc="ai">✨ Analyse par l’assistant IA</button><span class="hint">Seuls les indicateurs chiffrés ci-dessus sont envoyés à l’IA (ni courriel, ni adresse IP).</span></div><pre id="hs-c-ai" class="hs-cai" hidden></pre>'); });
   }
@@ -59503,6 +59511,28 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
         +'<hr><h4>Débloquer un compte verrouillé ou gelé</h4><p class="hint">Si vous ne pouvez plus vous connecter, ouvrez <b>/recuperation.html</b> et saisissez votre courriel + un code. Chaque code ne sert qu’une fois.</p>'
         +'<h4>Gel d’urgence</h4>'+(i.frozen?'<p style="color:#c3382c"><b>Le compte est gelé.</b></p><div class="hs-ctrl"><button data-hsc="unfreeze">Dégeler le compte</button></div>':'<p class="hint">Ferme <b>toutes</b> les sessions de ce compte et interdit toute nouvelle connexion jusqu’au déblocage par code. Les sessions déjà ouvertes peuvent rester valides jusqu’à environ une heure (durée d’un jeton). Ne touche pas encore les sites H‑Web.</p><div class="hs-ctrl"><button data-hsc="freeze" style="background:#c3382c;color:#fff">Geler mon compte</button></div>'));
     });
+  }
+
+  function cWeb(){
+    return Promise.all([api3('list'), api2('roles').catch(function(){ return { role:'member' }; })]).then(function(r){
+      var mine = r[0].projects || [], staff = ['owner','admin','security'].indexOf(r[1].role) >= 0;
+      var html = '<p class="hint">Chaque site H‑Web a son <b>projet d’hébergement dédié</b>, rattaché à votre compte : aucun autre compte ne peut le publier ni le modifier. Le <b>gel</b> remplace le site par une page « site suspendu » et mémorise la version en ligne pour la rétablir au dégel.</p>'
+        + (mine.length ? mine.map(function(p){ var st = p.frozen ? '<b style="color:#c3382c">gelé'+(p.frozenBy==='staff'?' par l’administration':'')+'</b>' : (p.published ? 'en ligne' : 'non publié');
+          return '<div class="hs-dev"><span>'+esc(p.label||p.projectId)+' · '+st+'</span>'+(p.frozen ? (p.frozenBy==='staff' ? '' : '<button data-hsc="webunfreeze" data-id="'+esc(p.projectId)+'">Dégeler</button>') : '<button data-hsc="webfreeze" data-id="'+esc(p.projectId)+'" style="color:#c3382c">Geler</button>')+'</div>'; }).join('') : '<p class="hint">Aucun site H‑Web rattaché à votre compte.</p>');
+      if(!staff){ setBody(html); return; }
+      return api3('staffList').then(function(j){
+        setBody(html + '<h4>Administration · tous les sites</h4><p class="hint">Réservé à l’administration (double authentification validée). Le propriétaire du site est averti d’un gel.</p>'
+          + ((j.sites||[]).length ? j.sites.map(function(x){ return '<div class="hs-dev"><span>'+esc(x.label||x.projectId)+' · <small>'+esc(String(x.userId).slice(0,8))+'… · '+esc(x.provider)+'</small> · '+(x.frozen?'<b style="color:#c3382c">gelé</b>':'en service')+'</span>'
+            +(x.frozen ? '<button data-hsc="stunfreeze" data-uid="'+esc(x.userId)+'" data-id="'+esc(x.projectId)+'">Dégeler</button>' : '<button data-hsc="stfreeze" data-uid="'+esc(x.userId)+'" data-id="'+esc(x.projectId)+'" style="color:#c3382c">Geler</button>')+'</div>'; }).join('') : '<p class="hint">Aucun site.</p>'));
+      }).catch(function(e){ setBody(html + '<p class="hint">Administration : '+esc(cerr(e))+'</p>'); });
+    });
+  }
+
+  function cConf(){
+    var R = [['Authentification forte (double authentification)','Couvert','Activée, obligatoire pour l’administration (HSEC_ADMIN_MFA=1).'],['Moindre privilège (rôles)','Partiel','Rôles pour les vues H‑Sécurité, pas encore pour toute l’application.'],['Journal d’audit','Partiel','Événements de connexion côté serveur ; modifications sensibles déclarées par l’application.'],['Cloisonnement des données par compte','À tester','Règles de base de données posées sur 69 tables.'],['Isolation des sites H‑Web','Couvert','Un projet d’hébergement dédié par compte ; gel / dégel ; historique.'],['Détection de comportements inhabituels','Partiel','Règles fixes (déplacement, heure, échecs, appareils, publications).'],['Audit de sécurité externe / test d’intrusion','À faire','À confier à un cabinet indépendant.'],['Certification (ISO 27001, SOC 2)','À faire','Préparation de 6 à 12 mois.'],['Résidence des données et contrats fournisseurs','À faire','Vérifier les régions Supabase, Netlify, Cloudflare ; signer les DPA.'],['Procédure légale de déclaration d’incident','À faire','À rédiger ; le module Incidents sert de registre.'],['Sauvegardes testées et continuité','À faire','Restauration à tester.'],['Comptes bancaires des clients','Hors périmètre','H‑Sécurité ne se connecte pas aux banques.']];
+    var col = { 'Couvert':'#2f7d55', 'Partiel':'#d98a1a', 'À tester':'#d98a1a', 'À faire':'#c3382c', 'Hors périmètre':'#667' };
+    setBody('<div class="hs-note" style="background:#fff8e6;border-color:#f0d58a;color:#6b4a00"><b>Ceci n’est pas une certification.</b> Pour des banques et des administrations, il faut des audits, des attestations et des contrats que le logiciel seul ne peut pas fournir. Détail : fichier HSEC-EXIGENCES-BANQUES-ADMINISTRATIONS.md.</div>'
+      + R.map(function(r){ return '<div class="hs-dev"><span><b>'+esc(r[0])+'</b><br><small class="hint">'+esc(r[2])+'</small></span><b style="color:'+col[r[1]]+';white-space:nowrap">'+esc(r[1])+'</b></div>'; }).join(''));
   }
   function csvq(v){ v = String(v==null?'':v); if(/^[=+\-@\t\r]/.test(v)) v = "'"+v; return '"'+v.replace(/"/g,'""')+'"'; }
   function download(name, mime, txt){ var b = new Blob([txt], { type:mime }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500); }
@@ -59574,6 +59604,10 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     if(a==='codesdl' || a==='codesprint'){ var c = (root.querySelector('#hs-c-codes')||{}).__codes||[]; if(a==='codesdl'){ download('helpnaud-codes-recuperation.txt','text/plain','HelpNaud — codes de récupération (usage unique)\nGardez ce fichier hors ligne.\n\n'+c.join('\n')+'\n'); } else { var w = window.open('','_blank'); if(w){ w.document.write('<pre style="font:18px monospace">HelpNaud — codes de récupération\n\n'+c.map(esc).join('\n')+'</pre>'); w.document.close(); w.print(); } } return; }
     if(a==='freeze'){ if(!confirm('Geler le compte ? Toutes vos sessions seront fermées, vous serez déconnecté et ne pourrez revenir qu’avec un code de récupération (/recuperation.html).')) return; api2('freeze', { reason:'Gel demandé depuis H-Sécurité' }).then(function(){ return sbCtx(); }).then(function(x){ return x && x.sb.auth.signOut({ scope:'local' }); }).catch(function(e){ if(e && (e.status===409 || e.mfa || e.enroll)){ cmsg(cerr(e), true); throw e; } }).then(function(){ alert('Compte gelé. Pour revenir : /recuperation.html avec un code de récupération.'); location.reload(); }).catch(function(){}); return; }
     if(a==='unfreeze'){ run(api2('unfreeze'), 'Compte dégelé.'); return; }
+    if(a==='webfreeze'){ var rs = prompt('Motif du gel (facultatif) :') ; if(rs===null) return; if(!confirm('Geler ce site ? Le public verra une page « site suspendu ».')) return; run(api3('freeze', { projectId:id, confirmed:true, reason:rs }), 'Site gelé.'); return; }
+    if(a==='webunfreeze'){ run(api3('unfreeze', { projectId:id, confirmed:true }).then(function(j){ if(j.needsRepublish) cmsg('Dégelé, mais aucune version précédente mémorisée : republiez depuis H‑Web.'); }), 'Site dégelé.'); return; }
+    if(a==='stfreeze'){ var r2 = prompt('Motif du gel (visible dans le journal) :'); if(r2===null) return; if(!confirm('Geler ce site client ?')) return; run(api3('staffFreeze', { userId:el.getAttribute('data-uid'), projectId:id, confirmed:true, reason:r2 }), 'Site gelé.'); return; }
+    if(a==='stunfreeze'){ run(api3('staffUnfreeze', { userId:el.getAttribute('data-uid'), projectId:id, confirmed:true }), 'Site dégelé.'); return; }
     if(a==='repcsv' || a==='reppdf'){ api2('reportData').then(function(d){ if(a==='repcsv') download('rapport-securite-'+new Date().toISOString().slice(0,10)+'.csv','text/csv;charset=utf-8',reportCsv(d)); else reportPrint(d); cmsg('Rapport généré.'); }).catch(function(e){ cmsg(cerr(e), true); }); return; }
     if(a==='plansave'){ var ck = {}; PLAN_STEPS.forEach(function(_,i){ var b = root.querySelector('#hs-p'+i); if(b && b.checked) ck[i] = 1; }); try{ localStorage.setItem(PLAN_K, JSON.stringify({ ck:ck, ct:(root.querySelector('#hs-p-ct')||{}).value, msg:(root.querySelector('#hs-p-msg')||{}).value })); cmsg('Plan enregistré sur cet appareil.'); }catch(e){ cmsg('Enregistrement impossible.', true); } return; }
     if(a==='plancopy'){ var t = (root.querySelector('#hs-p-msg')||{}).value||''; (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){ cmsg('Message copié.'); }).catch(function(){ cmsg('Copie impossible : sélectionnez le texte.', true); }); return; }
@@ -59689,6 +59723,48 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     }).catch(function(){}).then(function(){ busy = false; });
   }
   setTimeout(check, 800); setInterval(check, 3000); window.addEventListener('focus', check);
+  /* Comptes d'administration : double authentification obligatoire (activée côté serveur par HSEC_ADMIN_MFA=1). */
+  function tokP(){ return Promise.resolve(typeof window.__hnAiToken === 'function' ? window.__hnAiToken() : null).catch(function(){ return null; }); }
+  function h(s){ return String(s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); }
+  var admDone = false;
+  function adminCheck(){
+    if(admDone || ov) return;
+    tokP().then(function(tok){
+      if(!tok) return; admDone = true;
+      return fetch('/.netlify/functions/hsec-center', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer '+tok }, body: JSON.stringify({ action:'roles' }) })
+        .then(function(r){ return r.ok ? r.json() : null; }).then(function(j){ if(j && j.mustEnroll) adminEnroll(); });
+    }).catch(function(){ admDone = false; });
+  }
+  function adminEnroll(){
+    if(ov) return;
+    ov = document.createElement('div'); ov.id = 'hn-mfa-gate'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#f3f5f9;display:grid;place-items:center;font-family:system-ui,sans-serif;color:#1c2330;overflow:auto';
+    ov.innerHTML = '<div style="background:#fff;max-width:440px;width:92%;padding:26px;border-radius:14px;box-shadow:0 4px 24px #0002;margin:20px 0"><h2 style="margin:0 0 6px;font-size:21px">🛡 Double authentification obligatoire</h2>'
+      +'<p style="font-size:14px;color:#556">Votre rôle d’administration exige la double authentification. Activez-la maintenant : vous aurez besoin d’une application d’authentification (Google Authenticator, Microsoft Authenticator, Authy…).</p>'
+      +'<div id="hn-ae-body"><button id="hn-ae-go" style="width:100%;padding:11px;border:0;border-radius:8px;background:#1d3b6f;color:#fff;font-size:16px;cursor:pointer">Activer maintenant</button></div>'
+      +'<div id="hn-ae-msg" role="status" style="min-height:20px;margin-top:10px;font-size:14px;color:#c3382c"></div>'
+      +'<p style="font-size:13px;margin:6px 0 0"><a href="#" id="hn-ae-out" style="color:#1d3b6f">Se déconnecter</a></p></div>';
+    document.body.appendChild(ov); document.documentElement.style.overflow = 'hidden';
+    var msg = ov.querySelector('#hn-ae-msg'), body = ov.querySelector('#hn-ae-body');
+    ov.querySelector('#hn-ae-out').addEventListener('click', function(e){ e.preventDefault(); ctx().then(function(x){ return x && x.sb.auth.signOut(); }).catch(function(){}).then(function(){ location.reload(); }); });
+    ov.querySelector('#hn-ae-go').addEventListener('click', function(){
+      msg.textContent = '';
+      ctx().then(function(x){ if(!x || !x.sb) throw new Error('auth'); return x.sb.auth.mfa.enroll({ factorType:'totp', friendlyName:'HelpNaud admin '+Date.now() }).then(function(r){ if(r.error) throw r.error; return { x:x, d:r.data }; }); }).then(function(o){
+        body.innerHTML = '<p style="font-size:14px"><b>1.</b> Scannez ce code avec votre application (ou saisissez la clé) :</p><img alt="QR" src="'+h(o.d.totp.qr_code)+'" style="width:160px;height:160px;background:#fff;display:block;margin:6px auto"><p style="text-align:center"><code>'+h(o.d.totp.secret)+'</code></p><p style="font-size:14px"><b>2.</b> Saisissez le code à 6 chiffres :</p>'
+          +'<input id="hn-ae-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" style="width:100%;box-sizing:border-box;padding:12px;font-size:22px;letter-spacing:.3em;text-align:center;border:1px solid #c9cfda;border-radius:8px"><button id="hn-ae-ok" style="margin-top:12px;width:100%;padding:11px;border:0;border-radius:8px;background:#1d3b6f;color:#fff;font-size:16px;cursor:pointer">Valider et activer</button>';
+        body.querySelector('#hn-ae-ok').addEventListener('click', function(){
+          var code = (body.querySelector('#hn-ae-code').value||'').replace(/\s/g,''); if(!/^\d{6}$/.test(code)){ msg.textContent = 'Code à 6 chiffres requis.'; return; }
+          msg.textContent = '';
+          o.x.sb.auth.mfa.challengeAndVerify({ factorId:o.d.id, code:code }).then(function(r){ if(r.error) throw r.error; return tokP(); }).then(function(tok){
+            if(tok) fetch('/.netlify/functions/hsec-center', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer '+tok }, body: JSON.stringify({ action:'audit', kind:'mfa_enrolled', detail:'Obligatoire (administration)' }) }).catch(function(){});
+            hide(); location.hash = '#hsec-secure'; try{ window.dispatchEvent(new Event('hn-mfa-ok')); }catch(e){}
+            try{ alert('Double authentification activée. Dernière étape importante : générez maintenant vos 10 codes de récupération (H‑Sécurité › Récupération et gel).'); }catch(e){}
+          }).catch(function(){ msg.textContent = 'Code incorrect ou expiré. Réessayez.'; });
+        });
+      }).catch(function(e){ msg.textContent = 'Activation impossible : '+((e && e.message) || 'réessayez')+'. Vérifiez que le TOTP est activé dans Supabase (Authentication › Multi-Factor).'; });
+    });
+  }
+  setTimeout(adminCheck, 4000); window.addEventListener('hn-mfa-ok', function(){ admDone = false; setTimeout(adminCheck, 1500); });
 })();
 </script>
 </body></html>
