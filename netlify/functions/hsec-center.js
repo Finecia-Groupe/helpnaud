@@ -7,6 +7,7 @@
 const crypto = require('crypto');
 const L = require('./stripe-lib.js');
 const G = require('./hsec-guard.js');
+const B = require('./hsec-behavior.js');
 const { GErr, reply, clamp, geo, clientIp, norm, iso, limited, hdr, makeDb, notifyMail, mailInfo } = G.util;
 const h256 = G.h256, eq = L.eq;
 
@@ -136,14 +137,16 @@ async function handle(event, deps) {
   if (action === 'auditList') { const all = b.scope === 'all'; if (all && !staff) throw new GErr(403, 'Réservé aux rôles d’administration.'); if (all) needMfa(true); return reply(200, { audit: await c.auditList(u.id, all) }); }
 
   if (action === 'roles') {
-    if (!staff) return reply(200, { role, roles: [] });
-    return reply(200, { role, roles: (await c.roles()).map(r => ({ userId: r.user_id, role: r.role, label: r.label, since: r.created_at, you: r.user_id === u.id })), envOwner: !!process.env.HSEC_OWNER_EMAIL });
+    const mustEnroll = process.env.HSEC_ADMIN_MFA === '1' && staff && !verified.length;
+    if (!staff) return reply(200, { role, roles: [], mustEnroll: false });
+    return reply(200, { role, roles: (await c.roles()).map(r => ({ userId: r.user_id, role: r.role, label: r.label, since: r.created_at, you: r.user_id === u.id })), envOwner: !!process.env.HSEC_OWNER_EMAIL, mustEnroll, adminMfa: process.env.HSEC_ADMIN_MFA === '1' });
   }
   if (action === 'roleSet') {
     if (role !== 'owner') throw new GErr(403, 'Seul le propriétaire peut gérer les rôles.');
     needMfa(true);
     const email = norm(b.email), nr = String(b.role || ''); if (!ROLES.includes(nr) || !/^[^\s@]+@[^\s@]+$/.test(email)) throw new GErr(400, 'Courriel ou rôle invalide.');
     const tst = await db.settingsByEmail(h256(email)); if (!tst || !tst.user_id) throw new GErr(404, 'Utilisateur inconnu de H‑Sécurité (il doit s’être connecté une fois).');
+    if (nr !== 'member' && !(await factorsOf(tst.user_id)).some(f => f.status === 'verified')) throw new GErr(409, 'Cette personne doit d’abord activer sa double authentification avant de recevoir un rôle d’administration.', { needTargetMfa: true });
     if (tst.user_id === u.id && nr !== 'owner' && !ownerEnv) { const own = (await c.ownersCount()).filter(x => x.user_id !== u.id); if (!own.length) throw new GErr(409, 'Impossible : vous êtes le dernier propriétaire.'); }
     if (nr === 'member') await c.delRole(tst.user_id); else await c.setRole({ user_id: tst.user_id, role: nr, label: mask(email), granted_by: u.id, created_at: iso(Date.now()) });
     await audit('role_change', mask(email) + ' → ' + nr);
@@ -193,10 +196,27 @@ async function handle(event, deps) {
   }
 
   /* Tableau de bord : indicateurs réels → score et niveau de risque */
+  /* Analyse des comportements : crée au plus une alerte par règle et par 24 h. */
+  const behave = async (events, devs) => {
+    try {
+      const now = Date.now();
+      let pubs = []; try { pubs = await rest('GET', 'hweb_publish_log?user_id=eq.' + eq(u.id) + '&created_at=gte.' + eq(iso(now - 864e5)) + '&select=kind,detail,created_at&limit=200'); } catch (_) {}
+      const found = B.analyse({ now, events, devices: devs.map(d => ({ first_seen: d.first_seen })), publishes: pubs || [] });
+      const done = new Set(events.filter(e => e.kind === 'anomaly' && now - Date.parse(e.created_at) < 864e5).map(e => e.detail));
+      for (const a of found) {
+        if (done.has(a.rule)) continue;
+        await db.event({ user_id: u.id, email_hash: eh, ip_hash: ih, country, kind: 'anomaly', detail: a.rule });
+        if (a.sev !== 'low') { await db.alert({ user_id: u.id, kind: 'anomaly', country, acked: false }); if (a.sev === 'high') { const st = await stOf(); await notifyMail(db, fetchImpl, st, u.email, 'anomaly', country, Object.assign(mailInfo(event), { detail: a.text })); } }
+        await audit('anomaly', a.text);
+      }
+      return found;
+    } catch (_) { return []; }
+  };
   const dash = async () => {
     const now = Date.now(), st = await stOf();
     const [f24, l7, n7, al, devs, rec, incs] = await Promise.all([c.cnt(u.id, 'login_fail', now - 864e5), c.cnt(u.id, 'locked', now - 7 * 864e5), c.cnt(u.id, 'new_country', now - 7 * 864e5), c.alertsOpen(u.id), c.devices(u.id), c.recLeft(u.id), c.incidents(u.id, false)]);
     const openInc = incs.filter(i => i.status !== 'resolved'), hot = openInc.filter(i => i.severity === 'high' || i.severity === 'critical');
+    const anomalies = await behave(await c.events(u.id).catch(() => []), devs);
     const mfa = verified.length > 0, devActive = devs.filter(d => !d.revoked).length;
     let score = 100; const recs = [], pen = (n, id, sev, text) => { score -= n; recs.push({ id, sev, text }); };
     if (!mfa) pen(staff ? 35 : 25, 'mfa', 'high', 'Activez la double authentification (application d’authentification) : c’est la protection la plus efficace contre le vol de mot de passe.');
@@ -205,12 +225,13 @@ async function handle(event, deps) {
     if (l7.length) pen(10, 'locked', 'medium', 'Votre compte a été verrouillé cette semaine : vérifiez l’historique des connexions.');
     if (n7.length) pen(10, 'country', 'medium', 'Une connexion depuis un pays jamais vu a eu lieu cette semaine : confirmez ou signalez-la.');
     if (al.length) pen(Math.min(15, al.length * 5), 'alerts', 'high', al.length + ' alerte(s) non traitée(s) : répondez « C’était moi » ou « Ce n’est pas moi ».');
+    if (anomalies.length) pen(Math.min(25, anomalies.reduce((n, a) => n + (B.PENALTY[a.sev] || 0), 0)), 'anomaly', anomalies.some(a => a.sev === 'high') ? 'high' : 'medium', anomalies.map(a => a.text).join(' '));
     if (devActive > 5) pen(5, 'devices', 'low', 'Vous avez ' + devActive + ' appareils actifs : révoquez ceux que vous n’utilisez plus.');
     if (hot.length) pen(10, 'incidents', 'high', hot.length + ' incident(s) grave(s) ouvert(s) : appliquez des mesures correctives et clôturez-les.');
     if (mfa && aal !== 'aal2') recs.push({ id: 'aal', sev: 'low', text: 'Votre session n’a pas encore validé la double authentification : saisissez le code pour débloquer les actions sensibles.' });
     score = Math.max(0, Math.min(100, score));
     const level = score >= 80 ? 'faible' : score >= 60 ? 'moyen' : score >= 40 ? 'élevé' : 'critique';
-    return { score, level, role, indicators: { mfa, aal, recoveryCodes: rec.length, failedLogins24h: f24.length, lockouts7d: l7.length, newCountries7d: n7.length, openAlerts: al.length, devicesActive: devActive, openIncidents: openInc.length, frozen: !!st.frozen, loginProxy: process.env.HSEC_LOGIN_PROXY === '1' }, recommendations: recs };
+    return { score, level, role, indicators: { mfa, aal, recoveryCodes: rec.length, failedLogins24h: f24.length, lockouts7d: l7.length, newCountries7d: n7.length, openAlerts: al.length, devicesActive: devActive, openIncidents: openInc.length, frozen: !!st.frozen, loginProxy: process.env.HSEC_LOGIN_PROXY === '1' }, recommendations: recs, anomalies: anomalies.map(a => ({ rule: a.rule, sev: a.sev, text: a.text })) };
   };
   if (action === 'dashboard') return reply(200, await dash());
   if (action === 'reportData') {
