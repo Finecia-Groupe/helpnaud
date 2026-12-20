@@ -65,24 +65,45 @@ async function stripe(method, path, params) {
 /* Niveau d'assurance (aal1 / aal2) lu dans le jeton : le jeton a déjà été validé par Supabase juste avant. */
 function aalOf(token) { try { return JSON.parse(Buffer.from(String(token).split('.')[1], 'base64').toString('utf8')).aal || 'aal1'; } catch (_) { return 'aal1'; } }
 const _mfaCache = new Map();   // id → { v: a un facteur vérifié ?, t: horodatage } (60 s)
-async function hasVerifiedFactor(id) {
-  const c = _mfaCache.get(id); if (c && Date.now() - c.t < 60000) return c.v;
+async function hasVerifiedFactor(id, fresh) {
+  const c = _mfaCache.get(id); if (!fresh && c && Date.now() - c.t < 60000) return c.v;
   const r = await fetch(SB_URL + '/auth/v1/admin/users/' + encodeURIComponent(id), { headers: { apikey: SB_SECRET, Authorization: 'Bearer ' + SB_SECRET } });
   if (!r.ok) throw new Error('factors ' + r.status);
   const j = await r.json(), v = ((j && j.factors) || []).some(f => f.status === 'verified');
   _mfaCache.set(id, { v, t: Date.now() }); if (_mfaCache.size > 500) _mfaCache.clear();
   return v;
 }
-/* Si HSEC_ENFORCE_MFA=1 : un compte qui a une double authentification vérifiée n'est reconnu que si la session est validée (aal2).
+/* Rôle d'administration (propriétaire / administrateur / sécurité) : courriel HSEC_OWNER_EMAIL ou ligne de hsec_roles. Résultat gardé 60 s. */
+const _staffCache = new Map();
+async function staffRole(u) {
+  const env = String(process.env.HSEC_OWNER_EMAIL || '').trim().toLowerCase();
+  if (env && String(u.email).toLowerCase() === env) return 'owner';
+  const c = _staffCache.get(u.id); if (c && Date.now() - c.t < 60000) return c.v;
+  const rows = await rest('GET', 'hsec_roles?user_id=eq.' + eq(u.id) + '&select=role&limit=1', null);
+  const v = rows && rows[0] && ['owner', 'admin', 'security'].includes(rows[0].role) ? rows[0].role : null;
+  _staffCache.set(u.id, { v, t: Date.now() }); if (_staffCache.size > 500) _staffCache.clear();
+  return v;
+}
+/* HSEC_ENFORCE_MFA=1 : un compte qui a une double authentification vérifiée n'est reconnu que si la session est validée (aal2).
+ * HSEC_ADMIN_MFA=1 : en plus, un compte d'administration SANS double authentification n'est pas reconnu (il doit l'activer : écran dédié).
  * opts.allowAal1 : réservé à H-Sécurité (hsec-center / hsec-guard), qui doit répondre « code requis » plutôt que refuser. */
 async function userFromToken(token, opts) {
   const r = await fetch(SB_URL + '/auth/v1/user', { headers: { apikey: SB_PUB, Authorization: 'Bearer ' + token } });
   if (!r.ok) return null;
   const u = await r.json();
   if (!(u && u.id && u.email)) return null;
-  if (process.env.HSEC_ENFORCE_MFA === '1' && SB_SECRET && !(opts && opts.allowAal1) && aalOf(token) !== 'aal2') {
-    try { if (await hasVerifiedFactor(u.id)) return null; }
-    catch (e) { console.warn('hsec: vérification MFA impossible, accès maintenu', e && e.message); }   // en cas de panne : on ne bloque pas tout le monde
+  const all = process.env.HSEC_ENFORCE_MFA === '1', adm = process.env.HSEC_ADMIN_MFA === '1';
+  if ((all || adm) && SB_SECRET && !(opts && opts.allowAal1)) {
+    try {
+      const isAal2 = aalOf(token) === 'aal2';
+      const staff = adm ? await staffRole(u) : null;
+      if (!isAal2 || staff) {
+        let f = await hasVerifiedFactor(u.id);
+        if (!f && staff) f = await hasVerifiedFactor(u.id, true);   // vient peut-être d'activer sa double authentification
+        if (f && !isAal2 && (all || staff)) return null;
+        if (!f && staff) return null;
+      }
+    } catch (e) { console.warn('hsec: vérification MFA impossible, accès maintenu', e && e.message); }   // en cas de panne : on ne bloque pas tout le monde
   }
   return { id: u.id, email: u.email };
 }
@@ -132,4 +153,4 @@ const isOpsSubscription = sub => !!((sub && sub.metadata && sub.metadata.org_id)
  * Désactivable sans changer le code : variable Netlify STRIPE_REQUIRE_TERMS = 0. */
 const CONSENT = process.env.STRIPE_REQUIRE_TERMS === '0' ? {} : { consent_collection: { terms_of_service: 'required' } };
 
-module.exports = { BASE, baseCredits, baseCents, CONSENT, OPS_PLANS, OPS_LOTS, OPS_KEYS, OPS_MAX_EXTRA_SEATS, opsPlanKey, opsSeatKey, opsCyberKey, opsFromSubscription, isOpsSubscription, SB_URL, SB_PUB, SB_SECRET, SITE, PLANS, INTERVALS, PACKS, INSTITUTION_KEY, ALL_KEYS, planKey, packKey, reply, stripe, userFromToken, rest, rpc, eq, fetchPrices, planFromSubscription };
+module.exports = { staffRole, hasVerifiedFactor, aalOf, BASE, baseCredits, baseCents, CONSENT, OPS_PLANS, OPS_LOTS, OPS_KEYS, OPS_MAX_EXTRA_SEATS, opsPlanKey, opsSeatKey, opsCyberKey, opsFromSubscription, isOpsSubscription, SB_URL, SB_PUB, SB_SECRET, SITE, PLANS, INTERVALS, PACKS, INSTITUTION_KEY, ALL_KEYS, planKey, packKey, reply, stripe, userFromToken, rest, rpc, eq, fetchPrices, planFromSubscription };
