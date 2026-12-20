@@ -71,11 +71,13 @@ function alertMail(kind, country, whenIso, info) {
     frozen: ['Votre compte HelpNaud a été gelé : toutes les sessions ont été fermées et les connexions sont bloquées. Seul un code de récupération permet de le débloquer.', 'compte gelé'],
     recovery: ['Un code de récupération a été utilisé pour débloquer votre compte HelpNaud.', 'code de récupération utilisé'],
     sensitive: ['Une modification sensible a été faite sur votre compte HelpNaud (mot de passe, courriel, double authentification ou codes de récupération).', 'modification sensible du compte'],
-    new_device: ['Un nouvel appareil s’est connecté à votre compte HelpNaud.', 'nouvel appareil']
+    new_device: ['Un nouvel appareil s’est connecté à votre compte HelpNaud.', 'nouvel appareil'],
+    anomaly: ['Un comportement inhabituel a été détecté sur votre compte HelpNaud.', 'comportement inhabituel']
   };
   const what = MSG[kind] ? MSG[kind][0] : 'Une connexion à votre compte HelpNaud a eu lieu depuis un pays que nous n’avions jamais vu : ' + (country || 'inconnu') + '.';
   const subject = 'Alerte de sécurité HelpNaud : ' + (MSG[kind] ? MSG[kind][1] : 'nouveau pays de connexion');
   const rows = [['Quand', (local ? local + ' — ' : '') + when]];
+  if (info.detail) rows.push(['Détail', info.detail]);
   if (info.browser) rows.push(['Navigateur', info.browser]);
   if (info.os) rows.push(['Système', info.os]);
   if (country) rows.push(['Pays', country]);
