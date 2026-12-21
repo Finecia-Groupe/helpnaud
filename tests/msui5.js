@@ -1,0 +1,35 @@
+const {chromium}=require('playwright');
+(async()=>{const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:1000,height:1400}});const m=await ctx.newPage();m.setDefaultTimeout(4000);
+m.on('pageerror',e=>{if(!/Chart|getSession|Failed to fetch/i.test(e.message))console.log('ERR',e.message)});
+m.on('dialog',d=>d.accept());
+let ROLE='owner';const calls=[];
+const site={id:'s1',label:'Boutique',status:'published',slug:'boutique',url:'https://boutique.sites.helpnaud.ai',rev:1,frozen:false,publishedVersionId:1};
+const lim={max_sites:10,max_published:10,max_publishes_month:100,max_versions:50};
+await ctx.route('**/hweb-sites',async r=>{const q=JSON.parse(r.request().postData());calls.push(q.action);let j={};
+ if(q.action==='overview')j={trial:{phase:'exempt'},baseDomain:'sites.helpnaud.ai',emailConfirmed:true,quota:{tier:'professionnel',limits:lim,usage:{sites:1,published:1,publishesMonth:1}},sites:[site],shared:[{id:'s2',label:'Chez Marie',status:'published',role:'editor'}],legacy:[]};
+ else if(q.action==='get')j={role:ROLE,site,versions:[{id:1,created_at:new Date().toISOString(),source:'edit'}],versionId:1,html:'<h1>Bonjour</h1>'};
+ else if(q.action==='domainList')j={domains:[{id:'d1',hostname:'www.exemple.ca',status:'pending',records:[{type:'CNAME',name:'www.exemple.ca',value:'domains.helpnaud.ai'},{type:'TXT',name:'_cf-custom-hostname.www.exemple.ca',value:'abc'}]}],allowed:true,max:5,used:1,siteHasAddress:true};
+ else if(q.action==='memberList')j={members:[{user_id:'u9',email:'marie@x.ca',role:'editor'}],invites:[{id:'i1',email:'jean@x.ca',role:'viewer',expires_at:'2027-01-01'}],allowed:true,max:5};
+ else if(q.action==='memberInvite')j={ok:true,emailed:true};
+ else if(q.action==='quotasGet'||q.action==='trialSettingsGet'||q.action==='trialList'){await r.fulfill({status:403,contentType:'application/json',body:'{"error":"x"}'});return}
+ else j={ok:true,domain:{status:'active'}};
+ await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(j)})});
+await m.goto('http://127.0.0.1:8794/index.html');await m.evaluate(()=>{localStorage.setItem('helpnaud_onboarded','1')});await m.reload();await m.waitForTimeout(1200);
+await m.evaluate(()=>{window.__hnAiToken=()=>Promise.resolve('tok');document.querySelectorAll('.modal-backdrop').forEach(x=>x.remove());document.querySelector('.nav-btn[data-view="hweb"]').click()});await m.waitForTimeout(400);
+await m.evaluate(()=>window.hnMySites.open());await m.waitForTimeout(600);
+const T=()=>m.evaluate(()=>document.getElementById('ms-body').innerText);
+console.log('partagés listés:',/Partagés avec moi/.test(await T())&&/Chez Marie/.test(await T()));
+await m.click('[data-ms="open"][data-id="s1"]');await m.waitForTimeout(700);
+let t=await T();console.log('propriétaire: domaine+collab:',/Domaine personnalisé/.test(t)&&/www\.exemple\.ca/.test(t)&&/domains\.helpnaud\.ai/.test(t)&&/Collaboration/.test(t)&&/marie@x\.ca/.test(t)&&/jean@x\.ca/.test(t));
+await m.fill('#ms-dom-new','www.nouveau.ca');await m.click('[data-ms="dom-add"]');await m.waitForTimeout(400);
+await m.click('[data-ms="dom-check"]');await m.waitForTimeout(400);
+await m.fill('#ms-inv-mail','paul@x.ca');await m.click('[data-ms="inv-send"]');await m.waitForTimeout(400);
+await m.selectOption('[data-ms-role="u9"]','publisher');await m.waitForTimeout(300);
+await m.click('[data-ms="mem-del"]');await m.waitForTimeout(300);
+console.log('actions appelées:',['domainAdd','domainCheck','memberInvite','memberRole','memberRemove'].every(a=>calls.includes(a)));
+for(const role of ['viewer','editor','publisher']){ROLE=role;calls.length=0;await m.evaluate(()=>document.querySelector('[data-ms="back"]').click());await m.waitForTimeout(400);await m.click('[data-ms="open"][data-id="s1"]');await m.waitForTimeout(600);
+ const st=await m.evaluate(()=>{const v=s=>{const e=document.querySelector(s);return !!e&&e.offsetParent!==null};return{dom:!!document.getElementById('ms-dom')&&document.getElementById('ms-dom').innerText.length>0,col:document.getElementById('ms-col').innerText.length>0,rename:v('[data-ms="rename"]'),freeze:v('[data-ms="freeze"]'),pub:v('#ms-pubcard'),save:v('[data-ms="save"]'),ro:document.getElementById('ms-html').readOnly,vdel:v('[data-ms="vdel"]'),leave:v('[data-ms="leave"]')}});
+ console.log(role,JSON.stringify(st),'appels domaine/membres:',calls.some(a=>/domain|member/.test(a)))}
+await m.evaluate(()=>{document.querySelector('[data-ms="close"]').click();location.hash='#hweb-join='+'a'.repeat(30)});await m.waitForTimeout(3600);
+console.log('lien invitation: joinInvite appelé:',calls.includes('joinInvite'),'| hash nettoyé:',await m.evaluate(()=>location.hash===''));
+await b.close()})();
