@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 const L = require('./stripe-lib.js');
 const S = require('./hweb-sanitize.js');
+const T = require('./hweb-trial.js');
 const { reply, eq } = L;
 
 class PErr extends Error { constructor(status, msg, extra) { super(msg); this.status = status; this.extra = extra || {}; } }
@@ -48,6 +49,94 @@ function kvAdapter(fetchImpl) {
 const hits = new Map();   // limite de débit (meilleur effort, par instance) : 120 requêtes / minute / compte
 function limited(uid) { const now = Date.now(), a = (hits.get(uid) || []).filter(t => now - t < 60000); a.push(now); hits.set(uid, a); if (hits.size > 2000) hits.clear(); return a.length > 120; }
 
+/* ---------- fonctions partagées (serveur « Mes sites web » et tâche quotidienne de l'essai) ---------- */
+function makeLib(ctx) {
+  const { rest, kv, rpc, now, logEvt } = ctx;
+  const g = (t, q) => rest('GET', t + '?' + q, null);
+  const isEdge = r => r && typeof r.project_id === 'string' && r.project_id.startsWith('ms-') && !r.netlify_site_id && !r.cloudflare_pages;
+  async function limitsOf(uid) {
+    let tier = 'gratuit';
+    try {
+      const plan = String((await (ctx.planOf ? ctx.planOf(uid) : rpc('hweb_plan_of', { p_uid: uid }))) || 'gratuit');
+      const m = await g('hweb_plan_map', 'hn_plan=eq.' + eq(plan) + '&select=tier&limit=1').catch(() => []);
+      tier = (m && m[0] && m[0].tier) || (FALLBACK[plan] ? plan : 'gratuit');
+    } catch (_) {}
+    let lim = Object.assign({}, FALLBACK[tier] || FALLBACK.gratuit);
+    try { const q = await g('hweb_quotas', 'tier=eq.' + eq(tier) + '&select=*&limit=1'); if (q && q[0]) Object.keys(lim).forEach(k => { if (q[0][k] !== undefined && q[0][k] !== null) lim[k] = q[0][k]; }); } catch (_) {}
+    try { const o = await g('hweb_user_limits', 'user_id=eq.' + eq(uid) + '&select=limits&limit=1'); if (o && o[0] && o[0].limits) Object.keys(lim).forEach(k => { if (o[0].limits[k] !== undefined) lim[k] = o[0].limits[k]; }); } catch (_) {}
+    return Object.assign({ tier }, lim);
+  }
+  async function versionHtml(site, vid) {
+    const q = vid ? 'id=eq.' + eq(vid) + '&' : '';
+    const r = await g('hweb_versions', q + 'site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(site.user_id) + '&select=id,html,created_at&order=id.desc&limit=1');
+    if (!r || !r[0]) throw new PErr(404, 'Version introuvable.');
+    return r[0];
+  }
+  /* exp : date de coupure (ms) inscrite dans la copie en ligne ; le Worker refuse de servir le site après cette date, même si la tâche quotidienne n'a pas tourné. */
+  async function putLive(site, html, badge, vid, exp) {
+    const rec = { h: html, b: badge ? 1 : 0, v: vid || null, t: now() }; if (exp) rec.x = exp;
+    await kv.put('site:' + site.slug, JSON.stringify(rec));
+  }
+  const settings = async () => { try { return T.readSettings(await g('hweb_settings', 'select=key,value')); } catch (_) { return T.readSettings([]); } };
+  const getTrial = async uid => { try { const r = await g('hweb_trial', 'user_id=eq.' + eq(uid) + '&select=*&limit=1'); return r && r[0] || null; } catch (_) { return null; } };
+  /* Situation de l'essai d'un compte. start:true → démarre l'essai à la 1re création d'un site (formule gratuite seulement). */
+  async function trialState(uid, email, lim, start) {
+    const set = await settings();
+    if (lim.tier !== 'gratuit') return { phase: 'exempt', set };
+    if (!set.trial_enabled) return { phase: 'none', set };
+    let row = await getTrial(uid);
+    if (!row) {
+      const own = ((await g('hweb_sites', 'user_id=eq.' + eq(uid) + '&select=project_id,created_at,netlify_site_id,cloudflare_pages&order=created_at&limit=50').catch(() => [])) || []).filter(isEdge);
+      if (!own.length && !start) return { phase: 'not_started', set };
+      const key = T.emailKey(email); let startedAt = own.length ? own[0].created_at : iso(now());
+      if (key) { try { const o = await g('hweb_trial', 'email_key=eq.' + eq(key) + '&select=user_id,started_at&order=started_at&limit=5'); const other = (o || []).find(x => x.user_id !== uid); if (other && Date.parse(other.started_at) < Date.parse(startedAt)) startedAt = other.started_at; } catch (_) {} }   // même courriel normalisé : l'essai ne repart pas à zéro
+      try { const ins = await rest('POST', 'hweb_trial', { user_id: uid, started_at: startedAt, email_key: key }, { Prefer: 'return=representation' }); row = ins && ins[0] || { user_id: uid, started_at: startedAt }; await logEvt({ user_id: uid, project_id: 'trial', kind: 'trial_start', provider: 'edge', detail: null }); }
+      catch (_) { row = await getTrial(uid); }
+      if (!row) return { phase: 'none', set };   // base non migrée : pas de limitation
+    }
+    const st = T.status(now(), Date.parse(row.started_at), row.extended_until ? Date.parse(row.extended_until) : null, set);
+    return Object.assign(st, { set, row });
+  }
+  const blocked = ts => ts && (ts.phase === 'grace' || ts.phase === 'expired');
+  const expOf = ts => ts && (ts.phase === 'active' || ts.phase === 'grace') ? ts.graceEnd : null;
+  /* Met la copie en ligne en accord avec la formule : coupure après la grâce, remise en ligne après abonnement ou prolongation. */
+  async function reconcile(uid, email, mailer) {
+    const lim = await limitsOf(uid), ts = await trialState(uid, email, lim, false), out = { suspended: 0, reactivated: 0, refreshed: 0 };
+    const rows = ((await g('hweb_sites', 'user_id=eq.' + eq(uid) + '&select=*&order=created_at').catch(() => [])) || []).filter(r => isEdge(r) && r.slug);
+    const patch = (site, body) => rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(uid) + (site.rev !== undefined ? '&rev=eq.' + eq(site.rev) : ''), Object.assign({ updated_at: iso(now()) }, site.rev !== undefined ? { rev: Number(site.rev) + 1 } : {}, body), { Prefer: 'return=representation' });
+    const want = expOf(ts), wantIso = want ? iso(want) : null;
+    const badgeFor = r => lim.remove_badge ? (r.live_exp ? false : r.show_badge !== false) : true;   // formule payante : mention retirée ; gratuite : mention obligatoire
+    const lineOk = site => (site.live_exp ? Date.parse(site.live_exp) : null) === (want || null) && (site.show_badge !== false) === badgeFor(site);
+    if (ts.phase === 'expired') {
+      for (const r of rows.filter(r => r.status === 'published')) {
+        const u = await patch(r, { status: 'unpublished', suspended_reason: 'trial', live_exp: null }); if (!u || !u[0]) continue;
+        await kv.del('site:' + r.slug); out.suspended++;
+        await logEvt({ user_id: uid, project_id: r.project_id, kind: 'trial_suspend', provider: 'edge', detail: r.slug });
+      }
+      if (out.suspended && ts.row && !ts.row.suspended_at) { try { await rest('PATCH', 'hweb_trial?user_id=eq.' + eq(uid), { suspended_at: iso(now()) }, { Prefer: 'return=minimal' }); } catch (_) {} }
+      if (out.suspended && mailer) await mailer('suspended', ts);
+      return Object.assign(out, { tier: lim.tier, ts });
+    }
+    // essai actif / en grâce, ou formule payante / propriétaire / essai désactivé : rafraîchir la date de coupure et remettre en ligne
+    let live = rows.filter(r => r.status === 'published').length;
+    for (const r of rows.filter(r => r.status === 'published' && !r.frozen && !lineOk(r))) {
+      const v = await versionHtml(r, r.published_version_id).catch(() => null); if (!v) continue; const sx = S.sanitize(v.html); if (sx.error) continue;
+      const bd = badgeFor(r), u = await patch(r, { live_exp: wantIso, show_badge: bd }); if (!u || !u[0]) continue;
+      await putLive(r, sx.html, bd, v.id, want); out.refreshed++;
+    }
+    for (const r of rows.filter(r => r.status === 'unpublished' && r.suspended_reason === 'trial' && !r.frozen)) {
+      if (live >= lim.max_published || !r.published_version_id) continue;
+      const v = await versionHtml(r, r.published_version_id).catch(() => null); if (!v) continue; const sx = S.sanitize(v.html); if (sx.error) continue;
+      const bd = !lim.remove_badge, u = await patch(r, { status: 'published', suspended_reason: null, live_exp: wantIso, show_badge: bd }); if (!u || !u[0]) continue;
+      await putLive(r, sx.html, bd, v.id, want); live++; out.reactivated++;
+      await logEvt({ user_id: uid, project_id: r.project_id, kind: 'trial_reactivate', provider: 'edge', detail: r.slug });
+    }
+    if (out.reactivated && ts.row && ts.row.suspended_at) { try { await rest('PATCH', 'hweb_trial?user_id=eq.' + eq(uid), { suspended_at: null }, { Prefer: 'return=minimal' }); } catch (_) {} }
+    return Object.assign(out, { tier: lim.tier, ts });
+  }
+  return { g, isEdge, limitsOf, versionHtml, putLive, settings, getTrial, trialState, blocked, expOf, reconcile };
+}
+
 async function handle(event, deps) {
   deps = deps || {};
   const rest = deps.rest || L.rest, userFromToken = deps.userFromToken || L.userFromToken, kv = deps.kv || kvAdapter(deps.fetch), now = deps.now || Date.now;
@@ -68,20 +157,10 @@ async function handle(event, deps) {
   const notifyOwner = deps.notifyOwner || (async (uid, kind) => { try { await rest('POST', 'hsec_alerts', { user_id: uid, kind, acked: false }, { Prefer: 'return=minimal' }); } catch (_) {} });
   const isEdge = r => r && typeof r.project_id === 'string' && r.project_id.startsWith('ms-') && !r.netlify_site_id && !r.cloudflare_pages;
   const MAXSTORE = (Number(process.env.HWEB_MAX_STORAGE_MB) || 200) * 1024 * 1024;
+  const LIB = makeLib({ rest, kv, rpc, now, planOf: deps.planOf, logEvt });
 
   /* ---------- formule, quotas, usage ---------- */
-  async function limitsOf(uid) {
-    let tier = 'gratuit';
-    try {
-      const plan = String((await (deps.planOf ? deps.planOf(uid) : rpc('hweb_plan_of', { p_uid: uid }))) || 'gratuit');
-      const m = await g('hweb_plan_map', 'hn_plan=eq.' + eq(plan) + '&select=tier&limit=1').catch(() => []);
-      tier = (m && m[0] && m[0].tier) || (FALLBACK[plan] ? plan : 'gratuit');
-    } catch (_) {}
-    let lim = Object.assign({}, FALLBACK[tier] || FALLBACK.gratuit);
-    try { const q = await g('hweb_quotas', 'tier=eq.' + eq(tier) + '&select=*&limit=1'); if (q && q[0]) Object.keys(lim).forEach(k => { if (q[0][k] !== undefined && q[0][k] !== null) lim[k] = q[0][k]; }); } catch (_) {}
-    try { const o = await g('hweb_user_limits', 'user_id=eq.' + eq(uid) + '&select=limits&limit=1'); if (o && o[0] && o[0].limits) Object.keys(lim).forEach(k => { if (o[0].limits[k] !== undefined) lim[k] = o[0].limits[k]; }); } catch (_) {}
-    return Object.assign({ tier }, lim);
-  }
+  const { limitsOf, versionHtml } = LIB;
   const userRows = uid => g('hweb_sites', 'user_id=eq.' + eq(uid) + '&select=*&order=created_at');
   async function monthPublishes(uid) {
     const d = new Date(now()), start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
@@ -103,7 +182,7 @@ async function handle(event, deps) {
     if (!(await staffRoleFn(user))) throw new PErr(403, 'Réservé à l’administration de HelpNaud.');
     if (aalFn(token[1]) !== 'aal2' || !(await hasFactor(user.id, true))) throw new PErr(403, 'Validez d’abord votre double authentification (H-Sécurité).');
   }
-  const pub = r => ({ id: r.id, label: r.label || 'Sans titre', status: r.status || 'draft', slug: r.slug || null, url: r.slug && r.status === 'published' ? siteUrl(r.slug) : null, publishedAt: r.published_at || null, publishedVersionId: r.published_version_id || null, frozen: !!r.frozen, frozenBy: r.frozen ? (r.frozen_by || 'owner') : null, createdAt: r.created_at, updatedAt: r.updated_at || r.created_at, rev: Number(r.rev) || 1 });
+  const pub = r => ({ id: r.id, label: r.label || 'Sans titre', status: r.status || 'draft', slug: r.slug || null, url: r.slug && r.status === 'published' ? siteUrl(r.slug) : null, publishedAt: r.published_at || null, publishedVersionId: r.published_version_id || null, frozen: !!r.frozen, frozenBy: r.frozen ? (r.frozen_by || 'owner') : null, createdAt: r.created_at, updatedAt: r.updated_at || r.created_at, rev: Number(r.rev) || 1, suspendedReason: r.suspended_reason || null });
   const cleanLabel = v => { const s = String(v == null ? '' : v).replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 80); if (!s) throw new PErr(400, 'Donnez un nom à votre site.'); return s; };
 
   /* Contrôle de révision atomique : un seul enregistrement gagne si deux appareils partent de la même révision. */
@@ -129,26 +208,21 @@ async function handle(event, deps) {
     for (const o of (list || [])) { if (extra <= 0) break; if (o.id === v.id || o.id === site.published_version_id) continue; await rest('DELETE', 'hweb_versions?id=eq.' + eq(o.id) + '&site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), undefined, { Prefer: 'return=minimal' }); extra--; }
     return v.id;
   }
-  async function versionHtml(site, vid) {
-    const q = vid ? 'id=eq.' + eq(vid) + '&' : '';
-    const r = await g('hweb_versions', q + 'site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(site.user_id) + '&select=id,html,created_at&order=id.desc&limit=1');
-    if (!r || !r[0]) throw new PErr(404, 'Version introuvable.');
-    return r[0];
-  }
   async function slugFree(slug, ownId) { const r = await g('hweb_sites', 'slug=eq.' + eq(slug) + '&select=id&limit=1'); return !(r && r[0]) || r[0].id === ownId; }
   async function suggestions(base, ownId) {
     const out = [], tries = [base + '-2', base + '-3', base + '-' + crypto.randomBytes(2).toString('hex'), base + '-site'];
     for (const t of tries) { const s = t.slice(0, 40).replace(/-+$/, ''); if (!S.slugProblem(s, false) && await slugFree(s, ownId)) out.push(s); if (out.length >= 3) break; }
     return out;
   }
-  async function putLive(site, html, badge, vid) {
-    await kv.put('site:' + site.slug, JSON.stringify({ h: html, b: badge ? 1 : 0, v: vid || null, t: now() }));
-  }
+  const putLive = LIB.putLive;
   async function publishSite(site, opts) {
     const expect = wantRev({ rev: opts.rev }, site, false);
     if (!user.confirmed) throw new PErr(403, 'Confirmez d’abord votre adresse courriel (lien reçu à l’inscription) pour publier.');
     if (site.frozen) { await logEvt({ user_id: site.user_id, project_id: site.project_id, kind: 'refused', provider: 'edge', detail: 'site gelé' }); throw new PErr(423, site.frozen_by === 'staff' ? 'Ce site est suspendu par l’administration de HelpNaud. Contactez le support.' : 'Ce site est gelé. Dégelez-le dans H-Sécurité avant de republier.', { frozen: true }); }
     const lim = await limitsOf(user.id), rows = await userRows(user.id), use = await usageOf(user.id, rows), staff = !!(await staffRoleFn(user));
+    const ts = await LIB.trialState(user.id, user.email, lim, false);
+    if (LIB.blocked(ts)) { await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'refused', provider: 'edge', detail: 'essai terminé' }); throw new PErr(403, 'Votre période Découverte est terminée. Choisissez un abonnement HelpNaud admissible pour publier ou mettre à jour votre site en ligne (vos sites et leurs versions sont conservés).', { trial: ts.phase }); }
+    const exp = LIB.expOf(ts);
     if (site.status !== 'published' && use.published >= lim.max_published) throw new PErr(403, 'Votre formule permet ' + lim.max_published + ' site(s) publié(s) en même temps. Dépubliez un site ou changez de formule.', { quota: 'published', limit: lim.max_published });
     if (use.publishesMonth >= lim.max_publishes_month) { await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'refused', provider: 'edge', detail: 'quota' }); throw new PErr(429, 'Limite de publications du mois atteinte (' + lim.max_publishes_month + ').', { quota: 'month', limit: lim.max_publishes_month }); }
     let slug = site.slug;
@@ -164,8 +238,8 @@ async function handle(event, deps) {
     if (s.error) throw new PErr(400, s.error);
     const badge = !lim.remove_badge || opts.keepBadge === true;
     const before = { status: site.status || 'draft', published_version_id: site.published_version_id || null, published_at: site.published_at || null, show_badge: site.show_badge };
-    await bump(site, expect, { status: 'published', published_version_id: v.id, published_at: iso(now()), show_badge: badge });   // conflit détecté AVANT toute mise en ligne
-    try { await putLive(site, s.html, badge, v.id); }
+    await bump(site, expect, { status: 'published', suspended_reason: null, published_version_id: v.id, published_at: iso(now()), show_badge: badge, live_exp: exp ? iso(exp) : null });   // conflit détecté AVANT toute mise en ligne
+    try { await putLive(site, s.html, badge, v.id, exp); }
     catch (e) { await rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), before, { Prefer: 'return=minimal' }).catch(() => {}); throw e; }
     await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'publish', provider: 'edge', detail: slug });
     return { url: siteUrl(slug), slug, versionId: v.id, rev: Number(site.rev) || undefined };
@@ -173,11 +247,17 @@ async function handle(event, deps) {
 
   /* ---------- actions ---------- */
   if (action === 'overview') {
+    let rc = null; try { rc = await LIB.reconcile(user.id, user.email); } catch (_) {}
     const rows = await userRows(user.id), lim = await limitsOf(user.id), use = await usageOf(user.id, rows);
-    return reply(200, { baseDomain: baseDomain(), quota: { tier: lim.tier, limits: lim, usage: use }, sites: rows.filter(isEdge).map(pub), legacy: rows.filter(r => !isEdge(r) && (r.netlify_site_id || r.cloudflare_pages)).map(r => ({ projectId: r.project_id, label: r.label || null, frozen: !!r.frozen })), emailConfirmed: !!user.confirmed });
+    const ts = rc && rc.ts ? rc.ts : await LIB.trialState(user.id, user.email, lim, false);
+    const trial = { phase: ts.phase, enabled: !!(ts.set && ts.set.trial_enabled), trialDays: ts.set ? ts.set.trial_days : 30, graceDays: ts.set ? ts.set.grace_days : 7 };
+    if (ts.expiry) Object.assign(trial, { startedAt: iso(ts.startedMs), expiry: iso(ts.expiry), graceEnd: iso(ts.graceEnd), retentionEnd: iso(ts.retentionEnd), daysLeft: ts.daysLeft, graceDaysLeft: ts.graceDaysLeft, retentionDaysLeft: ts.retentionDaysLeft });
+    return reply(200, { trial, baseDomain: baseDomain(), quota: { tier: lim.tier, limits: lim, usage: use }, sites: rows.filter(isEdge).map(pub), legacy: rows.filter(r => !isEdge(r) && (r.netlify_site_id || r.cloudflare_pages)).map(r => ({ projectId: r.project_id, label: r.label || null, frozen: !!r.frozen })), emailConfirmed: !!user.confirmed });
   }
   if (action === 'create') {
     const label = cleanLabel(cmd.label), lim = await limitsOf(user.id), use = await usageOf(user.id);
+    const ts = await LIB.trialState(user.id, user.email, lim, true);
+    if (LIB.blocked(ts)) throw new PErr(403, 'Votre période Découverte est terminée. Choisissez un abonnement HelpNaud admissible pour créer de nouveaux sites (vos sites existants sont conservés).', { trial: ts.phase });
     if (use.sites >= lim.max_sites) throw new PErr(403, 'Votre formule permet ' + lim.max_sites + ' site(s). Supprimez un site ou changez de formule.', { quota: 'sites', limit: lim.max_sites });
     let html, source = 'blank', notes = [];
     if (typeof cmd.html === 'string' && cmd.html.trim()) {
@@ -219,7 +299,7 @@ async function handle(event, deps) {
     const site = await mySite(cmd.id); if (cmd.confirmed !== true) throw new PErr(400, 'Confirmez l’opération.');
     if (site.frozen) throw new PErr(423, 'Ce site est gelé : dégelez-le d’abord.');
     const expect = wantRev(cmd, site, false);
-    await bump(site, expect, { status: 'unpublished' });
+    await bump(site, expect, { status: 'unpublished', live_exp: null });
     if (site.slug) await kv.del('site:' + site.slug);
     await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'unpublish', provider: 'edge', detail: site.slug || null });
     return reply(200, { ok: true, rev: Number(site.rev) || undefined });
@@ -261,7 +341,9 @@ async function handle(event, deps) {
     if (row.frozen_by === 'staff' && by !== 'staff') throw new PErr(403, 'Ce site a été suspendu par l’administration de HelpNaud. Contactez le support pour le rétablir.');
     if (row.slug && row.status === 'published') {
       const v = await versionHtml(row, row.published_version_id), s = S.sanitize(v.html); if (s.error) throw new PErr(400, s.error);
-      await putLive(row, s.html, row.show_badge !== false, v.id);
+      const lim2 = await limitsOf(row.user_id), ts2 = await LIB.trialState(row.user_id, null, lim2, false);
+      if (LIB.blocked(ts2)) { await rest('PATCH', 'hweb_sites?id=eq.' + eq(row.id) + '&user_id=eq.' + eq(row.user_id), { status: 'unpublished', suspended_reason: 'trial', live_exp: null }, { Prefer: 'return=minimal' }); await kv.del('site:' + row.slug); }
+      else await putLive(row, s.html, row.show_badge !== false, v.id, LIB.expOf(ts2));
     }
     await rest('PATCH', 'hweb_sites?id=eq.' + eq(row.id) + '&user_id=eq.' + eq(row.user_id), { frozen: false, frozen_at: null, frozen_by: null, frozen_reason: null }, { Prefer: 'return=minimal' });
     await logEvt({ user_id: row.user_id, project_id: row.project_id, kind: 'unfreeze', provider: 'edge', detail: by });
@@ -273,7 +355,7 @@ async function handle(event, deps) {
   }
 
   /* ---------- administration HelpNaud (rôle + double authentification validée) ---------- */
-  if (/^(staff|quotas|userLimit|planMap)/.test(action)) {
+  if (/^(staff|quotas|userLimit|planMap|trial)/.test(action)) {
     await requireStaff();
     if (action === 'staffList') {
       const rows = (await g('hweb_sites', 'select=*&order=created_at.desc&limit=500')).filter(isEdge);
@@ -304,6 +386,32 @@ async function handle(event, deps) {
       await logEvt({ user_id: cmd.userId, project_id: 'admin', kind: 'quota', provider: null, detail: 'dérogation par ' + user.id.slice(0, 8) });
       return reply(200, { ok: true });
     }
+    if (action === 'trialSettingsGet') return reply(200, { settings: await LIB.settings(), defaults: T.DEFAULTS });
+    if (action === 'trialSettingsSet') {
+      const chk = T.checkSetting(String(cmd.key || ''), cmd.value); if (!chk) throw new PErr(400, 'Réglage ou valeur invalide.');
+      await rest('POST', 'hweb_settings?on_conflict=key', { key: cmd.key, value: chk.ok, updated_at: iso(now()) }, { Prefer: 'resolution=merge-duplicates,return=minimal' });
+      await logEvt({ user_id: user.id, project_id: 'admin', kind: 'settings', provider: null, detail: cmd.key + '=' + JSON.stringify(chk.ok) });
+      return reply(200, { ok: true, settings: await LIB.settings() });
+    }
+    if (action === 'trialExtend') {
+      if (typeof cmd.userId !== 'string' || !UUID.test(cmd.userId)) throw new PErr(400, 'Compte invalide.');
+      const days = Number(cmd.days); if (!Number.isInteger(days) || days < 1 || days > 365) throw new PErr(400, 'Durée invalide (1 à 365 jours).');
+      const lim = await limitsOf(cmd.userId), ts = await LIB.trialState(cmd.userId, null, lim, false);
+      if (!ts.expiry) throw new PErr(404, 'Aucun essai en cours pour ce compte.');
+      const until = Math.max(now(), ts.expiry) + days * T.DAY;
+      await rest('PATCH', 'hweb_trial?user_id=eq.' + eq(cmd.userId), { extended_until: iso(until), suspended_at: null, reminders: {} }, { Prefer: 'return=minimal' });
+      await logEvt({ user_id: cmd.userId, project_id: 'admin', kind: 'trial_extend', provider: null, detail: days + ' j par ' + user.id.slice(0, 8) });
+      const rc = await LIB.reconcile(cmd.userId, null).catch(() => ({}));
+      return reply(200, { ok: true, extendedUntil: iso(until), reactivated: rc.reactivated || 0 });
+    }
+    if (action === 'trialList') {
+      const all = (await g('hweb_trial', 'select=user_id,started_at,extended_until,suspended_at&order=started_at.desc&limit=2000')) || [], set = await LIB.settings(), counts = { active: 0, grace: 0, expired: 0 };
+      const rowsOut = [];
+      for (const r of all) { const st = T.status(now(), Date.parse(r.started_at), r.extended_until ? Date.parse(r.extended_until) : null, set); if (counts[st.phase] !== undefined) counts[st.phase]++; if (rowsOut.length < 100) rowsOut.push({ userId: r.user_id, startedAt: r.started_at, phase: st.phase, daysLeft: st.daysLeft, expiry: st.expiry ? iso(st.expiry) : null, suspended: !!r.suspended_at }); }
+      let converted = 0;   // échantillon des 100 plus récents : comptes d'essai passés à une formule payante
+      for (const r of rowsOut) { const lim = await limitsOf(r.userId); r.tier = lim.tier; if (lim.tier !== 'gratuit' && lim.tier !== 'proprietaire') converted++; }
+      return reply(200, { total: all.length, counts, converted, sampled: rowsOut.length, rows: rowsOut, settings: set });
+    }
     if (action === 'planMapSet') {
       const p = String(cmd.hnPlan || ''), t = String(cmd.tier || ''); if (!/^[a-z_]{3,30}$/.test(p) || !/^[a-z]{3,20}$/.test(t)) throw new PErr(400, 'Valeur invalide.');
       await rest('POST', 'hweb_plan_map?on_conflict=hn_plan', { hn_plan: p, tier: t }, { Prefer: 'resolution=merge-duplicates,return=minimal' });
@@ -312,7 +420,7 @@ async function handle(event, deps) {
   }
   throw new PErr(400, 'Action inconnue.');
 }
-exports.handle = handle; exports.PErr = PErr; exports.kvAdapter = kvAdapter; exports.FALLBACK = FALLBACK;
+exports.handle = handle; exports.PErr = PErr; exports.kvAdapter = kvAdapter; exports.FALLBACK = FALLBACK; exports.makeLib = makeLib;
 exports.handler = async event => {
   try { return await handle(event); }
   catch (e) { return reply(e.status || 500, Object.assign({ error: e.status ? e.message : 'Erreur du serveur.' }, e.extra || {})); }
