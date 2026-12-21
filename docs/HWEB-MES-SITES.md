@@ -55,6 +55,12 @@ Le Worker envoie `Content-Security-Policy: sandbox allow-popups allow-popups-to-
 - **Navigation multipage : non prise en charge** — le Worker ne sert que `/` et `/index.html`. Les liens vers d'autres pages affichent « Page introuvable ». Les ancres `#section` fonctionnent.
 - Les liens et images pointant vers un autre site restent possibles (`https:`) ; seuls les scripts sont interdits.
 
+## Noms protégés
+Refusés aux clients (le propriétaire/administrateur peut les utiliser) : tout nom qui contient `helpnaud`, `aidenaud`, `gofes` (donc gofes-app, gofesapps…), `fineciagroup`, `groupefinecia` ou `finecia`, avec ou sans tirets (`help-naud`, `groupe-finecia`) ; `naud` seul (ou comme mot isolé : `naud-shop`). Les noms courants qui contiennent « naud » dans un autre mot (`arnaud-plomberie`, `renaud-auto`) restent permis. S'ajoutent les mots réservés (www, admin, api, login…), les marques et les organismes. La liste est dans `hweb-sanitize.js` (`SENS_LONG`, `SENS_TOKEN`, `RESERVED`).
+
+## Où se trouve « Mes sites web »
+Sur **helpnaud.ai/Web** (page H‑Web) : bouton « 📁 Mes sites web » dans l'encadré du haut, et à côté de « 🚀 Publier » après une génération. Liens directs : `…/#mes-sites`. Dans l'application complète : même page H‑Web.
+
 ## Règles appliquées
 | Règle | Où |
 |---|---|
