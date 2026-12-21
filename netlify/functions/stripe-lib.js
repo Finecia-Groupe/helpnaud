@@ -105,7 +105,7 @@ async function userFromToken(token, opts) {
       }
     } catch (e) { console.warn('hsec: vérification MFA impossible, accès maintenu', e && e.message); }   // en cas de panne : on ne bloque pas tout le monde
   }
-  return { id: u.id, email: u.email };
+  return { id: u.id, email: u.email, confirmed: !!(u.email_confirmed_at || u.confirmed_at) };
 }
 async function rest(method, path, body, extra) {
   const r = await fetch(SB_URL + '/rest/v1/' + path, { method, headers: Object.assign({ apikey: SB_SECRET, Authorization: 'Bearer ' + SB_SECRET, 'Content-Type': 'application/json' }, extra || {}), body: body == null ? undefined : JSON.stringify(body) });
