@@ -4407,7 +4407,8 @@
         <h2 style="margin:0 0 6px;">Deux façons de travailler avec H-Web</h2>
         <p style="margin:0 0 8px;"><b>1. Dans l’application HelpNaud</b> : restez dans votre espace de travail et ouvrez H-Web depuis le menu, avec vos conversations, vos dossiers et votre forfait.</p>
         <p style="margin:0 0 8px;"><b>2. Sur la page dédiée</b> <a href="https://helpnaud.ai/Web" target="_blank" rel="noopener">helpnaud.ai/Web</a> : une page réservée à H-Web, pour créer un site rapidement, sans le reste de l’application. Même compte, même forfait, même crédit IA.</p>
-        <p class="hint" style="margin:0;">🏗️ <b>À venir sur helpnaud.ai/Web</b> : héberger, loger et sauvegarder les sites de vos entreprises directement dans l’interface web de HelpNaud (« Mes sites »), au lieu de les télécharger puis les héberger ailleurs. Cette fonction est en préparation ; elle sera annoncée dans les notes de version.</p>
+        <p class="hint" style="margin:0 0 8px;">📁 <b>Mes sites web</b> : créez, enregistrez, modifiez, publiez et gérez vos sites directement dans HelpNaud, avec leurs versions successives et une adresse <b>votre-nom.sites.helpnaud.ai</b>, sans autre fournisseur d’hébergement. Période Découverte gratuite, puis abonnement HelpNaud admissible pour garder le site en ligne.</p>
+        <button class="btn primary" id="hweb-mysites-card" type="button">📁 Mes sites web</button>
       </div>
 
       <div class="card cowork-panel" id="hweb-panel">
@@ -59978,6 +59979,10 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   }
   addBtn(); setTimeout(addBtn, 1800);
   window.hnMySites = { open:open };
+  /* bouton toujours visible dans la page H-Web (helpnaud.ai/Web) + liens directs #mes-sites / #hweb-sites (courriels de l’essai) */
+  document.addEventListener('click', function(e){ var t = e.target.closest && e.target.closest('#hweb-mysites-card'); if(t){ e.preventDefault(); open(); } });
+  function fromHash(){ if(!/^#(mes-sites|hweb-sites)$/i.test(location.hash)) return; var nb = document.querySelector('.nav-btn[data-view="hweb"]'); if(nb) nb.click(); setTimeout(open, 900); try{ history.replaceState(null, '', location.pathname + location.search); }catch(_){} }
+  setTimeout(fromHash, 1500); window.addEventListener('hashchange', fromHash);
 })();
 </script>
 </body></html>
