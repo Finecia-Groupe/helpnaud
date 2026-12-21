@@ -1,0 +1,14 @@
+import assert from 'assert';
+import W from '/tmp/out/cloudflare-worker/sites-worker.js';
+const kv={s:{'site:boutique':JSON.stringify({h:'<!doctype html><html><body>Hi</body></html>',b:1}),'site:nobadge':JSON.stringify({h:'<p>x</p>',b:0}),'host:mon-domaine.ca':'boutique'},get:async k=>kv.s[k]??null};
+const env={SITES:kv,BASE_DOMAIN:'sites.helpnaud.ai'};
+const f=(u,m)=>W.fetch(new Request(u,{method:m||'GET'}),env);
+let r=await f('https://boutique.sites.helpnaud.ai/');assert.equal(r.status,200);let t=await r.text();assert(/Créé avec HelpNaud/.test(t));assert(/default-src 'none'/.test(r.headers.get('content-security-policy')));assert.equal(r.headers.get('x-content-type-options'),'nosniff');
+r=await f('https://nobadge.sites.helpnaud.ai/index.html');t=await r.text();assert(!/Créé avec/.test(t));
+r=await f('https://inconnu.sites.helpnaud.ai/');assert.equal(r.status,404);
+r=await f('https://boutique.sites.helpnaud.ai/autre');assert.equal(r.status,404);
+r=await f('https://boutique.sites.helpnaud.ai/',"POST");assert.equal(r.status,405);
+r=await f('https://mon-domaine.ca/');assert.equal(r.status,200);
+r=await f('https://evil.example/');assert.equal(r.status,404);
+r=await f('https://..sites.helpnaud.ai/');assert.equal(r.status,404);
+console.log('Worker OK');
