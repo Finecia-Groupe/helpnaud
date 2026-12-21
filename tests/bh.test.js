@@ -1,0 +1,20 @@
+const assert=require('assert');const {analyse}=require('/tmp/out/netlify/functions/hsec-behavior.js');
+const now=Date.parse('2026-12-20T18:00:00Z'),iso=ms=>new Date(ms).toISOString(),H=3600000;
+const ok=(ms,c)=>({kind:'login_ok',country:c||'Canada',created_at:iso(ms)}),fl=ms=>({kind:'login_fail',country:'Canada',created_at:iso(ms)});
+const rules=a=>a.map(x=>x.rule).sort().join(',');
+assert.equal(rules(analyse({now,events:[ok(now-30*H),ok(now-5*H)]})),'', 'usage normal : rien');
+assert.equal(rules(analyse({now,events:[ok(now-4*H,'Canada'),ok(now-2*H,'Chine')]})),'travel');
+assert.equal(rules(analyse({now,events:[ok(now-10*H,'Canada'),ok(now-2*H,'Chine')]})),'','plus de 3 h : normal');
+assert.equal(rules(analyse({now,events:[fl(now-50*60000),fl(now-40*60000),fl(now-30*60000),fl(now-20*60000),fl(now-10*60000),ok(now-5*60000)]})),'afterfails');
+// heure inhabituelle : 30 connexions habituelles à 14 h UTC, puis une à 3 h UTC
+const base=Date.parse('2026-11-01T14:10:00Z'),hist=[];for(let i=0;i<30;i++)hist.push(ok(base+i*864e5));
+const night=Date.parse('2026-12-20T03:00:00Z');assert.equal(rules(analyse({now:night+H,events:hist.concat([ok(night)])})),'hour');
+assert.equal(rules(analyse({now:Date.parse('2026-12-20T14:30:00Z'),events:hist.concat([ok(Date.parse('2026-12-20T14:05:00Z'))])})),'','heure habituelle : rien');
+assert.equal(rules(analyse({now,events:hist.slice(0,5).concat([ok(night)]) ,})),'','pas assez d’historique : pas de règle horaire');
+assert.equal(rules(analyse({now,devices:[1,2,3].map(i=>({first_seen:iso(now-i*H)}))})),'devices');
+assert.equal(analyse({now,devices:[1,2,3,4,5].map(i=>({first_seen:iso(now-i*H)}))})[0].sev,'high');
+assert.equal(rules(analyse({now,events:Array.from({length:10},(_,i)=>fl(now-i*H))})),'failspike');
+assert.equal(rules(analyse({now,publishes:Array.from({length:15},(_,i)=>({kind:'publish',created_at:iso(now-i*60000)}))})),'pubburst');
+assert.equal(rules(analyse({now,publishes:[{kind:'refused',detail:'quota',created_at:iso(now-H)}]})),'pubquota');
+assert.deepEqual(analyse({}),[],'entrée vide');
+console.log('comportements OK');
