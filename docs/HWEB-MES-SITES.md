@@ -90,8 +90,37 @@ Sur **helpnaud.ai/Web** (page H‑Web) : bouton « 📁 Mes sites web » dans l'
 10. **Quotas admin** : modifier une valeur → s’applique à la prochaine action, sans redéploiement ; une ligne apparaît dans `hweb_publish_log` (kind `quota`).
 11. **Compte sans courriel confirmé** : la publication est refusée.
 
+## Domaines personnalisés (Cloudflare for SaaS) — état : programmé + testé sur simulation, PAS en production
+**Fonctionnement.** Le client (formule avec domaine, site déjà publié) saisit `www.sondomaine.com` dans « Domaine personnalisé ». Le serveur valide le nom (refuse `helpnaud.ai` et sous-domaines, hôtes partagés comme `pages.dev`/`netlify.app`, adresses IP, jokers, noms de marque), crée un *Custom Hostname* chez Cloudflare (validation TXT, certificat DV, renouvellement automatique par Cloudflare), enregistre la ligne dans `hweb_domains` et affiche les enregistrements DNS à créer. Un domaine = un compte = un site (index unique). Dès que Cloudflare annonce « active », la tâche planifiée `hweb-domains-cron` (toutes les 15 min) ou le bouton « Vérifier » écrit `host:<domaine>` → slug dans KV ; le Worker sert alors le site. Suppression du domaine ou du site : retrait chez Cloudflare + KV.
+
+**Ce que VOUS devez faire (rien n’est souscrit à votre place).**
+1. Cloudflare → zone `helpnaud.ai` → SSL/TLS → **Custom Hostnames** : activer le service. Les 100 premiers noms d’hôtes sont gratuits sur les formules Free/Pro/Business, puis ~0,10 $ US par nom supplémentaire (à confirmer sur votre tableau de bord avant d’activer ; vérifiez si une carte de paiement est exigée). **Je n’ai rien activé ni payé.**
+2. DNS : créer un enregistrement **proxifié** (nuage orange) `domains.helpnaud.ai` de type `AAAA` valeur `100::` (origine fictive), puis le désigner comme « Fallback Origin » dans Custom Hostnames.
+3. Worker : pour que le Worker reçoive les domaines clients, ajouter la route `*/*` (zone helpnaud.ai) → `helpnaud-sites-worker`. Cette route attrape aussi le site principal : le nouveau Worker laisse passer `helpnaud.ai` et `www.helpnaud.ai` (variable optionnelle `PASSTHROUGH_HOSTS`). **Vérifiez immédiatement que https://helpnaud.ai fonctionne après l’ajout de la route**, sinon retirez-la. Ajoutez aussi, par prudence, des routes « Worker : aucun » pour `helpnaud.ai/*` et `www.helpnaud.ai/*`, et toute autre sous-domaine de service (api, mail…) que vous utilisez.
+4. Jeton API Cloudflare dédié (permission **SSL et certificats : modifier**, limité à la zone helpnaud.ai). Variables Netlify (noms seulement, jamais dans un fichier) : `HWEB_CF_SAAS_TOKEN`, `HWEB_CF_ZONE_ID` (ID de zone, 32 caractères), `HWEB_CNAME_TARGET` (= `domains.helpnaud.ai`).
+5. Sans ces variables, l’ajout d’un domaine répond « service non configuré » (503) et rien d’autre ne casse.
+
+**HTTPS de `nom.sites.helpnaud.ai`.** Le certificat Universal SSL gratuit de Cloudflare ne couvre que `helpnaud.ai` et `*.helpnaud.ai`, **pas** `*.sites.helpnaud.ai` (deux niveaux). `demo.sites.helpnaud.ai` fonctionne selon vos essais, mais testez un second nom (publier un site `essai-https`). Si le navigateur affiche une erreur de certificat, deux solutions : (a) Advanced Certificate Manager (payant, ~10 $/mois — **à votre autorisation seulement**) avec `*.sites.helpnaud.ai`; (b) passer à un seul niveau (`nom-sites.helpnaud.ai` ou domaine dédié), ce qui demande de changer `BASE_DOMAIN`.
+
+## Collaboration — état : programmée + testée sur simulation, PAS en production
+Rôles : **lecture seule** (voir), **modification** (enregistrer, restaurer des versions), **publication** (en plus : publier/dépublier). Le **propriétaire** seul gère nom, domaines, invitations, rôles, suppression, gel. Les quotas (formule du propriétaire) s’appliquent : `max_collaborators`, publications, versions. Les versions écrites par un collaborateur restent au nom du propriétaire avec `author_id`. Invitation : lien à jeton (stocké haché), valable 7 jours, à usage unique, **liée au courriel invité** et à un compte au courriel confirmé ; courriel via Resend (sinon le lien est affiché au propriétaire). Révocation immédiate ; un collaborateur peut quitter. Aucun accès aux domaines, facturation (Stripe inchangé) ni à l’administration.
+
+## Hiérarchie des variables et ordre SQL (mise à jour)
+SQL dans l’ordre : `supabase-hweb-saas.sql` → `-rev.sql` → `-proprietaire.sql` → `-trial.sql` → **`supabase-hweb-collab.sql`** (nouveau). Fichiers : fonctions dans `netlify/functions/` (`hweb-sites.js`, `hweb-domains.js`, `hweb-domains-cron.js`, `hweb-sanitize.js`), `netlify.toml`, `cloudflare-worker/sites-worker.js` (à recoller dans Cloudflare), `index.html`, `i18n/source.json` (puis `node scripts/build-i18n.js en`). Tests : `tests/col.test.js`, `tests/msui5.js` (facultatifs).
+
+## Vérifications 12 à 20 (nouveau)
+12. **SQL** : après `supabase-hweb-collab.sql`, `select tablename from pg_tables where tablename in ('hweb_site_members','hweb_site_invites','hweb_domains');` → 3 lignes.
+13. **Invitation** (compte Pro/Entreprise ou `proprietaire`) : inviter un second compte → courriel reçu → lien → « Partagés avec moi » ; un 3e compte ne voit rien ; un autre courriel est refusé.
+14. **Rôles** : lecture seule ne peut pas enregistrer ; modification ne peut pas publier ; publication peut publier mais ne voit ni Domaines ni Collaboration.
+15. **Révocation** : retirer l’accès → le site disparaît immédiatement chez le collaborateur.
+16. **Quota collaborateurs** : au-delà du plafond de la formule → refus ; formule gratuite → « non inclus ».
+17. **Domaine (après activation Cloudflare)** : ajouter `www.<un-domaine-à-vous>`, créer les DNS affichés, « Vérifier » jusqu’à « Actif (HTTPS) » → le site répond sur ce domaine ; vérifier que https://helpnaud.ai fonctionne toujours.
+18. **Domaine déjà pris** : le même domaine par un autre compte → refusé ; un domaine `helpnaud.ai`, `x.pages.dev` → refusé.
+19. **Suppression** du domaine puis du site → plus d’accès, et le domaine disparaît du tableau Cloudflare Custom Hostnames.
+20. **Propriétaire** : aucun abonnement requis (niveau `proprietaire`, plafonds 100 domaines / 50 collaborateurs, modifiables dans l’administration).
+
 ## Limites connues
 - Sites d’une seule page (`/` et `/index.html`) ; pas de script ni de formulaire actif ; HTML ≤ 4,5 Mo.
-- Domaine personnalisé : le Worker lit déjà `host:<domaine>` dans KV, mais l’écran de rattachement (DNS + certificat) n’est **pas encore construit**.
+- Domaines personnalisés et collaboration : **programmés et testés sur simulation uniquement** (voir « Domaines » et « Collaboration » ci-dessous). Rien n’est en service tant que Cloudflare for SaaS n’est pas activé par vous et que les vérifications 12 à 20 n’ont pas réussi.
 - Testé avec des simulations (base, Cloudflare, KV) : **rien n’a été exécuté contre vos vrais services**.
 - Estimation de coûts/ressources et relais d’abus (liste de signalements) : seuls le journal et le gel sont en place.
