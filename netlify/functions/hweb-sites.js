@@ -102,9 +102,22 @@ async function handle(event, deps) {
     if (!(await staffRoleFn(user))) throw new PErr(403, 'Réservé à l’administration de HelpNaud.');
     if (aalFn(token[1]) !== 'aal2' || !(await hasFactor(user.id, true))) throw new PErr(403, 'Validez d’abord votre double authentification (H-Sécurité).');
   }
-  const pub = r => ({ id: r.id, label: r.label || 'Sans titre', status: r.status || 'draft', slug: r.slug || null, url: r.slug && r.status === 'published' ? siteUrl(r.slug) : null, publishedAt: r.published_at || null, publishedVersionId: r.published_version_id || null, frozen: !!r.frozen, frozenBy: r.frozen ? (r.frozen_by || 'owner') : null, createdAt: r.created_at, updatedAt: r.updated_at || r.created_at });
+  const pub = r => ({ id: r.id, label: r.label || 'Sans titre', status: r.status || 'draft', slug: r.slug || null, url: r.slug && r.status === 'published' ? siteUrl(r.slug) : null, publishedAt: r.published_at || null, publishedVersionId: r.published_version_id || null, frozen: !!r.frozen, frozenBy: r.frozen ? (r.frozen_by || 'owner') : null, createdAt: r.created_at, updatedAt: r.updated_at || r.created_at, rev: Number(r.rev) || 1 });
   const cleanLabel = v => { const s = String(v == null ? '' : v).replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 80); if (!s) throw new PErr(400, 'Donnez un nom à votre site.'); return s; };
 
+  /* Contrôle de révision atomique : un seul enregistrement gagne si deux appareils partent de la même révision. */
+  async function bump(site, expect, extra) {
+    if (site.rev === undefined || site.rev === null) { await rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), Object.assign({ updated_at: iso(now()) }, extra || {}), { Prefer: 'return=minimal' }); return; }   // base non migrée : pas de contrôle
+    const rows = await rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id) + '&rev=eq.' + eq(expect), Object.assign({ rev: expect + 1, updated_at: iso(now()) }, extra || {}), { Prefer: 'return=representation' });
+    if (!rows || !rows[0]) { const cur = await g('hweb_sites', 'id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id) + '&select=rev&limit=1'); throw new PErr(409, 'Ce site a été modifié ailleurs (autre appareil ou autre onglet). Vos modifications n’ont pas été perdues : elles restent dans l’éditeur.', { conflict: true, rev: cur && cur[0] ? Number(cur[0].rev) : null }); }
+    Object.assign(site, rows[0]);
+  }
+  function wantRev(c, site, required) {
+    if (c.rev === undefined || c.rev === null) { if (required) throw new PErr(400, 'Révision manquante : rechargez le site.'); return site.rev === undefined ? undefined : Number(site.rev); }
+    const n = Number(c.rev); if (!Number.isInteger(n) || n < 1) throw new PErr(400, 'Révision invalide.');
+    if (site.rev !== undefined && Number(site.rev) !== n) throw new PErr(409, 'Ce site a été modifié ailleurs (autre appareil ou autre onglet). Vos modifications n’ont pas été perdues : elles restent dans l’éditeur.', { conflict: true, rev: Number(site.rev) });
+    return n;
+  }
   async function addVersion(site, html, source, note, lim) {
     const bytes = Buffer.byteLength(html), vs = await g('hweb_versions', 'user_id=eq.' + eq(user.id) + '&select=bytes&limit=5000');
     if ((vs || []).reduce((n, v) => n + (v.bytes || 0), 0) + bytes > MAXSTORE) throw new PErr(413, 'Espace de stockage atteint : supprimez d’anciennes versions ou des sites.', { quota: 'storage' });
@@ -113,7 +126,6 @@ async function handle(event, deps) {
     const list = await g('hweb_versions', 'site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id) + '&select=id&order=id.asc&limit=2000');
     let extra = (list || []).length - lim.max_versions;
     for (const o of (list || [])) { if (extra <= 0) break; if (o.id === v.id || o.id === site.published_version_id) continue; await rest('DELETE', 'hweb_versions?id=eq.' + eq(o.id) + '&site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), undefined, { Prefer: 'return=minimal' }); extra--; }
-    await rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), { updated_at: iso(now()) }, { Prefer: 'return=minimal' });
     return v.id;
   }
   async function versionHtml(site, vid) {
@@ -132,6 +144,7 @@ async function handle(event, deps) {
     await kv.put('site:' + site.slug, JSON.stringify({ h: html, b: badge ? 1 : 0, v: vid || null, t: now() }));
   }
   async function publishSite(site, opts) {
+    const expect = wantRev({ rev: opts.rev }, site, false);
     if (!user.confirmed) throw new PErr(403, 'Confirmez d’abord votre adresse courriel (lien reçu à l’inscription) pour publier.');
     if (site.frozen) { await logEvt({ user_id: site.user_id, project_id: site.project_id, kind: 'refused', provider: 'edge', detail: 'site gelé' }); throw new PErr(423, site.frozen_by === 'staff' ? 'Ce site est suspendu par l’administration de HelpNaud. Contactez le support.' : 'Ce site est gelé. Dégelez-le dans H-Sécurité avant de republier.', { frozen: true }); }
     const lim = await limitsOf(user.id), rows = await userRows(user.id), use = await usageOf(user.id, rows), staff = !!(await staffRoleFn(user));
@@ -149,10 +162,12 @@ async function handle(event, deps) {
     const v = await versionHtml(site, opts.versionId), s = S.sanitize(v.html);
     if (s.error) throw new PErr(400, s.error);
     const badge = !lim.remove_badge || opts.keepBadge === true;
-    await putLive(site, s.html, badge, v.id);
-    await rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), { status: 'published', published_version_id: v.id, published_at: iso(now()), show_badge: badge, updated_at: iso(now()) }, { Prefer: 'return=minimal' });
+    const before = { status: site.status || 'draft', published_version_id: site.published_version_id || null, published_at: site.published_at || null, show_badge: site.show_badge };
+    await bump(site, expect, { status: 'published', published_version_id: v.id, published_at: iso(now()), show_badge: badge });   // conflit détecté AVANT toute mise en ligne
+    try { await putLive(site, s.html, badge, v.id); }
+    catch (e) { await rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), before, { Prefer: 'return=minimal' }).catch(() => {}); throw e; }
     await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'publish', provider: 'edge', detail: slug });
-    return { url: siteUrl(slug), slug, versionId: v.id };
+    return { url: siteUrl(slug), slug, versionId: v.id, rev: Number(site.rev) || undefined };
   }
 
   /* ---------- actions ---------- */
@@ -181,12 +196,14 @@ async function handle(event, deps) {
   }
   if (action === 'save') {
     const site = await mySite(cmd.id), lim = await limitsOf(user.id), s = S.sanitize(cmd.html); if (s.error) throw new PErr(400, s.error);
+    const expect = wantRev(cmd, site, true);
     const last = await versionHtml(site, null).catch(() => null);
-    if (last && last.html === s.html) return reply(200, { unchanged: true, versionId: last.id, notes: s.notes });
+    if (last && last.html === s.html) return reply(200, { unchanged: true, versionId: last.id, notes: s.notes, rev: Number(site.rev) || undefined });
+    await bump(site, expect);   // atomique : un seul des deux appareils passe
     const id = await addVersion(site, s.html, ['ia', 'import', 'edit'].includes(cmd.source) ? cmd.source : 'edit', cmd.note, lim);
-    return reply(200, { versionId: id, notes: s.notes });
+    return reply(200, { versionId: id, notes: s.notes, rev: Number(site.rev) || undefined });
   }
-  if (action === 'rename') { const site = await mySite(cmd.id); await rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), { label: cleanLabel(cmd.label), updated_at: iso(now()) }, { Prefer: 'return=minimal' }); return reply(200, { ok: true }); }
+  if (action === 'rename') { const site = await mySite(cmd.id), label = cleanLabel(cmd.label); await bump(site, wantRev(cmd, site, false), { label }); return reply(200, { ok: true, rev: Number(site.rev) || undefined }); }
   if (action === 'checkSlug') {
     const slug = S.normSlug(cmd.slug), staff = !!(await staffRoleFn(user)), prob = S.slugProblem(slug, staff);
     if (prob) return reply(200, { slug, available: false, reason: prob, suggestions: [] });
@@ -195,22 +212,24 @@ async function handle(event, deps) {
   }
   if (action === 'publish') {
     if (cmd.confirmed !== true) throw new PErr(400, 'Confirmez la mise en ligne.');
-    return reply(200, await publishSite(await mySite(cmd.id), { slug: cmd.slug, versionId: cmd.versionId, keepBadge: cmd.keepBadge }));
+    return reply(200, await publishSite(await mySite(cmd.id), { slug: cmd.slug, versionId: cmd.versionId, keepBadge: cmd.keepBadge, rev: cmd.rev }));
   }
   if (action === 'unpublish') {
     const site = await mySite(cmd.id); if (cmd.confirmed !== true) throw new PErr(400, 'Confirmez l’opération.');
     if (site.frozen) throw new PErr(423, 'Ce site est gelé : dégelez-le d’abord.');
-    if (site.status === 'published' && site.slug) await kv.del('site:' + site.slug);
-    await rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), { status: 'unpublished', updated_at: iso(now()) }, { Prefer: 'return=minimal' });
+    const expect = wantRev(cmd, site, false);
+    await bump(site, expect, { status: 'unpublished' });
+    if (site.slug) await kv.del('site:' + site.slug);
     await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'unpublish', provider: 'edge', detail: site.slug || null });
-    return reply(200, { ok: true });
+    return reply(200, { ok: true, rev: Number(site.rev) || undefined });
   }
   if (action === 'restore') {
-    const site = await mySite(cmd.id), lim = await limitsOf(user.id), v = await versionHtml(site, cmd.versionId);
+    const site = await mySite(cmd.id), lim = await limitsOf(user.id), v = await versionHtml(site, cmd.versionId), expect = wantRev(cmd, site, true);
+    await bump(site, expect);
     const id = await addVersion(site, v.html, 'restore', 'Restauration de la version n° ' + v.id, lim);
     await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'restore', provider: 'edge', detail: String(v.id) });
-    if (cmd.publish === true) { const fresh = await mySite(site.id); return reply(200, Object.assign({ versionId: id }, await publishSite(fresh, { versionId: id }))); }
-    return reply(200, { versionId: id });
+    if (cmd.publish === true) { const fresh = await mySite(site.id); return reply(200, Object.assign({ versionId: id }, await publishSite(fresh, { versionId: id, rev: fresh.rev }))); }
+    return reply(200, { versionId: id, rev: Number(site.rev) || undefined });
   }
   if (action === 'deleteVersion') {
     const site = await mySite(cmd.id); if (cmd.versionId === site.published_version_id) throw new PErr(409, 'La version publiée ne peut pas être supprimée.');
