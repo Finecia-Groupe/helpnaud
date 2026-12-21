@@ -18,7 +18,8 @@ const FALLBACK = {
   gratuit: { max_sites: 3, max_published: 1, max_publishes_month: 5, max_versions: 5, custom_domain: false, remove_badge: false, collaboration: false },
   personnel: { max_sites: 5, max_published: 3, max_publishes_month: 30, max_versions: 20, custom_domain: true, remove_badge: true, collaboration: false },
   professionnel: { max_sites: 10, max_published: 10, max_publishes_month: 100, max_versions: 50, custom_domain: true, remove_badge: true, collaboration: true },
-  entreprise: { max_sites: 25, max_published: 25, max_publishes_month: 300, max_versions: 100, custom_domain: true, remove_badge: true, collaboration: true }
+  entreprise: { max_sites: 25, max_published: 25, max_publishes_month: 300, max_versions: 100, custom_domain: true, remove_badge: true, collaboration: true },
+  proprietaire: { max_sites: 1000, max_published: 1000, max_publishes_month: 100000, max_versions: 500, custom_domain: true, remove_badge: true, collaboration: true }   // niveau interne : propriétaire de HelpNaud
 };
 const NUM_KEYS = { max_sites: [0, 1000], max_published: [0, 1000], max_publishes_month: [0, 100000], max_versions: [1, 1000] }, BOOL_KEYS = ['custom_domain', 'remove_badge', 'collaboration'];
 const STARTER = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mon site</title><style>body{font:18px/1.6 system-ui,sans-serif;margin:0;color:#1c2330}header{background:#1d3b6f;color:#fff;padding:48px 24px;text-align:center}main{max-width:720px;margin:0 auto;padding:32px 24px}</style></head><body><header><h1>Bienvenue</h1><p>Votre site est prêt à être personnalisé.</p></header><main><h2>À propos</h2><p>Modifiez ce texte dans « Mes sites web » ou générez un site complet avec H‑Web.</p></main></body></html>';
