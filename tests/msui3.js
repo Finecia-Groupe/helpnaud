@@ -1,0 +1,25 @@
+const {chromium}=require('playwright');
+(async()=>{const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:1000,height:1000},acceptDownloads:true});const m=await ctx.newPage();m.setDefaultTimeout(4000);
+m.on('pageerror',e=>{if(!/Chart|getSession|Failed to fetch/i.test(e.message))console.log('ERR',e.message)});m.on('dialog',d=>d.accept());
+let phase='active';const seen=[];
+const T=()=>({active:{phase:'active',enabled:true,trialDays:30,graceDays:7,daysLeft:12,expiry:'2027-01-02T00:00:00Z',graceEnd:'2027-01-09T00:00:00Z',retentionEnd:'2027-04-02T00:00:00Z'},grace:{phase:'grace',enabled:true,trialDays:30,graceDays:7,graceDaysLeft:5,expiry:'2026-12-20T00:00:00Z',graceEnd:'2027-01-09T00:00:00Z',retentionEnd:'2027-04-02T00:00:00Z'},expired:{phase:'expired',enabled:true,trialDays:30,graceDays:7,expiry:'2026-12-20T00:00:00Z',graceEnd:'2026-12-27T00:00:00Z',retentionEnd:'2027-04-02T00:00:00Z'},not_started:{phase:'not_started',enabled:true,trialDays:30,graceDays:7},exempt:{phase:'exempt'}}[phase]);
+await ctx.route('**/hweb-sites',async r=>{const j=JSON.parse(r.request().postData());seen.push(j.action+(j.key?':'+j.key:''));let o={};
+ const sites=[{id:'aaaaaaaa-0000-4000-8000-000000000001',label:'Boutique',status:phase==='expired'?'unpublished':'published',suspendedReason:phase==='expired'?'trial':null,slug:'boutique',url:phase==='expired'?null:'https://boutique.sites.helpnaud.ai',rev:2,createdAt:'2026-12-01',updatedAt:'2026-12-02'}];
+ if(j.action==='overview')o={trial:T(),baseDomain:'sites.helpnaud.ai',quota:{tier:'gratuit',limits:{max_sites:3,max_published:1,max_publishes_month:5,max_versions:5},usage:{sites:1,published:1,publishesMonth:1}},sites,legacy:[],emailConfirmed:true};
+ else if(j.action==='get')o={site:sites[0],versions:[{id:1,created_at:'2026-12-01',source:'blank'}],versionId:1,html:'<!doctype html><html><body>Salut</body></html>'};
+ else if(j.action==='quotasGet')o={tiers:[{tier:'gratuit',max_sites:3,max_published:1,max_publishes_month:5,max_versions:5}],planMap:[],defaults:{}};
+ else if(j.action==='trialSettingsGet')o={settings:{trial_enabled:true,trial_days:30,grace_days:7,reminder_days:[14,7,1],retention_days:90},defaults:{}};
+ else if(j.action==='trialList')o={total:4,counts:{active:2,grace:1,expired:1},converted:1,sampled:4,rows:[{userId:'11111111-1111-1111-1111-111111111111',startedAt:'2026-12-01',phase:'active',daysLeft:12,tier:'gratuit'}],settings:{}};
+ await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(o)})});
+await m.goto('http://127.0.0.1:8794/index.html');await m.evaluate(()=>{localStorage.setItem('helpnaud_onboarded','1')});await m.reload();await m.waitForTimeout(1200);
+await m.evaluate(()=>{window.__hnAiToken=()=>Promise.resolve('tok');document.querySelectorAll('.modal-backdrop').forEach(x=>x.remove())});
+for(const ph of ['not_started','active','grace','expired','exempt']){phase=ph;await m.evaluate(()=>{window.hnMySites.open()});await m.waitForTimeout(700);
+ const t=await m.evaluate(()=>{const c=[...document.querySelectorAll('#ms-body .ms-card b')].map(x=>x.innerText).filter(x=>/Découv|Période/.test(x))[0]||'(aucune bannière)';return c+' | créer désactivé: '+document.querySelector('[data-ms="new-blank"]').disabled});console.log(ph,'=>',t);
+ await m.evaluate(()=>document.querySelector('[data-ms="close"]').click())}
+phase='active';await m.evaluate(()=>window.hnMySites.open());await m.waitForTimeout(600);
+await m.evaluate(()=>document.querySelector('[data-ms="open"]').click());await m.waitForTimeout(500);
+const dl=m.waitForEvent('download');await m.evaluate(()=>document.querySelector('[data-ms="dl"]').click());const d=await dl;console.log('téléchargement:',d.suggestedFilename());
+await m.evaluate(()=>document.querySelector('[data-ms="back"]').click());await m.waitForTimeout(700);
+console.log('admin essai:',await m.evaluate(()=>/essai gratuit/.test(document.getElementById('ms-body').innerText)));
+await m.evaluate(()=>document.querySelector('[data-ms="tsave"]').click());await m.waitForTimeout(800);
+console.log(seen.filter(x=>/trial/.test(x)).join(','));await b.close()})();
