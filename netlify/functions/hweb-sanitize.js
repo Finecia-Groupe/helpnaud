@@ -60,4 +60,6 @@ function slugProblem(slug, staff) {
   if (!staff && (SENS_LONG.test(slug.replace(/-/g, '')) || slug.split('-').some(t => SENS_TOKEN.has(t)))) return 'Ce nom évoque une marque, une banque ou un organisme : choisissez un nom propre à votre activité.';
   return null;
 }
-module.exports = { sanitize, normSlug, slugProblem, RESERVED, MAX_HTML };
+/* Vrai si le texte évoque une marque protégée (HelpNaud, FINECIA, GoFES…), une banque ou un organisme. */
+function brandHit(text) { const t = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return SENS_LONG.test(t.replace(/[^a-z0-9]/g, '')) || t.split(/[^a-z0-9]+/).some(x => SENS_TOKEN.has(x)); }
+module.exports = { sanitize, normSlug, slugProblem, brandHit, RESERVED, MAX_HTML };
