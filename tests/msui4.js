@@ -1,0 +1,12 @@
+const {chromium}=require('playwright');
+(async()=>{const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:1000,height:1000}});const m=await ctx.newPage();m.setDefaultTimeout(4000);
+m.on('pageerror',e=>{if(!/Chart|getSession|Failed to fetch/i.test(e.message))console.log('ERR',e.message)});
+await ctx.route('**/hweb-sites',async r=>{await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({trial:{phase:'exempt'},baseDomain:'sites.helpnaud.ai',quota:{tier:'gratuit',limits:{max_sites:3,max_published:1,max_publishes_month:5,max_versions:5},usage:{sites:0,published:0,publishesMonth:0}},sites:[],legacy:[],emailConfirmed:true})})});
+await m.goto('http://127.0.0.1:8794/index.html');await m.evaluate(()=>{localStorage.setItem('helpnaud_onboarded','1')});await m.reload();await m.waitForTimeout(1200);
+await m.evaluate(()=>{window.__hnAiToken=()=>Promise.resolve('tok');document.querySelectorAll('.modal-backdrop').forEach(x=>x.remove());document.querySelector('.nav-btn[data-view="hweb"]').click()});await m.waitForTimeout(500);
+console.log('bouton carte visible:',await m.evaluate(()=>{const e=document.getElementById('hweb-mysites-card');return !!e&&e.offsetParent!==null}));
+await m.evaluate(()=>document.getElementById('hweb-mysites-card').click());await m.waitForTimeout(600);
+console.log('fenêtre ouverte:',await m.evaluate(()=>document.getElementById('hn-ms').classList.contains('on')));
+await m.evaluate(()=>{document.querySelector('[data-ms="close"]').click();location.hash='#mes-sites'});await m.waitForTimeout(2200);
+console.log('lien direct #mes-sites:',await m.evaluate(()=>document.getElementById('hn-ms').classList.contains('on')));
+await b.close()})();
