@@ -3,7 +3,7 @@ import W from '/tmp/out/cloudflare-worker/sites-worker.js';
 const kv={s:{'site:boutique':JSON.stringify({h:'<!doctype html><html><body>Hi</body></html>',b:1}),'site:nobadge':JSON.stringify({h:'<p>x</p>',b:0}),'host:mon-domaine.ca':'boutique'},get:async k=>kv.s[k]??null};
 const env={SITES:kv,BASE_DOMAIN:'sites.helpnaud.ai'};
 const f=(u,m)=>W.fetch(new Request(u,{method:m||'GET'}),env);
-let r=await f('https://boutique.sites.helpnaud.ai/');assert.equal(r.status,200);let t=await r.text();assert(/Créé avec HelpNaud/.test(t));assert(/default-src 'none'/.test(r.headers.get('content-security-policy')));assert.equal(r.headers.get('x-content-type-options'),'nosniff');
+let r=await f('https://boutique.sites.helpnaud.ai/');assert.equal(r.status,200);let t=await r.text();assert(/Créé avec HelpNaud/.test(t));assert(/^sandbox allow-popups allow-popups-to-escape-sandbox;/.test(r.headers.get('content-security-policy')));assert(!/allow-same-origin|allow-scripts|allow-forms/.test(r.headers.get('content-security-policy')),'pas d autorisation dangereuse');assert.equal(r.headers.get('x-content-type-options'),'nosniff');
 r=await f('https://nobadge.sites.helpnaud.ai/index.html');t=await r.text();assert(!/Créé avec/.test(t));
 r=await f('https://inconnu.sites.helpnaud.ai/');assert.equal(r.status,404);
 r=await f('https://boutique.sites.helpnaud.ai/autre');assert.equal(r.status,404);
