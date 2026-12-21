@@ -13,6 +13,12 @@
 # H-Web : publication Netlify (plusieurs appels à l'API Netlify)
 [functions."hweb-publish"]
   timeout = 26
+# H-Web : essai gratuit « Découverte » (rappels, fin d'essai, dépublication) : une fois par jour, vers 8 h (heure de Toronto)
+[functions."hweb-trial-cron"]
+  schedule = "0 13 * * *"
+  timeout = 26
+[functions."hweb-sites"]
+  timeout = 26
 [functions."rdv-reminders"]
   schedule = "@hourly"
 # Rappels de tâches par courriel : toutes les 10 minutes
