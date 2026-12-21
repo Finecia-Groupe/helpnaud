@@ -59813,7 +59813,23 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       return fetch(EP, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + t }, body:JSON.stringify(o) });
     }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok){ var e = new Error(j.error || 'Le service est indisponible.'); e.status = r.status; e.data = j; throw e; } return j; }); });
   }
-  function work(p, okMsg){ if(S.busy) return Promise.resolve(); S.busy = true; msg('Un instant…', false); return p().then(function(r){ if(okMsg) msg(okMsg, false); else if($('ms-msg').textContent === 'Un instant…') msg('', false); return r; }).catch(function(e){ msg(e.message, true); throw e; }).then(function(r){ S.busy = false; return r; }, function(e){ S.busy = false; }); }
+  function work(p, okMsg){ if(S.busy) return Promise.resolve(); S.busy = true; msg('Un instant…', false); return p().then(function(r){ if(okMsg) msg(okMsg, false); else if($('ms-msg').textContent === 'Un instant…') msg('', false); return r; }).catch(function(e){ msg(e.message, true); if(e && e.data && e.data.conflict) conflictBox(); throw e; }).then(function(r){ S.busy = false; return r; }, function(e){ S.busy = false; }); }
+  function conflictBox(){
+    var b = $('ms-cf'); if(!b) return;
+    b.innerHTML = '<div class="ms-card" style="border-color:#c3382c;background:#fdeceb"><b>Conflit de modification</b><p class="ms-n">Ce site a été modifié sur un autre appareil ou dans un autre onglet. <b>Vos modifications ne sont pas perdues</b> : elles restent dans l’éditeur ci-dessous, et rien n’a été écrasé.</p><div class="ms-row">'
+      + '<button class="btn" type="button" data-ms="c-diff">Comparer</button>'
+      + '<button class="btn" type="button" data-ms="c-copy">Enregistrer ma version comme copie</button>'
+      + '<button class="btn" type="button" data-ms="c-reload">Recharger la dernière version</button>'
+      + '<button class="btn" type="button" data-ms="c-force" style="color:#c3382c">Enregistrer par-dessus</button></div><div id="ms-cf-out"></div></div>';
+  }
+  function lineDiff(mine, theirs){
+    var a = String(mine).split('\n'), b = String(theirs).split('\n'), sa = {}, sb = {}; a.forEach(function(x){ sa[x] = 1; }); b.forEach(function(x){ sb[x] = 1; });
+    return { added:a.filter(function(x){ return x.trim() && !sb[x]; }), removed:b.filter(function(x){ return x.trim() && !sa[x]; }) };
+  }
+  function diffHtml(d){
+    function blk(t, col, arr){ return '<p class="ms-n"><b style="color:' + col + '">' + t + ' (' + arr.length + ')</b></p><pre style="white-space:pre-wrap;max-height:160px;overflow:auto;font-size:12px;margin:0">' + (arr.slice(0, 150).map(esc).join('\n') || '—') + '</pre>'; }
+    return blk('Lignes de VOTRE version absentes de la dernière version', '#1f7a4d', d.added) + blk('Lignes de la DERNIÈRE version absentes de la vôtre', '#b3261e', d.removed);
+  }
   function dt(s){ try{ return new Date(s).toLocaleString(); }catch(e){ return ''; } }
   function meter(label, u, l){ var p = l > 0 ? Math.min(100, Math.round(u * 100 / l)) : 100; return '<div><b>' + esc(label) + '</b> : ' + u + ' / ' + l + '<div class="ms-meter"><i style="width:' + p + '%"></i></div></div>'; }
 
@@ -59844,11 +59860,11 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   function newName(){ var n = ($('ms-new-name').value || '').trim(); return n || 'Mon site'; }
 
   function editor(r){
-    var s = r.site; S.cur = { id:s.id, versionId:r.versionId, site:s, versions:r.versions };
+    var s = r.site; S.cur = { id:s.id, versionId:r.versionId, site:s, versions:r.versions, rev:s.rev };
     var h = '<p><button class="btn" type="button" data-ms="back">← Mes sites</button></p>'
       + '<div class="ms-row"><input type="text" id="ms-label" maxlength="80" value="' + esc(s.label) + '" aria-label="Nom du site"><button class="btn" type="button" data-ms="rename">Renommer</button></div>'
       + '<p class="ms-n">' + (s.url ? 'En ligne : <a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + esc(s.url) + '</a>' : 'Non publié') + (s.frozen ? ' · <span class="ms-err">site gelé</span>' : '') + '</p>'
-      + '<h3>Contenu (HTML)</h3><textarea id="ms-html" spellcheck="false" aria-label="Code HTML du site"></textarea>'
+      + '<div id="ms-cf"></div><h3>Contenu (HTML)</h3><textarea id="ms-html" spellcheck="false" aria-label="Code HTML du site"></textarea>'
       + '<div class="ms-row"><button class="btn primary" type="button" data-ms="save">Enregistrer</button><button class="btn" type="button" data-ms="prev">Aperçu</button></div>'
       + '<div id="ms-prev"></div>'
       + '<div class="ms-card"><h3>Publication</h3>';
@@ -59889,21 +59905,25 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     if(a === 'new-imp'){ $('ms-file').click(); return; }
     if(a === 'open') return work(function(){ return openSite(id); });
     if(a === 'del'){ if(!confirm('Supprimer définitivement ce site, ses versions et son adresse ? Cette action est irréversible.')) return; return work(function(){ return call({ action:'delete', id:id, confirmed:true }).then(load); }, 'Site supprimé.'); }
-    if(a === 'unpub'){ if(!confirm('Retirer ce site de la ligne ? Votre adresse est conservée.')) return; return work(function(){ return call({ action:'unpublish', id:id, confirmed:true }).then(function(){ return c && c.id === id ? refresh(id) : load(); }); }, 'Site dépublié.'); }
+    if(a === 'unpub'){ if(!confirm('Retirer ce site de la ligne ? Votre adresse est conservée.')) return; return work(function(){ return call({ action:'unpublish', id:id, confirmed:true, rev:(c && c.id === id ? c.rev : undefined) }).then(function(){ return c && c.id === id ? refresh(id) : load(); }); }, 'Site dépublié.'); }
     if(!c) return;
-    if(a === 'rename') return work(function(){ return call({ action:'rename', id:c.id, label:$('ms-label').value }).then(function(){ return refresh(c.id); }); }, 'Nom enregistré.');
-    if(a === 'save') return work(function(){ return call({ action:'save', id:c.id, html:$('ms-html').value, source:'edit' }).then(function(r){ return refresh(c.id).then(function(){ if(r.notes && r.notes.length) msg('Enregistré. Retiré automatiquement : ' + r.notes.join(', ') + '.', false); else msg(r.unchanged ? 'Aucun changement.' : 'Version enregistrée.', false); }); }); });
+    if(a === 'rename') return work(function(){ return call({ action:'rename', id:c.id, label:$('ms-label').value, rev:c.rev }).then(function(){ return refresh(c.id); }); }, 'Nom enregistré.');
+    if(a === 'save') return work(function(){ return call({ action:'save', id:c.id, html:$('ms-html').value, source:'edit', rev:c.rev }).then(function(r){ return refresh(c.id).then(function(){ if(r.notes && r.notes.length) msg('Enregistré. Retiré automatiquement : ' + r.notes.join(', ') + '.', false); else msg(r.unchanged ? 'Aucun changement.' : 'Version enregistrée.', false); }); }); });
+    if(a === 'c-reload'){ if(!confirm('Remplacer le contenu de l’éditeur par la dernière version ? Vos modifications non enregistrées seront perdues (vous pouvez d’abord les enregistrer comme copie).')) return; return work(function(){ return refresh(c.id); }, 'Dernière version chargée.'); }
+    if(a === 'c-diff') return work(function(){ return call({ action:'get', id:c.id }).then(function(g){ var o = $('ms-cf-out'); if(o) o.innerHTML = diffHtml(lineDiff($('ms-html').value, g.html)); }); });
+    if(a === 'c-copy') return work(function(){ var lbl = (($('ms-label') && $('ms-label').value) || c.site.label || 'Site').slice(0, 70) + ' (copie)'; return call({ action:'create', label:lbl, html:$('ms-html').value, source:'import' }).then(function(){ return call({ action:'overview' }); }).then(function(o){ S.ov = o; }); }, 'Votre version est enregistrée comme nouveau site « … (copie) » dans Mes sites. L’éditeur reste ouvert.');
+    if(a === 'c-force'){ if(!confirm('Enregistrer votre version par-dessus la dernière version ? L’autre version reste dans l’historique (elle pourra être restaurée).')) return; return work(function(){ return call({ action:'get', id:c.id }).then(function(g){ c.rev = g.site.rev; return call({ action:'save', id:c.id, html:$('ms-html').value, source:'edit', rev:g.site.rev }); }).then(function(){ return refresh(c.id); }); }, 'Votre version est enregistrée (l’autre reste dans l’historique).'); }
     if(a === 'prev'){ var f = document.createElement('iframe'); f.setAttribute('sandbox', ''); f.title = 'Aperçu du site'; f.srcdoc = $('ms-html').value; $('ms-prev').innerHTML = ''; $('ms-prev').appendChild(f); return; }
     if(a === 'check'){ return call({ action:'checkSlug', slug:slugVal(), id:c.id }).then(function(r){ var o = $('ms-slug-res'); if(r.available){ o.className = 'ms-n ms-ok'; o.textContent = 'Disponible : ' + r.url; $('ms-slug').value = r.slug; } else { o.className = 'ms-n ms-err'; o.innerHTML = esc(r.reason || 'Indisponible') + (r.suggestions && r.suggestions.length ? ' Essayez : ' + r.suggestions.map(function(x){ return '<button class="btn" type="button" data-ms="pick" data-id="' + esc(x) + '">' + esc(x) + '</button>'; }).join(' ') : ''); } }).catch(function(e){ msg(e.message, true); }); }
     if(a === 'pick'){ $('ms-slug').value = id; return act('check'); }
     if(a === 'publish'){
       if(!$('ms-conf').checked){ msg('Cochez la case de confirmation pour publier.', true); return; }
-      return work(function(){ return call({ action:'save', id:c.id, html:$('ms-html').value, source:'edit' }).then(function(){ return call({ action:'publish', id:c.id, slug:slugVal(), confirmed:true }); }).then(function(r){ return refresh(c.id).then(function(){ msg('En ligne : ' + r.url + ' (visible partout d’ici environ une minute).', false); }); }); }).catch(function(){});
+      return work(function(){ return call({ action:'save', id:c.id, html:$('ms-html').value, source:'edit', rev:c.rev }).then(function(sv){ return call({ action:'publish', id:c.id, slug:slugVal(), confirmed:true, rev:sv.rev || c.rev }); }).then(function(r){ return refresh(c.id).then(function(){ msg('En ligne : ' + r.url + ' (visible partout d’ici environ une minute).', false); }); }); }).catch(function(){});
     }
     if(a === 'freeze' || a === 'unfreeze'){ if(a === 'freeze' && !confirm('Geler le site : il sera remplacé par une page de suspension jusqu’au dégel.')) return; return work(function(){ return call({ action:a, id:c.id, confirmed:true }).then(function(){ return refresh(c.id); }); }, a === 'freeze' ? 'Site gelé.' : 'Site dégelé.'); }
     var v = el && el.getAttribute('data-v'); v = v ? Number(v) : null;
     if(a === 'vview') return work(function(){ return call({ action:'getVersion', id:c.id, versionId:v }).then(function(r){ $('ms-html').value = r.html; msg('Version n° ' + v + ' affichée dans l’éditeur (non enregistrée).', false); }); });
-    if(a === 'vrest'){ if(!confirm('Restaurer la version n° ' + v + ' ? Elle devient la version actuelle (le site en ligne ne change pas tant que vous ne publiez pas).')) return; return work(function(){ return call({ action:'restore', id:c.id, versionId:v }).then(function(){ return refresh(c.id); }); }, 'Version restaurée : publiez pour la mettre en ligne.'); }
+    if(a === 'vrest'){ if(!confirm('Restaurer la version n° ' + v + ' ? Elle devient la version actuelle (le site en ligne ne change pas tant que vous ne publiez pas).')) return; return work(function(){ return call({ action:'restore', id:c.id, versionId:v, rev:c.rev }).then(function(){ return refresh(c.id); }); }, 'Version restaurée : publiez pour la mettre en ligne.'); }
     if(a === 'vdel'){ if(!confirm('Supprimer cette version ?')) return; return work(function(){ return call({ action:'deleteVersion', id:c.id, versionId:v }).then(function(){ return refresh(c.id); }); }, 'Version supprimée.'); }
     if(a === 'qsave'){
       var t = el.getAttribute('data-t'), lim = {}; M.querySelectorAll('[data-ms-q^="' + t + '|"]').forEach(function(i){ var k = i.getAttribute('data-ms-q').split('|')[1]; lim[k] = i.type === 'checkbox' ? i.checked : Number(i.value); });
