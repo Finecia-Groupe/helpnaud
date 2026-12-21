@@ -9,13 +9,37 @@ Chaque client crée, enregistre, publie, met à jour, dépublie, restaure et sup
 - **Anciens sites** (Netlify / Cloudflare Pages) : inchangés, gérés par « 🚀 Publier », non comptés dans ces quotas.
 
 ## Ordre de mise en service
-1. **Supabase** : exécuter `supabase-hweb-saas.sql`, **puis `supabase-hweb-rev.sql`** (numéro de révision par site, pour la détection des conflits). Déployer les fichiers seulement après les deux. Puis vérifier où votre formule d’abonnement est stockée : la fonction `hweb_plan_of` essaie `ai_accounts.plan` puis `stripe_customers.plan`, sinon « gratuit ». Si vos formules sont ailleurs, envoyez-moi le nom de la table/colonne (le plus simple : résultat de `select table_name, column_name from information_schema.columns where column_name ilike '%plan%' and table_schema='public';`).
+1. **Supabase** : exécuter `supabase-hweb-saas.sql`, **puis `supabase-hweb-rev.sql`, `supabase-hweb-proprietaire.sql` et `supabase-hweb-trial.sql`** (essai gratuit) (numéro de révision par site, pour la détection des conflits). Déployer les fichiers seulement après les deux. Puis vérifier où votre formule d’abonnement est stockée : la fonction `hweb_plan_of` essaie `ai_accounts.plan` puis `stripe_customers.plan`, sinon « gratuit ». Si vos formules sont ailleurs, envoyez-moi le nom de la table/colonne (le plus simple : résultat de `select table_name, column_name from information_schema.columns where column_name ilike '%plan%' and table_schema='public';`).
 2. **Cloudflare** : *Workers & Pages → KV → Create namespace* (ex. `helpnaud-sites`). Notez son identifiant.
 3. **Worker** : créer un Worker, coller `sites-worker.js`, lier le namespace KV avec le nom **SITES**, variable `BASE_DOMAIN` = `sites.helpnaud.ai`. Route : `*.sites.helpnaud.ai/*`.
 4. **DNS** : enregistrement `*.sites` (type AAAA `100::`, proxifié/orange) dans la zone `helpnaud.ai`.
 5. **HTTPS — point d’attention** : le certificat gratuit de Cloudflare (Universal SSL) couvre `helpnaud.ai` et `*.helpnaud.ai`, **pas** `*.sites.helpnaud.ai` (deux niveaux). Deux options : (a) activer *Advanced Certificate Manager* (payant) avec le nom `*.sites.helpnaud.ai` ; (b) choisir un domaine à un seul niveau (ex. `helpnaud.site` ou `*.helpnaud.ai` si vous acceptez que les sites partagent ce niveau) et régler `HWEB_BASE_DOMAIN` + `BASE_DOMAIN` en conséquence. **Ceci n’a pas pu être testé ici.**
 6. **Netlify — variables** (noms seulement) : `HWEB_CF_ACCOUNT_ID`, `HWEB_KV_NAMESPACE_ID`, `HWEB_CF_KV_TOKEN` (jeton API limité à *Workers KV Storage : Edit*), `HWEB_BASE_DOMAIN` (défaut `sites.helpnaud.ai`), `HWEB_MAX_STORAGE_MB` (défaut 200, par compte).
 7. **Déployer** sur GitHub (`supabase-hweb-rev.sql` ne se dépose pas, il s'exécute dans Supabase) : `hweb-sites.js`, `hweb-sanitize.js`, `hweb-publish.js`, `stripe-lib.js`, `index.html`, `i18n/source.json`, `cloudflare-worker/sites-worker.js` (dossier à conserver dans le dépôt, il n’est pas exécuté par Netlify). Puis `node scripts/build-i18n.js en` pour les langues.
+
+## Essai gratuit « Découverte » (30 jours) puis abonnement
+**Calendrier par défaut** (tous les nombres sont modifiables dans « Mes sites web → Administration ») :
+
+| Jour | Ce qui se passe |
+|---|---|
+| 1 | Début de l'essai à la **première création d'un site** (sans carte bancaire) |
+| 16, 23, 29 | Rappels par courriel (J‑14, J‑7, J‑1) |
+| 30 | Fin de l'essai : plus de création de site ni de publication ; **les sites restent en ligne** (délai de grâce de 7 jours) ; courriel « essai terminé » |
+| 37 | **Dépublication automatique** : brouillons et versions conservés ; courriel « site hors ligne » |
+| 37 → 120 | Conservation (90 jours après la fin de l'essai) : modification et **téléchargement** possibles |
+| Abonnement | Remise en ligne automatique (au plus tard à la prochaine tâche quotidienne, ou dès que le client ouvre « Mes sites web »), mention retirée si la formule le permet |
+
+- **Aucune suppression automatique** : à la fin de la conservation, rien n'est effacé tout seul. La politique de suppression définitive (avec avertissements préalables) reste à décider.
+- **Exemptés** : le propriétaire (`proprietaire`) et toutes les formules payantes. Si un client payant revient à la formule gratuite, l'essai déjà écoulé s'applique (ses sites sont coupés).
+- **Tâche quotidienne** `hweb-trial-cron` (netlify.toml, tous les jours à 13 h UTC, environ 8 h à Toronto) : rappels, fin d'essai, dépublication, remise en ligne. Courriels via Resend (`RESEND_API_KEY`, `INVITE_FROM`). Elle traite jusqu'à 300 comptes par passage, les plus anciennement vérifiés d'abord.
+- **Filet de sécurité** : la date de coupure est aussi inscrite dans la copie en ligne (`x`) ; le Worker affiche « Site indisponible » après cette date, **même si la tâche quotidienne est en panne**.
+- **Administration** : réglages (essai activé/désactivé, durée, grâce, conservation, rappels), prolongation exceptionnelle par compte (1 à 365 jours, journalisée), tableau des essais (en cours, en grâce, terminés, passés à un abonnement — échantillon des 100 plus récents). Rôle administrateur + double authentification exigés.
+- **Anti‑renouvellement** : le courriel est normalisé (`a.b+x@gmail.com` = `ab@gmail.com`) ; un second compte avec la même adresse normalisée **ne redémarre pas l'essai**. Limite : une personne qui utilise une adresse réellement différente obtient un nouvel essai ; les protections de H‑Sécurité et la confirmation du courriel limitent seulement l'abus.
+- **Facturation** : cette fonction ne prélève rien ; l'abonnement passe par votre processus Stripe existant. Pour qu'une souscription remette les sites en ligne, `ai_accounts.plan` doit changer (c'est déjà le cas via `svc_stripe_set_plan`).
+- **Phrase à afficher** (déjà dans l'écran) : « Découvrez H‑Web gratuitement pendant 30 jours… Vous restez libre de télécharger votre site pendant la période de conservation. »
+
+## Niveau interne « proprietaire »
+Le compte propriétaire a la formule `proprietaire` dans `ai_accounts.plan`. `supabase-hweb-proprietaire.sql` crée le niveau du même nom : plafonds très élevés (1000 sites, 100 000 publications/mois), 500 versions, domaine personnalisé, sans mention, collaboration. Aucun abonnement ni Stripe. Les limites techniques restent actives (HTML ≤ 4,5 Mo, stockage par compte, débit, courriel confirmé, gel, journal). **Vérifier** (requêtes d'aide dans le fichier SQL) qu'aucun client ne peut écrire lui-même `ai_accounts.plan`.
 
 ## Conflits d'édition (un site ouvert sur plusieurs appareils ou onglets)
 - Chaque site a une **révision**. Le navigateur envoie la révision qu'il a lue ; le serveur fait un `UPDATE … WHERE rev = <révision lue>` **atomique**. Si deux enregistrements partent de la même révision, un seul réussit, l'autre reçoit **409 « conflit »** : rien n'est écrit, rien n'est écrasé.
@@ -48,6 +72,7 @@ Le Worker envoie `Content-Security-Policy: sandbox allow-popups allow-popups-to-
 1. **Isolation** : deux comptes A et B. A crée un site ; B ne le voit pas (« Mes sites »). Dans Supabase (SQL Editor, rôle authenticated simulé) : `select count(*) from hweb_sites` ne renvoie que les lignes du compte.
 1b. **Conflit** : ouvrir le même site dans deux onglets (A et B). Enregistrer dans A, puis dans B → B affiche « Conflit de modification », son texte est intact ; tester **Comparer**, **Copie**, **Recharger** et **Enregistrer par-dessus**. Dans B, essayer aussi « Publier » après un enregistrement dans A : la mise en ligne doit être refusée.
 1c. **Bac à sable** : publier une page contenant une image, un style, un lien d'ancre, un lien externe `target=_blank` et un formulaire : tout s'affiche, le formulaire ne s'envoie pas ; dans la console du navigateur, `document.cookie` lève une erreur de sécurité. Contrôle de l'en-tête : `curl -sI https://<nom>.sites.helpnaud.ai/ | grep -i content-security`.
+1d. **Essai** : créer un site avec un compte gratuit → bandeau « Période Découverte : 30 jours restants » ; dans Supabase, `select * from hweb_trial;` montre la ligne. Pour simuler : `update hweb_trial set started_at = now() - interval '31 days' where user_id = '<UUID>';` → bandeau « terminée », création et publication refusées, site encore en ligne ; puis `... interval '38 days'` et attendre la tâche quotidienne (Netlify → Functions → hweb-trial-cron → *Run now* si disponible) : site hors ligne, courriels reçus. Accorder un abonnement (`svc_stripe_set_plan`) → le site revient. **Remettre la date d'origine après le test.**
 2. **Quota** : compte gratuit, créer 3 sites → le 4e est refusé ; publier 1 site → un 2e publié est refusé.
 3. **Publication** : choisir un nom, « Vérifier », confirmer, publier → l’adresse répond sous ~1 minute (cohérence éventuelle de KV) avec la mention.
 4. **Mise à jour** : modifier, enregistrer, republier → même adresse, nouveau contenu.
