@@ -59416,10 +59416,12 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
         .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok){ var e = new Error(j.error || 'Service indisponible.'); e.status = r.status; e.mfa = !!j.mfaRequired; e.enroll = !!j.mfaEnrollRequired; throw e; } return j; }); });
     });
   }
+  function api4(action, extra){ return api3(action, Object.assign({ __sites:1 }, extra||{})); }
   function api3(action, extra){
     return Promise.resolve(typeof window.__hnAiToken === 'function' ? window.__hnAiToken() : null).catch(function(){ return null; }).then(function(t){
       if(!t){ var e0 = new Error('auth'); e0.auth = true; throw e0; }
-      return fetch('/.netlify/functions/hweb-publish', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer '+t }, body: JSON.stringify(Object.assign({ action:action }, extra||{})) })
+      var ep = extra && extra.__sites ? 'hweb-sites' : 'hweb-publish'; if(extra && extra.__sites){ extra = Object.assign({}, extra); delete extra.__sites; }
+      return fetch('/.netlify/functions/' + ep, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer '+t }, body: JSON.stringify(Object.assign({ action:action }, extra||{})) })
         .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok){ var e = new Error(j.error || 'Service indisponible.'); e.status = r.status; throw e; } return j; }); });
     });
   }
@@ -59514,16 +59516,18 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   }
 
   function cWeb(){
-    return Promise.all([api3('list'), api2('roles').catch(function(){ return { role:'member' }; })]).then(function(r){
-      var mine = r[0].projects || [], staff = ['owner','admin','security'].indexOf(r[1].role) >= 0;
+    return Promise.all([api3('list'), api2('roles').catch(function(){ return { role:'member' }; }), api4('overview').catch(function(){ return { sites:[] }; })]).then(function(r){
+      var mine = r[0].projects || [], edge = r[2].sites || [], staff = ['owner','admin','security'].indexOf(r[1].role) >= 0;
       var html = '<p class="hint">Chaque site H‑Web a son <b>projet d’hébergement dédié</b>, rattaché à votre compte : aucun autre compte ne peut le publier ni le modifier. Le <b>gel</b> remplace le site par une page « site suspendu » et mémorise la version en ligne pour la rétablir au dégel.</p>'
         + (mine.length ? mine.map(function(p){ var st = p.frozen ? '<b style="color:#c3382c">gelé'+(p.frozenBy==='staff'?' par l’administration':'')+'</b>' : (p.published ? 'en ligne' : 'non publié');
           return '<div class="hs-dev"><span>'+esc(p.label||p.projectId)+' · '+st+'</span>'+(p.frozen ? (p.frozenBy==='staff' ? '' : '<button data-hsc="webunfreeze" data-id="'+esc(p.projectId)+'">Dégeler</button>') : '<button data-hsc="webfreeze" data-id="'+esc(p.projectId)+'" style="color:#c3382c">Geler</button>')+'</div>'; }).join('') : '<p class="hint">Aucun site H‑Web rattaché à votre compte.</p>');
+      html += '<h4>Mes sites web (hébergement HelpNaud)</h4>' + (edge.length ? edge.map(function(p){ var st = p.frozen ? '<b style="color:#c3382c">gelé'+(p.frozenBy==='staff'?' par l’administration':'')+'</b>' : (p.status==='published' ? 'en ligne' : 'non publié');
+          return '<div class="hs-dev"><span>'+esc(p.label)+(p.url ? ' · <small>'+esc(p.url)+'</small>' : '')+' · '+st+'</span>'+(p.frozen ? (p.frozenBy==='staff' ? '' : '<button data-hsc="msunfreeze" data-id="'+esc(p.id)+'">Dégeler</button>') : '<button data-hsc="msfreeze" data-id="'+esc(p.id)+'" style="color:#c3382c">Geler</button>')+'</div>'; }).join('') : '<p class="hint">Aucun site créé dans « 📁 Mes sites web ».</p>');
       if(!staff){ setBody(html); return; }
-      return api3('staffList').then(function(j){
+      return Promise.all([api3('staffList'), api4('staffList').catch(function(){ return { sites:[] }; })]).then(function(jj){ var j = { sites:(jj[0].sites||[]).concat((jj[1].sites||[]).map(function(x){ return Object.assign({}, x, { projectId:x.id, edge:true }); })) };
         setBody(html + '<h4>Administration · tous les sites</h4><p class="hint">Réservé à l’administration (double authentification validée). Le propriétaire du site est averti d’un gel.</p>'
           + ((j.sites||[]).length ? j.sites.map(function(x){ return '<div class="hs-dev"><span>'+esc(x.label||x.projectId)+' · <small>'+esc(String(x.userId).slice(0,8))+'… · '+esc(x.provider)+'</small> · '+(x.frozen?'<b style="color:#c3382c">gelé</b>':'en service')+'</span>'
-            +(x.frozen ? '<button data-hsc="stunfreeze" data-uid="'+esc(x.userId)+'" data-id="'+esc(x.projectId)+'">Dégeler</button>' : '<button data-hsc="stfreeze" data-uid="'+esc(x.userId)+'" data-id="'+esc(x.projectId)+'" style="color:#c3382c">Geler</button>')+'</div>'; }).join('') : '<p class="hint">Aucun site.</p>'));
+            +(x.frozen ? '<button data-hsc="'+(x.edge?'msstunfreeze':'stunfreeze')+'" data-uid="'+esc(x.userId)+'" data-id="'+esc(x.projectId)+'">Dégeler</button>' : '<button data-hsc="'+(x.edge?'msstfreeze':'stfreeze')+'" data-uid="'+esc(x.userId)+'" data-id="'+esc(x.projectId)+'" style="color:#c3382c">Geler</button>')+'</div>'; }).join('') : '<p class="hint">Aucun site.</p>'));
       }).catch(function(e){ setBody(html + '<p class="hint">Administration : '+esc(cerr(e))+'</p>'); });
     });
   }
@@ -59607,6 +59611,10 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     if(a==='webfreeze'){ var rs = prompt('Motif du gel (facultatif) :') ; if(rs===null) return; if(!confirm('Geler ce site ? Le public verra une page « site suspendu ».')) return; run(api3('freeze', { projectId:id, confirmed:true, reason:rs }), 'Site gelé.'); return; }
     if(a==='webunfreeze'){ run(api3('unfreeze', { projectId:id, confirmed:true }).then(function(j){ if(j.needsRepublish) cmsg('Dégelé, mais aucune version précédente mémorisée : republiez depuis H‑Web.'); }), 'Site dégelé.'); return; }
     if(a==='stfreeze'){ var r2 = prompt('Motif du gel (visible dans le journal) :'); if(r2===null) return; if(!confirm('Geler ce site client ?')) return; run(api3('staffFreeze', { userId:el.getAttribute('data-uid'), projectId:id, confirmed:true, reason:r2 }), 'Site gelé.'); return; }
+    if(a==='msfreeze'){ var rs2 = prompt('Motif du gel (facultatif) :'); if(rs2===null) return; if(!confirm('Geler ce site ? Le public verra une page « site suspendu ».')) return; run(api4('freeze', { id:id, confirmed:true, reason:rs2 }), 'Site gelé.'); return; }
+    if(a==='msunfreeze'){ run(api4('unfreeze', { id:id, confirmed:true }), 'Site dégelé.'); return; }
+    if(a==='msstfreeze'){ var r3 = prompt('Motif du gel (visible dans le journal) :'); if(r3===null) return; if(!confirm('Geler ce site client ?')) return; run(api4('staffFreeze', { userId:el.getAttribute('data-uid'), id:id, confirmed:true, reason:r3 }), 'Site gelé.'); return; }
+    if(a==='msstunfreeze'){ run(api4('staffUnfreeze', { userId:el.getAttribute('data-uid'), id:id, confirmed:true }), 'Site dégelé.'); return; }
     if(a==='stunfreeze'){ run(api3('staffUnfreeze', { userId:el.getAttribute('data-uid'), projectId:id, confirmed:true }), 'Site dégelé.'); return; }
     if(a==='repcsv' || a==='reppdf'){ api2('reportData').then(function(d){ if(a==='repcsv') download('rapport-securite-'+new Date().toISOString().slice(0,10)+'.csv','text/csv;charset=utf-8',reportCsv(d)); else reportPrint(d); cmsg('Rapport généré.'); }).catch(function(e){ cmsg(cerr(e), true); }); return; }
     if(a==='plansave'){ var ck = {}; PLAN_STEPS.forEach(function(_,i){ var b = root.querySelector('#hs-p'+i); if(b && b.checked) ck[i] = 1; }); try{ localStorage.setItem(PLAN_K, JSON.stringify({ ck:ck, ct:(root.querySelector('#hs-p-ct')||{}).value, msg:(root.querySelector('#hs-p-msg')||{}).value })); cmsg('Plan enregistré sur cet appareil.'); }catch(e){ cmsg('Enregistrement impossible.', true); } return; }
@@ -59765,6 +59773,161 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     });
   }
   setTimeout(adminCheck, 4000); window.addEventListener('hn-mfa-ok', function(){ admDone = false; setTimeout(adminCheck, 1500); });
+})();
+</script>
+
+<style id="ms-css">
+#hn-ms{position:fixed;inset:0;z-index:100003;background:rgba(20,16,12,.5);display:none;align-items:center;justify-content:center;padding:10px}
+#hn-ms.on{display:flex}
+#hn-ms .ms-b{background:var(--surface,#fff);color:var(--ink,#222);border-radius:20px;max-width:880px;width:100%;max-height:94vh;overflow:auto;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.3);line-height:1.5;font-size:14.5px;box-sizing:border-box}
+#hn-ms h2{margin:0;font-size:20px}#hn-ms h3{margin:0 0 6px;font-size:15px}
+#hn-ms .ms-top{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#hn-ms .ms-n{color:var(--muted,#667);font-size:13px;margin:4px 0}
+#hn-ms .ms-ok{color:#1f7a4d;font-weight:600}#hn-ms .ms-err{color:#b3261e;font-weight:600}
+#hn-ms .ms-card{border:1px solid var(--line,#ddd);border-radius:14px;padding:12px 14px;margin-top:10px}
+#hn-ms .ms-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#hn-ms .ms-row input[type=text],#hn-ms .ms-row input[type=number],#hn-ms .ms-row select{flex:1 1 160px;min-width:0}
+#hn-ms .ms-tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid var(--line,#ccc);margin-left:6px;font-weight:500}
+#hn-ms .ms-tag.pub{background:#e7f6ee;color:#1f7a4d;border-color:#9bd3b4}#hn-ms .ms-tag.fz{background:#fdeceb;color:#b3261e;border-color:#f0b4b0}
+#hn-ms .ms-meter{height:8px;border-radius:99px;background:var(--line,#e3e3e3);overflow:hidden;margin-top:4px}#hn-ms .ms-meter i{display:block;height:100%;background:#2f6fd0}
+#hn-ms textarea{width:100%;min-height:260px;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;box-sizing:border-box;border:1px solid var(--line,#ccc);border-radius:10px;padding:8px;background:var(--surface,#fff);color:inherit}
+#hn-ms iframe{width:100%;height:340px;border:1px solid var(--line,#ccc);border-radius:10px;background:#fff}
+#hn-ms .ms-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+#hn-ms table{width:100%;border-collapse:collapse;font-size:13px}#hn-ms td,#hn-ms th{padding:4px 6px;border-bottom:1px solid var(--line,#eee);text-align:left}
+</style>
+<div id="hn-ms" role="dialog" aria-modal="true" aria-labelledby="ms-t"><div class="ms-b">
+  <div class="ms-top"><h2 id="ms-t">Mes sites web</h2><button class="btn" type="button" data-ms="close">Fermer</button></div>
+  <p class="ms-n" id="ms-msg" role="status" aria-live="polite"></p>
+  <div id="ms-body"></div>
+</div></div>
+<script>
+(function(){
+  'use strict';
+  var EP = '/.netlify/functions/hweb-sites', M = document.getElementById('hn-ms'); if(!M) return;
+  var $ = function(i){ return document.getElementById(i); }, body = $('ms-body'), S = { ov:null, cur:null, busy:false, admin:null };
+  function esc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+  function msg(t, err){ var m = $('ms-msg'); m.className = 'ms-n ' + (err ? 'ms-err' : (t ? 'ms-ok' : '')); m.textContent = t || ''; }
+  function call(o){
+    return (window.__hnAiToken ? window.__hnAiToken() : Promise.resolve(null)).then(function(t){
+      if(!t){ var e = new Error('Connectez-vous pour gérer vos sites.'); e.status = 401; throw e; }
+      return fetch(EP, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + t }, body:JSON.stringify(o) });
+    }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok){ var e = new Error(j.error || 'Le service est indisponible.'); e.status = r.status; e.data = j; throw e; } return j; }); });
+  }
+  function work(p, okMsg){ if(S.busy) return Promise.resolve(); S.busy = true; msg('Un instant…', false); return p().then(function(r){ if(okMsg) msg(okMsg, false); else if($('ms-msg').textContent === 'Un instant…') msg('', false); return r; }).catch(function(e){ msg(e.message, true); throw e; }).then(function(r){ S.busy = false; return r; }, function(e){ S.busy = false; }); }
+  function dt(s){ try{ return new Date(s).toLocaleString(); }catch(e){ return ''; } }
+  function meter(label, u, l){ var p = l > 0 ? Math.min(100, Math.round(u * 100 / l)) : 100; return '<div><b>' + esc(label) + '</b> : ' + u + ' / ' + l + '<div class="ms-meter"><i style="width:' + p + '%"></i></div></div>'; }
+
+  function load(){ return call({ action:'overview' }).then(function(o){ S.ov = o; S.cur = null; list(); }).catch(function(e){ body.innerHTML = '<p class="ms-n ms-err">' + esc(e.message) + '</p>'; }); }
+  function list(){
+    var o = S.ov, q = o.quota, L = q.limits, U = q.usage, h = '';
+    h += '<div class="ms-card"><div class="ms-grid">' + meter('Sites', U.sites, L.max_sites) + meter('Publiés', U.published, L.max_published) + meter('Publications ce mois', U.publishesMonth, L.max_publishes_month) + '</div><p class="ms-n">Formule : <b>' + esc(q.tier) + '</b> · ' + L.max_versions + ' versions conservées par site. Enregistrer ou rouvrir un site ne consomme aucun crédit.</p></div>';
+    if(!o.emailConfirmed) h += '<p class="ms-n ms-err">Confirmez votre adresse courriel (lien reçu à l’inscription) pour pouvoir publier.</p>';
+    h += '<div class="ms-card"><h3>Nouveau site</h3><div class="ms-row"><input type="text" id="ms-new-name" maxlength="80" placeholder="Nom du site (visible par vous seulement)" aria-label="Nom du site"></div><div class="ms-row">'
+      + '<button class="btn primary" type="button" data-ms="new-blank">Site vierge</button>'
+      + '<button class="btn" type="button" data-ms="new-gen"' + (curGen() ? '' : ' disabled title="Générez d’abord un site dans H-Web"') + '>Depuis le site généré dans H-Web</button>'
+      + '<button class="btn" type="button" data-ms="new-imp">Importer un fichier HTML</button><input type="file" id="ms-file" accept=".html,.htm,text/html" hidden></div>'
+      + '<p class="ms-n">Les scripts, cadres intégrés et formulaires actifs sont retirés automatiquement : un site HelpNaud est un site de présentation.</p></div>';
+    h += '<h3 style="margin-top:14px">Mes sites (' + o.sites.length + ')</h3>';
+    if(!o.sites.length) h += '<p class="ms-n">Aucun site pour le moment.</p>';
+    o.sites.forEach(function(s){
+      h += '<div class="ms-card"><b>' + esc(s.label) + '</b>' + (s.status === 'published' ? '<span class="ms-tag pub">En ligne</span>' : s.status === 'unpublished' ? '<span class="ms-tag">Dépublié</span>' : '<span class="ms-tag">Brouillon</span>') + (s.frozen ? '<span class="ms-tag fz">Gelé</span>' : '')
+        + '<p class="ms-n">' + (s.url ? '<a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + esc(s.url) + '</a>' : s.slug ? esc(s.slug + '.' + o.baseDomain) + ' (adresse réservée)' : 'Pas encore d’adresse : elle sera choisie à la première publication.') + ' · modifié ' + esc(dt(s.updatedAt)) + '</p>'
+        + '<div class="ms-row"><button class="btn primary" type="button" data-ms="open" data-id="' + esc(s.id) + '">Ouvrir / modifier</button>'
+        + (s.status === 'published' ? '<button class="btn" type="button" data-ms="unpub" data-id="' + esc(s.id) + '">Dépublier</button>' : '')
+        + '<button class="btn" type="button" data-ms="del" data-id="' + esc(s.id) + '">Supprimer</button></div></div>';
+    });
+    if(o.legacy && o.legacy.length) h += '<p class="ms-n">' + o.legacy.length + ' ancien(s) site(s) publié(s) sur Netlify ou Cloudflare Pages restent gérés dans « 🚀 Publier » ; ils ne sont pas comptés dans ces quotas.</p>';
+    h += '<div id="ms-admin"></div>';
+    body.innerHTML = h; adminBox();
+  }
+  function curGen(){ try{ return window.__hn && window.__hn.hwebHtml ? window.__hn.hwebHtml() : ''; }catch(e){ return ''; } }
+  function newName(){ var n = ($('ms-new-name').value || '').trim(); return n || 'Mon site'; }
+
+  function editor(r){
+    var s = r.site; S.cur = { id:s.id, versionId:r.versionId, site:s, versions:r.versions };
+    var h = '<p><button class="btn" type="button" data-ms="back">← Mes sites</button></p>'
+      + '<div class="ms-row"><input type="text" id="ms-label" maxlength="80" value="' + esc(s.label) + '" aria-label="Nom du site"><button class="btn" type="button" data-ms="rename">Renommer</button></div>'
+      + '<p class="ms-n">' + (s.url ? 'En ligne : <a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + esc(s.url) + '</a>' : 'Non publié') + (s.frozen ? ' · <span class="ms-err">site gelé</span>' : '') + '</p>'
+      + '<h3>Contenu (HTML)</h3><textarea id="ms-html" spellcheck="false" aria-label="Code HTML du site"></textarea>'
+      + '<div class="ms-row"><button class="btn primary" type="button" data-ms="save">Enregistrer</button><button class="btn" type="button" data-ms="prev">Aperçu</button></div>'
+      + '<div id="ms-prev"></div>'
+      + '<div class="ms-card"><h3>Publication</h3>';
+    if(s.slug) h += '<p class="ms-n">Adresse permanente : <b>' + esc(s.slug + '.' + S.ov.baseDomain) + '</b></p>';
+    else h += '<div class="ms-row"><input type="text" id="ms-slug" maxlength="40" placeholder="nom-de-mon-site" aria-label="Nom d’adresse"><span class="ms-n">.' + esc(S.ov.baseDomain) + '</span><button class="btn" type="button" data-ms="check">Vérifier</button></div><div id="ms-slug-res" class="ms-n" role="status" aria-live="polite"></div>';
+    h += '<label class="ms-n" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="ms-conf"><span>Je confirme la mise en ligne publique de ce site : toute personne qui connaît l’adresse pourra le voir.</span></label>'
+      + '<div class="ms-row"><button class="btn primary" type="button" data-ms="publish">' + (s.status === 'published' ? 'Mettre à jour le site en ligne' : 'Publier') + '</button>'
+      + (s.status === 'published' ? '<button class="btn" type="button" data-ms="unpub" data-id="' + esc(s.id) + '">Dépublier</button>' : '')
+      + (s.frozen ? '<button class="btn" type="button" data-ms="unfreeze">Dégeler</button>' : '<button class="btn" type="button" data-ms="freeze">Geler (urgence)</button>') + '</div></div>'
+      + '<div class="ms-card"><h3>Versions</h3><table><tbody>';
+    r.versions.forEach(function(v, i){
+      h += '<tr><td>n° ' + v.id + (v.id === s.publishedVersionId ? ' <span class="ms-tag pub">en ligne</span>' : '') + '</td><td>' + esc(dt(v.created_at)) + '</td><td>' + esc(v.source || '') + (v.note ? ' · ' + esc(v.note) : '') + '</td><td>'
+        + '<button class="btn" type="button" data-ms="vview" data-v="' + v.id + '">Voir</button> <button class="btn" type="button" data-ms="vrest" data-v="' + v.id + '">Restaurer</button>'
+        + (v.id !== s.publishedVersionId && r.versions.length > 1 ? ' <button class="btn" type="button" data-ms="vdel" data-v="' + v.id + '">Supprimer</button>' : '') + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+    body.innerHTML = h; $('ms-html').value = r.html;
+  }
+  function openSite(id, vid){ return call({ action: vid ? 'getVersion' : 'get', id:id, versionId:vid }).then(function(r){ editor(r); return r; }); }
+  function refresh(id){ return call({ action:'overview' }).then(function(o){ S.ov = o; return call({ action:'get', id:id }); }).then(editor); }
+  function slugVal(){ var e = $('ms-slug'); return e ? e.value : undefined; }
+
+  function adminBox(){
+    var box = $('ms-admin'); if(!box) return;
+    if(S.admin === false) return;
+    call({ action:'quotasGet' }).then(function(r){
+      S.admin = true; var rows = r.tiers.map(function(t){ return '<tr><td><b>' + esc(t.tier) + '</b></td>' + ['max_sites','max_published','max_publishes_month','max_versions'].map(function(k){ return '<td><input type="number" min="0" style="width:84px" data-ms-q="' + esc(t.tier) + '|' + k + '" value="' + Number(t[k]) + '" aria-label="' + esc(t.tier + ' ' + k) + '"></td>'; }).join('') + ['custom_domain','remove_badge','collaboration'].map(function(k){ return '<td><input type="checkbox" data-ms-q="' + esc(t.tier) + '|' + k + '"' + (t[k] ? ' checked' : '') + ' aria-label="' + esc(t.tier + ' ' + k) + '"></td>'; }).join('') + '<td><button class="btn" type="button" data-ms="qsave" data-t="' + esc(t.tier) + '">Enregistrer</button></td></tr>'; }).join('');
+      box.innerHTML = '<div class="ms-card"><h3>Administration HelpNaud — quotas par formule</h3><p class="ms-n">Les changements s’appliquent immédiatement, sans modifier le code. Chaque modification est journalisée.</p><div style="overflow:auto"><table><thead><tr><th>Formule</th><th>Sites</th><th>Publiés</th><th>Publ./mois</th><th>Versions</th><th>Domaine</th><th>Sans mention</th><th>Collab.</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+    }).catch(function(){ S.admin = false; });
+  }
+
+  function act(a, el){
+    var c = S.cur, id = el && el.getAttribute('data-id');
+    if(a === 'close'){ M.classList.remove('on'); return; }
+    if(a === 'back'){ load(); return; }
+    if(a === 'new-blank') return work(function(){ return call({ action:'create', label:newName() }).then(function(r){ return openSite(r.site.id); }); });
+    if(a === 'new-gen') return work(function(){ return call({ action:'create', label:newName(), html:curGen(), source:'ia' }).then(function(r){ msg('Site créé à partir de H-Web.', false); return call({ action:'get', id:r.site.id }).then(function(g){ return call({ action:'overview' }).then(function(o){ S.ov = o; editor(g); }); }); }); });
+    if(a === 'new-imp'){ $('ms-file').click(); return; }
+    if(a === 'open') return work(function(){ return openSite(id); });
+    if(a === 'del'){ if(!confirm('Supprimer définitivement ce site, ses versions et son adresse ? Cette action est irréversible.')) return; return work(function(){ return call({ action:'delete', id:id, confirmed:true }).then(load); }, 'Site supprimé.'); }
+    if(a === 'unpub'){ if(!confirm('Retirer ce site de la ligne ? Votre adresse est conservée.')) return; return work(function(){ return call({ action:'unpublish', id:id, confirmed:true }).then(function(){ return c && c.id === id ? refresh(id) : load(); }); }, 'Site dépublié.'); }
+    if(!c) return;
+    if(a === 'rename') return work(function(){ return call({ action:'rename', id:c.id, label:$('ms-label').value }).then(function(){ return refresh(c.id); }); }, 'Nom enregistré.');
+    if(a === 'save') return work(function(){ return call({ action:'save', id:c.id, html:$('ms-html').value, source:'edit' }).then(function(r){ return refresh(c.id).then(function(){ if(r.notes && r.notes.length) msg('Enregistré. Retiré automatiquement : ' + r.notes.join(', ') + '.', false); else msg(r.unchanged ? 'Aucun changement.' : 'Version enregistrée.', false); }); }); });
+    if(a === 'prev'){ var f = document.createElement('iframe'); f.setAttribute('sandbox', ''); f.title = 'Aperçu du site'; f.srcdoc = $('ms-html').value; $('ms-prev').innerHTML = ''; $('ms-prev').appendChild(f); return; }
+    if(a === 'check'){ return call({ action:'checkSlug', slug:slugVal(), id:c.id }).then(function(r){ var o = $('ms-slug-res'); if(r.available){ o.className = 'ms-n ms-ok'; o.textContent = 'Disponible : ' + r.url; $('ms-slug').value = r.slug; } else { o.className = 'ms-n ms-err'; o.innerHTML = esc(r.reason || 'Indisponible') + (r.suggestions && r.suggestions.length ? ' Essayez : ' + r.suggestions.map(function(x){ return '<button class="btn" type="button" data-ms="pick" data-id="' + esc(x) + '">' + esc(x) + '</button>'; }).join(' ') : ''); } }).catch(function(e){ msg(e.message, true); }); }
+    if(a === 'pick'){ $('ms-slug').value = id; return act('check'); }
+    if(a === 'publish'){
+      if(!$('ms-conf').checked){ msg('Cochez la case de confirmation pour publier.', true); return; }
+      return work(function(){ return call({ action:'save', id:c.id, html:$('ms-html').value, source:'edit' }).then(function(){ return call({ action:'publish', id:c.id, slug:slugVal(), confirmed:true }); }).then(function(r){ return refresh(c.id).then(function(){ msg('En ligne : ' + r.url + ' (visible partout d’ici environ une minute).', false); }); }); }).catch(function(){});
+    }
+    if(a === 'freeze' || a === 'unfreeze'){ if(a === 'freeze' && !confirm('Geler le site : il sera remplacé par une page de suspension jusqu’au dégel.')) return; return work(function(){ return call({ action:a, id:c.id, confirmed:true }).then(function(){ return refresh(c.id); }); }, a === 'freeze' ? 'Site gelé.' : 'Site dégelé.'); }
+    var v = el && el.getAttribute('data-v'); v = v ? Number(v) : null;
+    if(a === 'vview') return work(function(){ return call({ action:'getVersion', id:c.id, versionId:v }).then(function(r){ $('ms-html').value = r.html; msg('Version n° ' + v + ' affichée dans l’éditeur (non enregistrée).', false); }); });
+    if(a === 'vrest'){ if(!confirm('Restaurer la version n° ' + v + ' ? Elle devient la version actuelle (le site en ligne ne change pas tant que vous ne publiez pas).')) return; return work(function(){ return call({ action:'restore', id:c.id, versionId:v }).then(function(){ return refresh(c.id); }); }, 'Version restaurée : publiez pour la mettre en ligne.'); }
+    if(a === 'vdel'){ if(!confirm('Supprimer cette version ?')) return; return work(function(){ return call({ action:'deleteVersion', id:c.id, versionId:v }).then(function(){ return refresh(c.id); }); }, 'Version supprimée.'); }
+    if(a === 'qsave'){
+      var t = el.getAttribute('data-t'), lim = {}; M.querySelectorAll('[data-ms-q^="' + t + '|"]').forEach(function(i){ var k = i.getAttribute('data-ms-q').split('|')[1]; lim[k] = i.type === 'checkbox' ? i.checked : Number(i.value); });
+      return work(function(){ return call({ action:'quotasSet', tier:t, limits:lim }); }, 'Quotas enregistrés.');
+    }
+  }
+  M.addEventListener('click', function(e){ if(e.target === M){ act('close'); return; } var b = e.target.closest('[data-ms]'); if(b && !b.disabled) act(b.getAttribute('data-ms'), b); });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && M.classList.contains('on')) act('close'); });
+  M.addEventListener('change', function(e){
+    if(e.target.id !== 'ms-file') return; var f = e.target.files && e.target.files[0]; if(!f) return;
+    if(f.size > 4500000){ msg('Fichier trop volumineux (4,5 Mo maximum).', true); return; }
+    var rd = new FileReader(); rd.onload = function(){ var n = ($('ms-new-name').value || '').trim() || f.name.replace(/\.[a-z]+$/i, '').slice(0, 80) || 'Site importé';
+      work(function(){ return call({ action:'create', label:n, html:String(rd.result), source:'import' }).then(function(r){ return openSite(r.site.id).then(function(){ if(r.notes && r.notes.length) msg('Importé. Retiré automatiquement : ' + r.notes.join(', ') + '.', false); }); }); }); };
+    rd.readAsText(f); e.target.value = '';
+  });
+  function open(){ S.admin = null; msg('', false); M.classList.add('on'); body.innerHTML = '<p class="ms-n">Chargement…</p>'; load(); }
+  function addBtn(){
+    var w = $('hweb-download-wrap'); if(!w || $('hweb-mysites-open')) return;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.id = 'hweb-mysites-open'; b.textContent = '📁 Mes sites web';
+    b.title = 'Créer, enregistrer, publier et gérer vos sites'; b.addEventListener('click', open);
+    var p = $('hweb-publish-open'); (p || w).parentNode.insertBefore(b, (p || w).nextSibling);
+  }
+  addBtn(); setTimeout(addBtn, 1800);
+  window.hnMySites = { open:open };
 })();
 </script>
 </body></html>
