@@ -171,7 +171,7 @@ async function handle(event, deps) {
   const action = cmd && cmd.action;
   if (action === 'list') {
     const rows = await (listRows || (uid => rest('GET', 'hweb_sites?user_id=eq.' + eq(uid) + '&select=project_id,label,last_deploy,netlify_site_id,cloudflare_pages,frozen,frozen_by&order=created_at', null)))(user.id);
-    return reply(200, { projects: (rows || []).map(r => ({ projectId: r.project_id, label: r.label || null, published: !!(r.last_deploy && r.last_deploy.id), netlify: !!r.netlify_site_id, cloudflare: !!r.cloudflare_pages, frozen: !!r.frozen, frozenBy: r.frozen ? (r.frozen_by || 'owner') : null })) });
+    return reply(200, { projects: (rows || []).filter(r => r.netlify_site_id || r.cloudflare_pages).map(r => ({ projectId: r.project_id, label: r.label || null, published: !!(r.last_deploy && r.last_deploy.id), netlify: !!r.netlify_site_id, cloudflare: !!r.cloudflare_pages, frozen: !!r.frozen, frozenBy: r.frozen ? (r.frozen_by || 'owner') : null })) });
   }
 
   /* ---------- Gel / dégel (H-Sécurité) ---------- */
@@ -228,7 +228,7 @@ async function handle(event, deps) {
     await requireStaff();
     if (action === 'staffList') {
       const rows = await (deps.listAll || (() => rest('GET', 'hweb_sites?select=user_id,project_id,label,frozen,frozen_by,frozen_at,netlify_site_id,cloudflare_pages&order=created_at.desc&limit=200', null)))();
-      return reply(200, { sites: (rows || []).map(r => ({ userId: r.user_id, projectId: r.project_id, label: r.label || null, provider: r.cloudflare_pages ? 'cloudflare-pages' : 'netlify', frozen: !!r.frozen, frozenBy: r.frozen ? (r.frozen_by || null) : null, frozenAt: r.frozen_at || null })) });
+      return reply(200, { sites: (rows || []).filter(r => r.netlify_site_id || r.cloudflare_pages).map(r => ({ userId: r.user_id, projectId: r.project_id, label: r.label || null, provider: r.cloudflare_pages ? 'cloudflare-pages' : 'netlify', frozen: !!r.frozen, frozenBy: r.frozen ? (r.frozen_by || null) : null, frozenAt: r.frozen_at || null })) });
     }
     const uid = cmd.userId, pid = cmd.projectId;
     if (typeof uid !== 'string' || !/^[0-9a-f-]{36}$/i.test(uid) || typeof pid !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(pid)) return reply(400, { error: 'Site invalide.' });
