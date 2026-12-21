@@ -59837,16 +59837,17 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   function list(){
     var o = S.ov, q = o.quota, L = q.limits, U = q.usage, h = '';
     h += '<div class="ms-card"><div class="ms-grid">' + meter('Sites', U.sites, L.max_sites) + meter('Publiés', U.published, L.max_published) + meter('Publications ce mois', U.publishesMonth, L.max_publishes_month) + '</div><p class="ms-n">Formule : <b>' + esc(q.tier) + '</b> · ' + L.max_versions + ' versions conservées par site. Enregistrer ou rouvrir un site ne consomme aucun crédit.</p></div>';
+    h += trialBanner();
     if(!o.emailConfirmed) h += '<p class="ms-n ms-err">Confirmez votre adresse courriel (lien reçu à l’inscription) pour pouvoir publier.</p>';
     h += '<div class="ms-card"><h3>Nouveau site</h3><div class="ms-row"><input type="text" id="ms-new-name" maxlength="80" placeholder="Nom du site (visible par vous seulement)" aria-label="Nom du site"></div><div class="ms-row">'
-      + '<button class="btn primary" type="button" data-ms="new-blank">Site vierge</button>'
-      + '<button class="btn" type="button" data-ms="new-gen"' + (curGen() ? '' : ' disabled title="Générez d’abord un site dans H-Web"') + '>Depuis le site généré dans H-Web</button>'
-      + '<button class="btn" type="button" data-ms="new-imp">Importer un fichier HTML</button><input type="file" id="ms-file" accept=".html,.htm,text/html" hidden></div>'
+      + '<button class="btn primary" type="button" data-ms="new-blank"' + (trialBlocked() ? ' disabled' : '') + '>Site vierge</button>'
+      + '<button class="btn" type="button" data-ms="new-gen"' + (curGen() && !trialBlocked() ? '' : ' disabled') + '>Depuis le site généré dans H-Web</button>'
+      + '<button class="btn" type="button" data-ms="new-imp"' + (trialBlocked() ? ' disabled' : '') + '>Importer un fichier HTML</button><input type="file" id="ms-file" accept=".html,.htm,text/html" hidden></div>'
       + '<p class="ms-n">Les scripts, cadres intégrés et formulaires actifs sont retirés automatiquement : un site HelpNaud est un site de présentation.</p></div>';
     h += '<h3 style="margin-top:14px">Mes sites (' + o.sites.length + ')</h3>';
     if(!o.sites.length) h += '<p class="ms-n">Aucun site pour le moment.</p>';
     o.sites.forEach(function(s){
-      h += '<div class="ms-card"><b>' + esc(s.label) + '</b>' + (s.status === 'published' ? '<span class="ms-tag pub">En ligne</span>' : s.status === 'unpublished' ? '<span class="ms-tag">Dépublié</span>' : '<span class="ms-tag">Brouillon</span>') + (s.frozen ? '<span class="ms-tag fz">Gelé</span>' : '')
+      h += '<div class="ms-card"><b>' + esc(s.label) + '</b>' + (s.status === 'published' ? '<span class="ms-tag pub">En ligne</span>' : s.suspendedReason === 'trial' ? '<span class="ms-tag fz">Hors ligne : essai terminé</span>' : s.status === 'unpublished' ? '<span class="ms-tag">Dépublié</span>' : '<span class="ms-tag">Brouillon</span>') + (s.frozen ? '<span class="ms-tag fz">Gelé</span>' : '')
         + '<p class="ms-n">' + (s.url ? '<a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + esc(s.url) + '</a>' : s.slug ? esc(s.slug + '.' + o.baseDomain) + ' (adresse réservée)' : 'Pas encore d’adresse : elle sera choisie à la première publication.') + ' · modifié ' + esc(dt(s.updatedAt)) + '</p>'
         + '<div class="ms-row"><button class="btn primary" type="button" data-ms="open" data-id="' + esc(s.id) + '">Ouvrir / modifier</button>'
         + (s.status === 'published' ? '<button class="btn" type="button" data-ms="unpub" data-id="' + esc(s.id) + '">Dépublier</button>' : '')
@@ -59856,6 +59857,16 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     h += '<div id="ms-admin"></div>';
     body.innerHTML = h; adminBox();
   }
+  function trialBanner(){
+    var t = S.ov.trial; if(!t || t.phase === 'exempt' || t.phase === 'none' || !t.enabled) return '';
+    function d(x){ try{ return new Date(x).toLocaleDateString(); }catch(e){ return ''; } }
+    var box = function(col, bg, txt){ return '<div class="ms-card" style="border-color:' + col + ';background:' + bg + '">' + txt + '<div class="ms-row"><button class="btn primary" type="button" data-ms="plans">Voir les abonnements</button></div></div>'; };
+    if(t.phase === 'not_started') return '<div class="ms-card"><b>Découvrez H‑Web gratuitement pendant ' + t.trialDays + ' jours</b><p class="ms-n">La période commence à la création de votre premier site, sans carte bancaire. Créez jusqu’à 3 sites et publiez-en 1. À la fin, choisissez un abonnement HelpNaud admissible pour garder votre site en ligne et continuer à publier. Aucun prélèvement sans votre accord.</p></div>';
+    if(t.phase === 'active') return '<div class="ms-card"><b>Période Découverte : ' + t.daysLeft + ' jour' + (t.daysLeft > 1 ? 's' : '') + ' restant' + (t.daysLeft > 1 ? 's' : '') + '</b><p class="ms-n">Fin le ' + esc(d(t.expiry)) + '. Ensuite, un abonnement HelpNaud admissible est nécessaire pour garder vos sites en ligne. Vous pouvez télécharger vos sites à tout moment.</p></div>';
+    if(t.phase === 'grace') return box('#c3382c', '#fdeceb', '<b>Période Découverte terminée</b><p class="ms-n">Vos sites restent en ligne jusqu’au ' + esc(d(t.graceEnd)) + ' (' + t.graceDaysLeft + ' jour' + (t.graceDaysLeft > 1 ? 's' : '') + '). Vous ne pouvez plus créer de site ni publier. Choisissez un abonnement pour continuer.</p>');
+    return box('#c3382c', '#fdeceb', '<b>Période Découverte terminée : vos sites sont hors ligne</b><p class="ms-n">Vos brouillons et vos versions sont conservés jusqu’au ' + esc(d(t.retentionEnd)) + ' au moins. Vous pouvez les modifier et les télécharger. Ils reviendront en ligne dès que vous aurez un abonnement.</p>');
+  }
+  function trialBlocked(){ var t = S.ov.trial; return !!(t && t.enabled && (t.phase === 'grace' || t.phase === 'expired')); }
   function curGen(){ try{ return window.__hn && window.__hn.hwebHtml ? window.__hn.hwebHtml() : ''; }catch(e){ return ''; } }
   function newName(){ var n = ($('ms-new-name').value || '').trim(); return n || 'Mon site'; }
 
@@ -59865,7 +59876,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       + '<div class="ms-row"><input type="text" id="ms-label" maxlength="80" value="' + esc(s.label) + '" aria-label="Nom du site"><button class="btn" type="button" data-ms="rename">Renommer</button></div>'
       + '<p class="ms-n">' + (s.url ? 'En ligne : <a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + esc(s.url) + '</a>' : 'Non publié') + (s.frozen ? ' · <span class="ms-err">site gelé</span>' : '') + '</p>'
       + '<div id="ms-cf"></div><h3>Contenu (HTML)</h3><textarea id="ms-html" spellcheck="false" aria-label="Code HTML du site"></textarea>'
-      + '<div class="ms-row"><button class="btn primary" type="button" data-ms="save">Enregistrer</button><button class="btn" type="button" data-ms="prev">Aperçu</button></div>'
+      + '<div class="ms-row"><button class="btn primary" type="button" data-ms="save">Enregistrer</button><button class="btn" type="button" data-ms="prev">Aperçu</button><button class="btn" type="button" data-ms="dl">Télécharger (.html)</button></div>'
       + '<div id="ms-prev"></div>'
       + '<div class="ms-card"><h3>Publication</h3>';
     if(s.slug) h += '<p class="ms-n">Adresse permanente : <b>' + esc(s.slug + '.' + S.ov.baseDomain) + '</b></p>';
@@ -59893,6 +59904,17 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     call({ action:'quotasGet' }).then(function(r){
       S.admin = true; var rows = r.tiers.map(function(t){ return '<tr><td><b>' + esc(t.tier) + '</b></td>' + ['max_sites','max_published','max_publishes_month','max_versions'].map(function(k){ return '<td><input type="number" min="0" style="width:84px" data-ms-q="' + esc(t.tier) + '|' + k + '" value="' + Number(t[k]) + '" aria-label="' + esc(t.tier + ' ' + k) + '"></td>'; }).join('') + ['custom_domain','remove_badge','collaboration'].map(function(k){ return '<td><input type="checkbox" data-ms-q="' + esc(t.tier) + '|' + k + '"' + (t[k] ? ' checked' : '') + ' aria-label="' + esc(t.tier + ' ' + k) + '"></td>'; }).join('') + '<td><button class="btn" type="button" data-ms="qsave" data-t="' + esc(t.tier) + '">Enregistrer</button></td></tr>'; }).join('');
       box.innerHTML = '<div class="ms-card"><h3>Administration HelpNaud — quotas par formule</h3><p class="ms-n">Les changements s’appliquent immédiatement, sans modifier le code. Chaque modification est journalisée.</p><div style="overflow:auto"><table><thead><tr><th>Formule</th><th>Sites</th><th>Publiés</th><th>Publ./mois</th><th>Versions</th><th>Domaine</th><th>Sans mention</th><th>Collab.</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+      return Promise.all([call({ action:'trialSettingsGet' }), call({ action:'trialList' })]).then(function(z){
+        var st = z[0].settings, L = z[1], tb = document.createElement('div'); tb.className = 'ms-card';
+        tb.innerHTML = '<h3>Administration HelpNaud — essai gratuit « Découverte »</h3><p class="ms-n">Les changements s’appliquent aux prochains calculs, sans modifier le code. Le propriétaire et les formules payantes ne sont jamais concernés. Aucune suppression automatique de projet.</p>'
+          + '<div class="ms-row"><label><input type="checkbox" data-ms-t="trial_enabled"' + (st.trial_enabled ? ' checked' : '') + '> Essai activé</label></div><div class="ms-row">'
+          + [['trial_days','Durée (jours)'],['grace_days','Grâce (jours)'],['retention_days','Conservation (jours)']].map(function(k){ return '<label class="ms-n">' + k[1] + ' <input type="number" min="0" style="width:90px" data-ms-t="' + k[0] + '" value="' + Number(st[k[0]]) + '"></label>'; }).join('')
+          + '<label class="ms-n">Rappels (jours avant la fin) <input type="text" style="width:110px" data-ms-t="reminder_days" value="' + esc((st.reminder_days || []).join(', ')) + '"></label><button class="btn" type="button" data-ms="tsave">Enregistrer</button></div>'
+          + '<p class="ms-n"><b>Essais</b> : ' + L.total + ' · en cours ' + L.counts.active + ' · en grâce ' + L.counts.grace + ' · terminés ' + L.counts.expired + ' · passés à un abonnement (échantillon de ' + L.sampled + ') : ' + L.converted + '</p>'
+          + '<div class="ms-row"><input type="text" id="ms-ext-uid" placeholder="Identifiant du compte (UUID)" aria-label="Identifiant du compte"><input type="number" id="ms-ext-days" min="1" max="365" value="14" style="max-width:90px" aria-label="Jours"><button class="btn" type="button" data-ms="textend">Prolonger l’essai</button></div>'
+          + '<div style="overflow:auto;max-height:200px"><table><thead><tr><th>Compte</th><th>Début</th><th>État</th><th>Formule</th></tr></thead><tbody>' + L.rows.slice(0, 30).map(function(x){ return '<tr><td><small>' + esc(x.userId) + '</small></td><td>' + esc(dt(x.startedAt)) + '</td><td>' + esc(x.phase) + (x.phase === 'active' ? ' (' + x.daysLeft + ' j)' : '') + '</td><td>' + esc(x.tier || '') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        box.appendChild(tb);
+      });
     }).catch(function(){ S.admin = false; });
   }
 
@@ -59900,15 +59922,27 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     var c = S.cur, id = el && el.getAttribute('data-id');
     if(a === 'close'){ M.classList.remove('on'); return; }
     if(a === 'back'){ load(); return; }
+    if(a === 'plans'){ M.classList.remove('on'); var bp = document.getElementById('btn-abonnements'); if(bp) bp.click(); return; }
     if(a === 'new-blank') return work(function(){ return call({ action:'create', label:newName() }).then(function(r){ return openSite(r.site.id); }); });
     if(a === 'new-gen') return work(function(){ return call({ action:'create', label:newName(), html:curGen(), source:'ia' }).then(function(r){ msg('Site créé à partir de H-Web.', false); return call({ action:'get', id:r.site.id }).then(function(g){ return call({ action:'overview' }).then(function(o){ S.ov = o; editor(g); }); }); }); });
     if(a === 'new-imp'){ $('ms-file').click(); return; }
     if(a === 'open') return work(function(){ return openSite(id); });
     if(a === 'del'){ if(!confirm('Supprimer définitivement ce site, ses versions et son adresse ? Cette action est irréversible.')) return; return work(function(){ return call({ action:'delete', id:id, confirmed:true }).then(load); }, 'Site supprimé.'); }
     if(a === 'unpub'){ if(!confirm('Retirer ce site de la ligne ? Votre adresse est conservée.')) return; return work(function(){ return call({ action:'unpublish', id:id, confirmed:true, rev:(c && c.id === id ? c.rev : undefined) }).then(function(){ return c && c.id === id ? refresh(id) : load(); }); }, 'Site dépublié.'); }
+    if(a === 'tsave'){
+      var jobs = []; M.querySelectorAll('[data-ms-t]').forEach(function(i){ var k = i.getAttribute('data-ms-t'), v = i.type === 'checkbox' ? i.checked : (k === 'reminder_days' ? i.value.split(/[,\s]+/).filter(Boolean).map(Number) : Number(i.value)); jobs.push({ action:'trialSettingsSet', key:k, value:v }); });
+      return work(function(){ return jobs.reduce(function(p, j){ return p.then(function(){ return call(j); }); }, Promise.resolve()); }, 'Réglages de l’essai enregistrés.');
+    }
+    if(a === 'textend'){ var u = ($('ms-ext-uid').value || '').trim(), dn = Number($('ms-ext-days').value); return work(function(){ return call({ action:'trialExtend', userId:u, days:dn }).then(function(r){ msg('Essai prolongé jusqu’au ' + dt(r.extendedUntil) + (r.reactivated ? ' · ' + r.reactivated + ' site(s) remis en ligne' : '') + '.', false); }); }, null);
+    }
+    if(a === 'qsave'){
+      var t = el.getAttribute('data-t'), lim = {}; M.querySelectorAll('[data-ms-q^="' + t + '|"]').forEach(function(i){ var k = i.getAttribute('data-ms-q').split('|')[1]; lim[k] = i.type === 'checkbox' ? i.checked : Number(i.value); });
+      return work(function(){ return call({ action:'quotasSet', tier:t, limits:lim }); }, 'Quotas enregistrés.');
+    }
     if(!c) return;
     if(a === 'rename') return work(function(){ return call({ action:'rename', id:c.id, label:$('ms-label').value, rev:c.rev }).then(function(){ return refresh(c.id); }); }, 'Nom enregistré.');
     if(a === 'save') return work(function(){ return call({ action:'save', id:c.id, html:$('ms-html').value, source:'edit', rev:c.rev }).then(function(r){ return refresh(c.id).then(function(){ if(r.notes && r.notes.length) msg('Enregistré. Retiré automatiquement : ' + r.notes.join(', ') + '.', false); else msg(r.unchanged ? 'Aucun changement.' : 'Version enregistrée.', false); }); }); });
+    if(a === 'dl'){ var bl = new Blob([$('ms-html').value], { type:'text/html;charset=utf-8' }), au = document.createElement('a'); au.href = URL.createObjectURL(bl); au.download = ((c.site.slug || c.site.label || 'site').replace(/[^a-z0-9-]+/gi, '-').toLowerCase() || 'site') + '.html'; document.body.appendChild(au); au.click(); setTimeout(function(){ URL.revokeObjectURL(au.href); au.remove(); }, 500); return; }
     if(a === 'c-reload'){ if(!confirm('Remplacer le contenu de l’éditeur par la dernière version ? Vos modifications non enregistrées seront perdues (vous pouvez d’abord les enregistrer comme copie).')) return; return work(function(){ return refresh(c.id); }, 'Dernière version chargée.'); }
     if(a === 'c-diff') return work(function(){ return call({ action:'get', id:c.id }).then(function(g){ var o = $('ms-cf-out'); if(o) o.innerHTML = diffHtml(lineDiff($('ms-html').value, g.html)); }); });
     if(a === 'c-copy') return work(function(){ var lbl = (($('ms-label') && $('ms-label').value) || c.site.label || 'Site').slice(0, 70) + ' (copie)'; return call({ action:'create', label:lbl, html:$('ms-html').value, source:'import' }).then(function(){ return call({ action:'overview' }); }).then(function(o){ S.ov = o; }); }, 'Votre version est enregistrée comme nouveau site « … (copie) » dans Mes sites. L’éditeur reste ouvert.');
@@ -59925,10 +59959,6 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     if(a === 'vview') return work(function(){ return call({ action:'getVersion', id:c.id, versionId:v }).then(function(r){ $('ms-html').value = r.html; msg('Version n° ' + v + ' affichée dans l’éditeur (non enregistrée).', false); }); });
     if(a === 'vrest'){ if(!confirm('Restaurer la version n° ' + v + ' ? Elle devient la version actuelle (le site en ligne ne change pas tant que vous ne publiez pas).')) return; return work(function(){ return call({ action:'restore', id:c.id, versionId:v, rev:c.rev }).then(function(){ return refresh(c.id); }); }, 'Version restaurée : publiez pour la mettre en ligne.'); }
     if(a === 'vdel'){ if(!confirm('Supprimer cette version ?')) return; return work(function(){ return call({ action:'deleteVersion', id:c.id, versionId:v }).then(function(){ return refresh(c.id); }); }, 'Version supprimée.'); }
-    if(a === 'qsave'){
-      var t = el.getAttribute('data-t'), lim = {}; M.querySelectorAll('[data-ms-q^="' + t + '|"]').forEach(function(i){ var k = i.getAttribute('data-ms-q').split('|')[1]; lim[k] = i.type === 'checkbox' ? i.checked : Number(i.value); });
-      return work(function(){ return call({ action:'quotasSet', tier:t, limits:lim }); }, 'Quotas enregistrés.');
-    }
   }
   M.addEventListener('click', function(e){ if(e.target === M){ act('close'); return; } var b = e.target.closest('[data-ms]'); if(b && !b.disabled) act(b.getAttribute('data-ms'), b); });
   document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && M.classList.contains('on')) act('close'); });
