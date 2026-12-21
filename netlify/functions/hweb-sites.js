@@ -1,0 +1,299 @@
+/* HelpNaud.ai — H-Web « Mes sites web » : plateforme multiclient (brouillons, versions, publication, quotas).
+ * Fichier : netlify/functions/hweb-sites.js. Hébergement : Cloudflare Workers + KV (voir cloudflare-worker/sites-worker.js).
+ * Variables Netlify (NOMS seulement) : HWEB_CF_ACCOUNT_ID, HWEB_KV_NAMESPACE_ID, HWEB_CF_KV_TOKEN, HWEB_BASE_DOMAIN (défaut sites.helpnaud.ai),
+ * HWEB_MAX_STORAGE_MB (défaut 200). Aucune clé n'est jamais envoyée au navigateur. Toute lecture/écriture est filtrée par le compte (user_id). */
+'use strict';
+const crypto = require('crypto');
+const L = require('./stripe-lib.js');
+const S = require('./hweb-sanitize.js');
+const { reply, eq } = L;
+
+class PErr extends Error { constructor(status, msg, extra) { super(msg); this.status = status; this.extra = extra || {}; } }
+const baseDomain = () => String(process.env.HWEB_BASE_DOMAIN || 'sites.helpnaud.ai').toLowerCase();
+const siteUrl = slug => 'https://' + slug + '.' + baseDomain();
+const iso = ms => new Date(ms).toISOString();
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const FALLBACK = {
+  gratuit: { max_sites: 3, max_published: 1, max_publishes_month: 5, max_versions: 5, custom_domain: false, remove_badge: false, collaboration: false },
+  personnel: { max_sites: 5, max_published: 3, max_publishes_month: 30, max_versions: 20, custom_domain: true, remove_badge: true, collaboration: false },
+  professionnel: { max_sites: 10, max_published: 10, max_publishes_month: 100, max_versions: 50, custom_domain: true, remove_badge: true, collaboration: true },
+  entreprise: { max_sites: 25, max_published: 25, max_publishes_month: 300, max_versions: 100, custom_domain: true, remove_badge: true, collaboration: true }
+};
+const NUM_KEYS = { max_sites: [0, 1000], max_published: [0, 1000], max_publishes_month: [0, 100000], max_versions: [1, 1000] }, BOOL_KEYS = ['custom_domain', 'remove_badge', 'collaboration'];
+const STARTER = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mon site</title><style>body{font:18px/1.6 system-ui,sans-serif;margin:0;color:#1c2330}header{background:#1d3b6f;color:#fff;padding:48px 24px;text-align:center}main{max-width:720px;margin:0 auto;padding:32px 24px}</style></head><body><header><h1>Bienvenue</h1><p>Votre site est prêt à être personnalisé.</p></header><main><h2>À propos</h2><p>Modifiez ce texte dans « Mes sites web » ou générez un site complet avec H‑Web.</p></main></body></html>';
+const MAINT = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Site temporairement suspendu</title><style>body{font:18px system-ui,sans-serif;background:#f3f5f9;color:#1c2330;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center}main{max-width:480px;padding:24px}</style></head><body><main><h1>Site temporairement suspendu</h1><p>Ce site est momentanément indisponible. Veuillez réessayer plus tard.</p><p lang="en" style="color:#667">This site is temporarily unavailable.</p></main></body></html>';
+
+function kvAdapter(fetchImpl) {
+  fetchImpl = fetchImpl || fetch;
+  const cfg = () => {
+    const a = process.env.HWEB_CF_ACCOUNT_ID, n = process.env.HWEB_KV_NAMESPACE_ID, t = process.env.HWEB_CF_KV_TOKEN;
+    if (!/^[a-f0-9]{32}$/i.test(a || '') || !/^[a-f0-9]{32}$/i.test(n || '') || !t) throw new PErr(503, 'L’hébergement H-Web n’est pas encore configuré sur le serveur.');
+    return { a, n, t };
+  };
+  const url = (c, key) => 'https://api.cloudflare.com/client/v4/accounts/' + c.a + '/storage/kv/namespaces/' + c.n + '/values/' + encodeURIComponent(key);
+  return {
+    async put(key, value) {
+      const c = cfg(), r = await fetchImpl(url(c, key), { method: 'PUT', headers: { Authorization: 'Bearer ' + c.t, 'Content-Type': 'text/plain; charset=utf-8' }, body: value, signal: AbortSignal.timeout(20000) });
+      if (!r.ok) throw new PErr(502, 'L’hébergement a refusé l’opération (HTTP ' + r.status + ').');
+    },
+    async del(key) {
+      const c = cfg(), r = await fetchImpl(url(c, key), { method: 'DELETE', headers: { Authorization: 'Bearer ' + c.t }, signal: AbortSignal.timeout(20000) });
+      if (!r.ok && r.status !== 404) throw new PErr(502, 'L’hébergement a refusé l’opération (HTTP ' + r.status + ').');
+    }
+  };
+}
+
+const hits = new Map();   // limite de débit (meilleur effort, par instance) : 120 requêtes / minute / compte
+function limited(uid) { const now = Date.now(), a = (hits.get(uid) || []).filter(t => now - t < 60000); a.push(now); hits.set(uid, a); if (hits.size > 2000) hits.clear(); return a.length > 120; }
+
+async function handle(event, deps) {
+  deps = deps || {};
+  const rest = deps.rest || L.rest, userFromToken = deps.userFromToken || L.userFromToken, kv = deps.kv || kvAdapter(deps.fetch), now = deps.now || Date.now;
+  const staffRoleFn = deps.staffRole || L.staffRole, aalFn = deps.aalOf || L.aalOf, hasFactor = deps.hasVerifiedFactor || L.hasVerifiedFactor;
+  const rpc = deps.rpc || ((name, args) => rest('POST', 'rpc/' + name, args));
+  if (event.httpMethod === 'OPTIONS') return reply(204, {});
+  if (event.httpMethod !== 'POST') throw new PErr(405, 'Méthode non autorisée.');
+  if (!L.SB_SECRET && !deps.rest) throw new PErr(503, 'Le serveur n’est pas configuré.');
+  const h = event.headers || {}, auth = h.authorization || h.Authorization || '', token = /^Bearer\s+(\S+)$/i.exec(auth);
+  if (!token) throw new PErr(401, 'Connectez-vous pour gérer vos sites.');
+  const user = await userFromToken(token[1]);
+  if (!user) throw new PErr(401, 'Session expirée : reconnectez-vous.');
+  if (limited(user.id)) throw new PErr(429, 'Trop de requêtes : patientez une minute.');
+  let cmd; try { cmd = JSON.parse(event.body || '{}'); } catch (_) { throw new PErr(400, 'Requête invalide.'); }
+  const action = String(cmd.action || '');
+  const g = (t, q) => rest('GET', t + '?' + q, null);
+  const logEvt = deps.logEvent || (async row => { try { await rest('POST', 'hweb_publish_log', row, { Prefer: 'return=minimal' }); } catch (_) {} });
+  const notifyOwner = deps.notifyOwner || (async (uid, kind) => { try { await rest('POST', 'hsec_alerts', { user_id: uid, kind, acked: false }, { Prefer: 'return=minimal' }); } catch (_) {} });
+  const isEdge = r => r && typeof r.project_id === 'string' && r.project_id.startsWith('ms-') && !r.netlify_site_id && !r.cloudflare_pages;
+  const MAXSTORE = (Number(process.env.HWEB_MAX_STORAGE_MB) || 200) * 1024 * 1024;
+
+  /* ---------- formule, quotas, usage ---------- */
+  async function limitsOf(uid) {
+    let tier = 'gratuit';
+    try {
+      const plan = String((await (deps.planOf ? deps.planOf(uid) : rpc('hweb_plan_of', { p_uid: uid }))) || 'gratuit');
+      const m = await g('hweb_plan_map', 'hn_plan=eq.' + eq(plan) + '&select=tier&limit=1').catch(() => []);
+      tier = (m && m[0] && m[0].tier) || (FALLBACK[plan] ? plan : 'gratuit');
+    } catch (_) {}
+    let lim = Object.assign({}, FALLBACK[tier] || FALLBACK.gratuit);
+    try { const q = await g('hweb_quotas', 'tier=eq.' + eq(tier) + '&select=*&limit=1'); if (q && q[0]) Object.keys(lim).forEach(k => { if (q[0][k] !== undefined && q[0][k] !== null) lim[k] = q[0][k]; }); } catch (_) {}
+    try { const o = await g('hweb_user_limits', 'user_id=eq.' + eq(uid) + '&select=limits&limit=1'); if (o && o[0] && o[0].limits) Object.keys(lim).forEach(k => { if (o[0].limits[k] !== undefined) lim[k] = o[0].limits[k]; }); } catch (_) {}
+    return Object.assign({ tier }, lim);
+  }
+  const userRows = uid => g('hweb_sites', 'user_id=eq.' + eq(uid) + '&select=*&order=created_at');
+  async function monthPublishes(uid) {
+    const d = new Date(now()), start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+    try { return ((await g('hweb_publish_log', 'user_id=eq.' + eq(uid) + '&kind=eq.publish&created_at=gte.' + eq(iso(start)) + '&select=id&limit=2000')) || []).length; } catch (_) { return 0; }
+  }
+  async function usageOf(uid, rows) {
+    rows = rows || await userRows(uid); const edge = rows.filter(isEdge);
+    return { sites: edge.length, published: edge.filter(r => r.status === 'published').length, publishesMonth: await monthPublishes(uid) };
+  }
+
+  /* ---------- accès aux sites (toujours filtré par le compte) ---------- */
+  async function mySite(id) {
+    if (typeof id !== 'string' || !UUID.test(id)) throw new PErr(400, 'Site invalide.');
+    const r = await g('hweb_sites', 'id=eq.' + eq(id) + '&user_id=eq.' + eq(user.id) + '&select=*&limit=1');
+    if (!r || !r[0] || !isEdge(r[0])) throw new PErr(404, 'Site introuvable.');
+    return r[0];
+  }
+  async function requireStaff() {
+    if (!(await staffRoleFn(user))) throw new PErr(403, 'Réservé à l’administration de HelpNaud.');
+    if (aalFn(token[1]) !== 'aal2' || !(await hasFactor(user.id, true))) throw new PErr(403, 'Validez d’abord votre double authentification (H-Sécurité).');
+  }
+  const pub = r => ({ id: r.id, label: r.label || 'Sans titre', status: r.status || 'draft', slug: r.slug || null, url: r.slug && r.status === 'published' ? siteUrl(r.slug) : null, publishedAt: r.published_at || null, publishedVersionId: r.published_version_id || null, frozen: !!r.frozen, frozenBy: r.frozen ? (r.frozen_by || 'owner') : null, createdAt: r.created_at, updatedAt: r.updated_at || r.created_at });
+  const cleanLabel = v => { const s = String(v == null ? '' : v).replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 80); if (!s) throw new PErr(400, 'Donnez un nom à votre site.'); return s; };
+
+  async function addVersion(site, html, source, note, lim) {
+    const bytes = Buffer.byteLength(html), vs = await g('hweb_versions', 'user_id=eq.' + eq(user.id) + '&select=bytes&limit=5000');
+    if ((vs || []).reduce((n, v) => n + (v.bytes || 0), 0) + bytes > MAXSTORE) throw new PErr(413, 'Espace de stockage atteint : supprimez d’anciennes versions ou des sites.', { quota: 'storage' });
+    const ins = await rest('POST', 'hweb_versions', { site_id: site.id, user_id: user.id, html, bytes, source, note: note ? String(note).replace(/[<>]/g, '').slice(0, 200) : null }, { Prefer: 'return=representation' });
+    const v = ins && ins[0]; if (!v) throw new PErr(502, 'Enregistrement impossible.');
+    const list = await g('hweb_versions', 'site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id) + '&select=id&order=id.asc&limit=2000');
+    let extra = (list || []).length - lim.max_versions;
+    for (const o of (list || [])) { if (extra <= 0) break; if (o.id === v.id || o.id === site.published_version_id) continue; await rest('DELETE', 'hweb_versions?id=eq.' + eq(o.id) + '&site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), undefined, { Prefer: 'return=minimal' }); extra--; }
+    await rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), { updated_at: iso(now()) }, { Prefer: 'return=minimal' });
+    return v.id;
+  }
+  async function versionHtml(site, vid) {
+    const q = vid ? 'id=eq.' + eq(vid) + '&' : '';
+    const r = await g('hweb_versions', q + 'site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(site.user_id) + '&select=id,html,created_at&order=id.desc&limit=1');
+    if (!r || !r[0]) throw new PErr(404, 'Version introuvable.');
+    return r[0];
+  }
+  async function slugFree(slug, ownId) { const r = await g('hweb_sites', 'slug=eq.' + eq(slug) + '&select=id&limit=1'); return !(r && r[0]) || r[0].id === ownId; }
+  async function suggestions(base, ownId) {
+    const out = [], tries = [base + '-2', base + '-3', base + '-' + crypto.randomBytes(2).toString('hex'), base + '-site'];
+    for (const t of tries) { const s = t.slice(0, 40).replace(/-+$/, ''); if (!S.slugProblem(s, false) && await slugFree(s, ownId)) out.push(s); if (out.length >= 3) break; }
+    return out;
+  }
+  async function putLive(site, html, badge, vid) {
+    await kv.put('site:' + site.slug, JSON.stringify({ h: html, b: badge ? 1 : 0, v: vid || null, t: now() }));
+  }
+  async function publishSite(site, opts) {
+    if (!user.confirmed) throw new PErr(403, 'Confirmez d’abord votre adresse courriel (lien reçu à l’inscription) pour publier.');
+    if (site.frozen) { await logEvt({ user_id: site.user_id, project_id: site.project_id, kind: 'refused', provider: 'edge', detail: 'site gelé' }); throw new PErr(423, site.frozen_by === 'staff' ? 'Ce site est suspendu par l’administration de HelpNaud. Contactez le support.' : 'Ce site est gelé. Dégelez-le dans H-Sécurité avant de republier.', { frozen: true }); }
+    const lim = await limitsOf(user.id), rows = await userRows(user.id), use = await usageOf(user.id, rows), staff = !!(await staffRoleFn(user));
+    if (site.status !== 'published' && use.published >= lim.max_published) throw new PErr(403, 'Votre formule permet ' + lim.max_published + ' site(s) publié(s) en même temps. Dépubliez un site ou changez de formule.', { quota: 'published', limit: lim.max_published });
+    if (use.publishesMonth >= lim.max_publishes_month) { await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'refused', provider: 'edge', detail: 'quota' }); throw new PErr(429, 'Limite de publications du mois atteinte (' + lim.max_publishes_month + ').', { quota: 'month', limit: lim.max_publishes_month }); }
+    let slug = site.slug;
+    if (!slug) {   // 1re publication : l'adresse est attribuée maintenant et ne changera plus
+      slug = S.normSlug(opts.slug); const prob = S.slugProblem(slug, staff);
+      if (prob) throw new PErr(400, prob, { suggestions: [] });
+      if (!(await slugFree(slug, site.id))) throw new PErr(409, 'Ce nom est déjà utilisé.', { taken: true, suggestions: await suggestions(slug, site.id) });
+      try { await rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), { slug }, { Prefer: 'return=minimal' }); }
+      catch (e) { if (/rest 409/.test(e.message)) throw new PErr(409, 'Ce nom vient d’être pris.', { taken: true, suggestions: await suggestions(slug, site.id) }); throw e; }
+      site.slug = slug;
+    }
+    const v = await versionHtml(site, opts.versionId), s = S.sanitize(v.html);
+    if (s.error) throw new PErr(400, s.error);
+    const badge = !lim.remove_badge || opts.keepBadge === true;
+    await putLive(site, s.html, badge, v.id);
+    await rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), { status: 'published', published_version_id: v.id, published_at: iso(now()), show_badge: badge, updated_at: iso(now()) }, { Prefer: 'return=minimal' });
+    await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'publish', provider: 'edge', detail: slug });
+    return { url: siteUrl(slug), slug, versionId: v.id };
+  }
+
+  /* ---------- actions ---------- */
+  if (action === 'overview') {
+    const rows = await userRows(user.id), lim = await limitsOf(user.id), use = await usageOf(user.id, rows);
+    return reply(200, { baseDomain: baseDomain(), quota: { tier: lim.tier, limits: lim, usage: use }, sites: rows.filter(isEdge).map(pub), legacy: rows.filter(r => !isEdge(r) && (r.netlify_site_id || r.cloudflare_pages)).map(r => ({ projectId: r.project_id, label: r.label || null, frozen: !!r.frozen })), emailConfirmed: !!user.confirmed });
+  }
+  if (action === 'create') {
+    const label = cleanLabel(cmd.label), lim = await limitsOf(user.id), use = await usageOf(user.id);
+    if (use.sites >= lim.max_sites) throw new PErr(403, 'Votre formule permet ' + lim.max_sites + ' site(s). Supprimez un site ou changez de formule.', { quota: 'sites', limit: lim.max_sites });
+    let html, source = 'blank', notes = [];
+    if (typeof cmd.html === 'string' && cmd.html.trim()) {
+      const s = S.sanitize(cmd.html, { wrap: cmd.source === 'import' }); if (s.error) throw new PErr(400, s.error);
+      html = s.html; notes = s.notes; source = cmd.source === 'import' ? 'import' : 'ia';
+    } else html = STARTER;
+    const ins = await rest('POST', 'hweb_sites', { user_id: user.id, project_id: 'ms-' + crypto.randomBytes(5).toString('hex'), label, status: 'draft' }, { Prefer: 'return=representation' });
+    const site = ins && ins[0]; if (!site) throw new PErr(502, 'Création impossible.');
+    try { await addVersion(site, html, source, null, lim); } catch (e) { await rest('DELETE', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), undefined, { Prefer: 'return=minimal' }); throw e; }
+    await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'create', provider: 'edge', detail: source });
+    return reply(200, { site: pub(site), notes });
+  }
+  if (action === 'get' || action === 'getVersion') {
+    const site = await mySite(cmd.id), vs = await g('hweb_versions', 'site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id) + '&select=id,bytes,note,source,created_at&order=id.desc&limit=300');
+    const cur = await versionHtml(site, action === 'getVersion' ? cmd.versionId : null);
+    return reply(200, { site: pub(site), versions: vs || [], versionId: cur.id, html: cur.html });
+  }
+  if (action === 'save') {
+    const site = await mySite(cmd.id), lim = await limitsOf(user.id), s = S.sanitize(cmd.html); if (s.error) throw new PErr(400, s.error);
+    const last = await versionHtml(site, null).catch(() => null);
+    if (last && last.html === s.html) return reply(200, { unchanged: true, versionId: last.id, notes: s.notes });
+    const id = await addVersion(site, s.html, ['ia', 'import', 'edit'].includes(cmd.source) ? cmd.source : 'edit', cmd.note, lim);
+    return reply(200, { versionId: id, notes: s.notes });
+  }
+  if (action === 'rename') { const site = await mySite(cmd.id); await rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), { label: cleanLabel(cmd.label), updated_at: iso(now()) }, { Prefer: 'return=minimal' }); return reply(200, { ok: true }); }
+  if (action === 'checkSlug') {
+    const slug = S.normSlug(cmd.slug), staff = !!(await staffRoleFn(user)), prob = S.slugProblem(slug, staff);
+    if (prob) return reply(200, { slug, available: false, reason: prob, suggestions: [] });
+    const own = typeof cmd.id === 'string' && UUID.test(cmd.id) ? cmd.id : null, ok = await slugFree(slug, own);
+    return reply(200, { slug, available: ok, reason: ok ? null : 'Ce nom est déjà utilisé.', url: siteUrl(slug), suggestions: ok ? [] : await suggestions(slug, own) });
+  }
+  if (action === 'publish') {
+    if (cmd.confirmed !== true) throw new PErr(400, 'Confirmez la mise en ligne.');
+    return reply(200, await publishSite(await mySite(cmd.id), { slug: cmd.slug, versionId: cmd.versionId, keepBadge: cmd.keepBadge }));
+  }
+  if (action === 'unpublish') {
+    const site = await mySite(cmd.id); if (cmd.confirmed !== true) throw new PErr(400, 'Confirmez l’opération.');
+    if (site.frozen) throw new PErr(423, 'Ce site est gelé : dégelez-le d’abord.');
+    if (site.status === 'published' && site.slug) await kv.del('site:' + site.slug);
+    await rest('PATCH', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), { status: 'unpublished', updated_at: iso(now()) }, { Prefer: 'return=minimal' });
+    await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'unpublish', provider: 'edge', detail: site.slug || null });
+    return reply(200, { ok: true });
+  }
+  if (action === 'restore') {
+    const site = await mySite(cmd.id), lim = await limitsOf(user.id), v = await versionHtml(site, cmd.versionId);
+    const id = await addVersion(site, v.html, 'restore', 'Restauration de la version n° ' + v.id, lim);
+    await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'restore', provider: 'edge', detail: String(v.id) });
+    if (cmd.publish === true) { const fresh = await mySite(site.id); return reply(200, Object.assign({ versionId: id }, await publishSite(fresh, { versionId: id }))); }
+    return reply(200, { versionId: id });
+  }
+  if (action === 'deleteVersion') {
+    const site = await mySite(cmd.id); if (cmd.versionId === site.published_version_id) throw new PErr(409, 'La version publiée ne peut pas être supprimée.');
+    const all = await g('hweb_versions', 'site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id) + '&select=id&limit=2000'); if ((all || []).length <= 1) throw new PErr(409, 'Un site doit conserver au moins une version.');
+    await rest('DELETE', 'hweb_versions?id=eq.' + eq(cmd.versionId) + '&site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), undefined, { Prefer: 'return=minimal' });
+    return reply(200, { ok: true });
+  }
+  if (action === 'delete') {
+    const site = await mySite(cmd.id); if (cmd.confirmed !== true) throw new PErr(400, 'Confirmez la suppression.');
+    if (site.frozen && site.frozen_by === 'staff') throw new PErr(423, 'Ce site est suspendu par l’administration de HelpNaud. Contactez le support.');
+    if (site.slug && site.status === 'published') await kv.del('site:' + site.slug);
+    await rest('DELETE', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), undefined, { Prefer: 'return=minimal' });
+    await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'delete', provider: 'edge', detail: site.slug || null });
+    return reply(200, { ok: true });
+  }
+
+  /* ---------- gel / dégel (propriétaire ou administration) ---------- */
+  async function freezeSite(row, by, reason) {
+    if (row.frozen) return { frozen: true };
+    if (row.slug && row.status === 'published') await kv.put('site:' + row.slug, JSON.stringify({ h: MAINT, b: 0, t: now() }));
+    await rest('PATCH', 'hweb_sites?id=eq.' + eq(row.id) + '&user_id=eq.' + eq(row.user_id), { frozen: true, frozen_at: iso(now()), frozen_by: by, frozen_reason: String(reason || '').replace(/[<>]/g, '').slice(0, 200) || null }, { Prefer: 'return=minimal' });
+    await logEvt({ user_id: row.user_id, project_id: row.project_id, kind: 'freeze', provider: 'edge', detail: by });
+    if (by !== 'owner') await notifyOwner(row.user_id, 'site_frozen');
+    return { frozen: true };
+  }
+  async function unfreezeSite(row, by) {
+    if (!row.frozen) return { frozen: false };
+    if (row.frozen_by === 'staff' && by !== 'staff') throw new PErr(403, 'Ce site a été suspendu par l’administration de HelpNaud. Contactez le support pour le rétablir.');
+    if (row.slug && row.status === 'published') {
+      const v = await versionHtml(row, row.published_version_id), s = S.sanitize(v.html); if (s.error) throw new PErr(400, s.error);
+      await putLive(row, s.html, row.show_badge !== false, v.id);
+    }
+    await rest('PATCH', 'hweb_sites?id=eq.' + eq(row.id) + '&user_id=eq.' + eq(row.user_id), { frozen: false, frozen_at: null, frozen_by: null, frozen_reason: null }, { Prefer: 'return=minimal' });
+    await logEvt({ user_id: row.user_id, project_id: row.project_id, kind: 'unfreeze', provider: 'edge', detail: by });
+    return { frozen: false };
+  }
+  if (action === 'freeze' || action === 'unfreeze') {
+    const site = await mySite(cmd.id); if (cmd.confirmed !== true) throw new PErr(400, 'Confirmez l’opération.');
+    return reply(200, action === 'freeze' ? await freezeSite(site, 'owner', cmd.reason) : await unfreezeSite(site, 'owner'));
+  }
+
+  /* ---------- administration HelpNaud (rôle + double authentification validée) ---------- */
+  if (/^(staff|quotas|userLimit|planMap)/.test(action)) {
+    await requireStaff();
+    if (action === 'staffList') {
+      const rows = (await g('hweb_sites', 'select=*&order=created_at.desc&limit=500')).filter(isEdge);
+      return reply(200, { sites: rows.map(r => Object.assign(pub(r), { userId: r.user_id, provider: 'edge' })) });
+    }
+    if (action === 'staffFreeze' || action === 'staffUnfreeze') {
+      if (typeof cmd.userId !== 'string' || !UUID.test(cmd.userId) || typeof cmd.id !== 'string' || !UUID.test(cmd.id)) throw new PErr(400, 'Site invalide.');
+      if (cmd.confirmed !== true) throw new PErr(400, 'Confirmez l’opération.');
+      const r = await g('hweb_sites', 'id=eq.' + eq(cmd.id) + '&user_id=eq.' + eq(cmd.userId) + '&select=*&limit=1'); if (!r || !r[0] || !isEdge(r[0])) throw new PErr(404, 'Site introuvable.');
+      return reply(200, action === 'staffFreeze' ? await freezeSite(r[0], 'staff', cmd.reason) : await unfreezeSite(r[0], 'staff'));
+    }
+    if (action === 'quotasGet') return reply(200, { tiers: await g('hweb_quotas', 'select=*&order=max_sites'), planMap: await g('hweb_plan_map', 'select=*&order=hn_plan'), defaults: FALLBACK });
+    if (action === 'quotasSet') {
+      const tier = String(cmd.tier || ''); if (!/^[a-z]{3,20}$/.test(tier)) throw new PErr(400, 'Formule invalide.');
+      const row = { tier, updated_at: iso(now()) };
+      for (const k of Object.keys(NUM_KEYS)) { const v = Number(cmd.limits && cmd.limits[k]); if (!Number.isInteger(v) || v < NUM_KEYS[k][0] || v > NUM_KEYS[k][1]) throw new PErr(400, 'Valeur invalide : ' + k); row[k] = v; }
+      for (const k of BOOL_KEYS) row[k] = !!(cmd.limits && cmd.limits[k]);
+      await rest('POST', 'hweb_quotas?on_conflict=tier', row, { Prefer: 'resolution=merge-duplicates,return=minimal' });
+      await logEvt({ user_id: user.id, project_id: 'admin', kind: 'quota', provider: null, detail: tier });
+      return reply(200, { ok: true });
+    }
+    if (action === 'userLimitSet') {
+      if (typeof cmd.userId !== 'string' || !UUID.test(cmd.userId)) throw new PErr(400, 'Compte invalide.');
+      const lim = {}; for (const k of Object.keys(NUM_KEYS)) if (cmd.limits && cmd.limits[k] !== undefined && cmd.limits[k] !== null && cmd.limits[k] !== '') { const v = Number(cmd.limits[k]); if (!Number.isInteger(v) || v < NUM_KEYS[k][0] || v > NUM_KEYS[k][1]) throw new PErr(400, 'Valeur invalide : ' + k); lim[k] = v; }
+      for (const k of BOOL_KEYS) if (cmd.limits && typeof cmd.limits[k] === 'boolean') lim[k] = cmd.limits[k];
+      if (!Object.keys(lim).length) await rest('DELETE', 'hweb_user_limits?user_id=eq.' + eq(cmd.userId), undefined, { Prefer: 'return=minimal' });
+      else await rest('POST', 'hweb_user_limits?on_conflict=user_id', { user_id: cmd.userId, limits: lim, updated_at: iso(now()) }, { Prefer: 'resolution=merge-duplicates,return=minimal' });
+      await logEvt({ user_id: cmd.userId, project_id: 'admin', kind: 'quota', provider: null, detail: 'dérogation par ' + user.id.slice(0, 8) });
+      return reply(200, { ok: true });
+    }
+    if (action === 'planMapSet') {
+      const p = String(cmd.hnPlan || ''), t = String(cmd.tier || ''); if (!/^[a-z_]{3,30}$/.test(p) || !/^[a-z]{3,20}$/.test(t)) throw new PErr(400, 'Valeur invalide.');
+      await rest('POST', 'hweb_plan_map?on_conflict=hn_plan', { hn_plan: p, tier: t }, { Prefer: 'resolution=merge-duplicates,return=minimal' });
+      return reply(200, { ok: true });
+    }
+  }
+  throw new PErr(400, 'Action inconnue.');
+}
+exports.handle = handle; exports.PErr = PErr; exports.kvAdapter = kvAdapter; exports.FALLBACK = FALLBACK;
+exports.handler = async event => {
+  try { return await handle(event); }
+  catch (e) { return reply(e.status || 500, Object.assign({ error: e.status ? e.message : 'Erreur du serveur.' }, e.extra || {})); }
+};
