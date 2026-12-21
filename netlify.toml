@@ -17,6 +17,10 @@
 [functions."hweb-trial-cron"]
   schedule = "0 13 * * *"
   timeout = 26
+# H-Web : activation automatique des domaines personnalisés (validation DNS + HTTPS), toutes les 15 minutes
+[functions."hweb-domains-cron"]
+  schedule = "*/15 * * * *"
+  timeout = 26
 [functions."hweb-sites"]
   timeout = 26
 [functions."rdv-reminders"]

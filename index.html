@@ -59854,6 +59854,10 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
         + (s.status === 'published' ? '<button class="btn" type="button" data-ms="unpub" data-id="' + esc(s.id) + '">Dépublier</button>' : '')
         + '<button class="btn" type="button" data-ms="del" data-id="' + esc(s.id) + '">Supprimer</button></div></div>';
     });
+    if(o.shared && o.shared.length){
+      h += '<h3 style="margin-top:14px">Partagés avec moi (' + o.shared.length + ')</h3>';
+      o.shared.forEach(function(s){ h += '<div class="ms-card"><b>' + esc(s.label) + '</b><span class="ms-tag">Accès : ' + esc(ROLE_FR[s.role] || s.role) + '</span>' + (s.status === 'published' ? '<span class="ms-tag pub">En ligne</span>' : '') + '<div class="ms-row"><button class="btn primary" type="button" data-ms="open" data-id="' + esc(s.id) + '">Ouvrir</button><button class="btn" type="button" data-ms="leave" data-id="' + esc(s.id) + '">Quitter</button></div></div>'; });
+    }
     if(o.legacy && o.legacy.length) h += '<p class="ms-n">' + o.legacy.length + ' ancien(s) site(s) publié(s) sur Netlify ou Cloudflare Pages restent gérés dans « 🚀 Publier » ; ils ne sont pas comptés dans ces quotas.</p>';
     h += '<div id="ms-admin"></div>';
     body.innerHTML = h; adminBox();
@@ -59879,7 +59883,7 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       + '<div id="ms-cf"></div><h3>Contenu (HTML)</h3><textarea id="ms-html" spellcheck="false" aria-label="Code HTML du site"></textarea>'
       + '<div class="ms-row"><button class="btn primary" type="button" data-ms="save">Enregistrer</button><button class="btn" type="button" data-ms="prev">Aperçu</button><button class="btn" type="button" data-ms="dl">Télécharger (.html)</button></div>'
       + '<div id="ms-prev"></div>'
-      + '<div class="ms-card"><h3>Publication</h3>';
+      + '<div class="ms-card" id="ms-pubcard"><h3>Publication</h3>';
     if(s.slug) h += '<p class="ms-n">Adresse permanente : <b>' + esc(s.slug + '.' + S.ov.baseDomain) + '</b></p>';
     else h += '<div class="ms-row"><input type="text" id="ms-slug" maxlength="40" placeholder="nom-de-mon-site" aria-label="Nom d’adresse"><span class="ms-n">.' + esc(S.ov.baseDomain) + '</span><button class="btn" type="button" data-ms="check">Vérifier</button></div><div id="ms-slug-res" class="ms-n" role="status" aria-live="polite"></div>';
     h += '<label class="ms-n" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="ms-conf"><span>Je confirme la mise en ligne publique de ce site : toute personne qui connaît l’adresse pourra le voir.</span></label>'
@@ -59892,8 +59896,59 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
         + '<button class="btn" type="button" data-ms="vview" data-v="' + v.id + '">Voir</button> <button class="btn" type="button" data-ms="vrest" data-v="' + v.id + '">Restaurer</button>'
         + (v.id !== s.publishedVersionId && r.versions.length > 1 ? ' <button class="btn" type="button" data-ms="vdel" data-v="' + v.id + '">Supprimer</button>' : '') + '</td></tr>';
     });
-    h += '</tbody></table></div>';
+    h += '</tbody></table></div><div id="ms-dom"></div><div id="ms-col"></div>';
     body.innerHTML = h; $('ms-html').value = r.html;
+    S.cur.role = r.role || 'owner'; applyRole(S.cur.role); if(S.cur.role === 'owner'){ domBox(); colBox(); }
+  }
+  var ROLE_FR = { owner:'propriétaire', publisher:'publication', editor:'modification', viewer:'lecture seule' };
+  function hide(sel){ M.querySelectorAll(sel).forEach(function(n){ n.style.display = 'none'; }); }
+  function applyRole(role){
+    if(role === 'owner') return;
+    var n = document.createElement('p'); n.className = 'ms-n'; n.innerHTML = '<span class="ms-tag">Site partagé · accès : ' + esc(ROLE_FR[role] || role) + '</span> Les actions réservées au propriétaire sont masquées.';
+    body.insertBefore(n, body.children[1] || null);
+    var lb = $('ms-label'); if(lb){ lb.readOnly = true; } hide('[data-ms="rename"]'); hide('[data-ms="freeze"]'); hide('[data-ms="unfreeze"]'); hide('[data-ms="vdel"]');
+    if(role === 'viewer'){ $('ms-html').readOnly = true; hide('[data-ms="save"]'); hide('[data-ms="vrest"]'); hide('#ms-pubcard'); }
+    if(role === 'editor'){ hide('#ms-pubcard'); }
+    var lv = document.createElement('p'); lv.innerHTML = '<button class="btn" type="button" data-ms="leave" data-id="' + esc(S.cur.id) + '">Quitter ce site partagé</button>'; body.appendChild(lv);
+  }
+  function recTable(recs){
+    if(!recs || !recs.length) return '';
+    return '<div style="overflow:auto"><table><thead><tr><th>Type</th><th>Nom</th><th>Valeur</th></tr></thead><tbody>' + recs.map(function(x){ return '<tr><td>' + esc(x.type) + '</td><td><code style="word-break:break-all">' + esc(x.name) + '</code></td><td><code style="word-break:break-all">' + esc(x.value) + '</code></td></tr>'; }).join('') + '</tbody></table></div>';
+  }
+  var DOM_FR = { pending:'En attente de validation', active:'Actif (HTTPS)', error:'Erreur' };
+  function domBox(){
+    var box = $('ms-dom'), c = S.cur; if(!box || !c) return;
+    call({ action:'domainList', id:c.id }).then(function(r){
+      var h = '<div class="ms-card"><h3>Domaine personnalisé</h3>';
+      if(!r.allowed) h += '<p class="ms-n">Connecter votre propre nom de domaine n’est pas inclus dans votre formule. <button class="btn" type="button" data-ms="plans">Voir les formules</button></p>';
+      else {
+        h += '<p class="ms-n">' + r.used + ' / ' + r.max + ' domaine(s) utilisé(s) dans votre formule. Le certificat HTTPS est émis et renouvelé automatiquement.</p>';
+        if(!r.siteHasAddress) h += '<p class="ms-n">Publiez d’abord ce site une première fois : son adresse HelpNaud est nécessaire avant d’y rattacher un domaine.</p>';
+        (r.domains || []).forEach(function(d){
+          h += '<div class="ms-card"><b>' + esc(d.hostname) + '</b> <span class="ms-tag' + (d.status === 'active' ? ' pub' : d.status === 'error' ? ' fz' : '') + '">' + esc(DOM_FR[d.status] || d.status) + '</span>'
+            + (d.status === 'active' ? '<p class="ms-n">Votre site est accessible sur <a href="https://' + esc(d.hostname) + '" target="_blank" rel="noopener noreferrer">https://' + esc(d.hostname) + '</a>.</p>'
+              : '<p class="ms-n">Chez votre registraire (là où vous avez acheté le domaine), ajoutez ces enregistrements DNS, puis cliquez « Vérifier ». La validation est aussi relancée automatiquement toutes les 15 minutes ; la propagation DNS peut durer jusqu’à quelques heures.</p>' + recTable(d.records))
+            + (d.error ? '<p class="ms-n ms-err">' + esc(d.error) + '</p>' : '')
+            + '<div class="ms-row"><button class="btn" type="button" data-ms="dom-check" data-did="' + esc(d.id) + '">Vérifier</button><button class="btn" type="button" data-ms="dom-del" data-did="' + esc(d.id) + '">Supprimer</button></div></div>';
+        });
+        if(r.siteHasAddress && r.used < r.max) h += '<div class="ms-row"><input type="text" id="ms-dom-new" maxlength="253" placeholder="www.mon-domaine.com" aria-label="Nom de domaine"><button class="btn primary" type="button" data-ms="dom-add">Ajouter ce domaine</button></div><p class="ms-n">Conseil : utilisez un sous-domaine comme « www ». Un domaine nu (sans www) exige une redirection ou un CNAME aplati chez votre registraire. Un domaine ne peut servir qu’un seul site et un seul compte.</p>';
+      }
+      box.innerHTML = h + '</div>';
+    }).catch(function(e){ box.innerHTML = '<p class="ms-n ms-err">' + esc(e.message) + '</p>'; });
+  }
+  function colBox(){
+    var box = $('ms-col'), c = S.cur; if(!box || !c) return;
+    call({ action:'memberList', id:c.id }).then(function(r){
+      var h = '<div class="ms-card"><h3>Collaboration</h3>';
+      if(!r.allowed) h += '<p class="ms-n">Inviter des collaborateurs n’est pas inclus dans votre formule. <button class="btn" type="button" data-ms="plans">Voir les formules</button></p>';
+      else {
+        h += '<p class="ms-n">Jusqu’à ' + r.max + ' collaborateur(s) par site. Lecture seule : voir. Modification : modifier et restaurer des versions. Publication : en plus, mettre en ligne ou dépublier. Seul le propriétaire gère le nom, les domaines, les invitations, la suppression et le gel.</p>';
+        h += '<div class="ms-row"><input type="email" id="ms-inv-mail" maxlength="254" placeholder="courriel@exemple.com" aria-label="Courriel du collaborateur"><select id="ms-inv-role" aria-label="Rôle"><option value="viewer">Lecture seule</option><option value="editor">Modification</option><option value="publisher">Modification et publication</option></select><button class="btn primary" type="button" data-ms="inv-send">Inviter</button></div>';
+      }
+      if(r.members.length){ h += '<table><tbody>' + r.members.map(function(m){ return '<tr><td>' + esc(m.email || m.user_id) + '</td><td><select data-ms-role="' + esc(m.user_id) + '" aria-label="Rôle de ' + esc(m.email || '') + '">' + ['viewer','editor','publisher'].map(function(k){ return '<option value="' + k + '"' + (m.role === k ? ' selected' : '') + '>' + { viewer:'Lecture seule', editor:'Modification', publisher:'Modification et publication' }[k] + '</option>'; }).join('') + '</select></td><td><button class="btn" type="button" data-ms="mem-del" data-uid="' + esc(m.user_id) + '">Retirer l’accès</button></td></tr>'; }).join('') + '</tbody></table>'; }
+      if(r.invites.length){ h += '<p class="ms-n"><b>Invitations en attente</b> (valables 7 jours)</p><table><tbody>' + r.invites.map(function(i){ return '<tr><td>' + esc(i.email) + '</td><td>' + esc(ROLE_FR[i.role] || i.role) + '</td><td><button class="btn" type="button" data-ms="inv-del" data-iid="' + esc(i.id) + '">Annuler</button></td></tr>'; }).join('') + '</tbody></table>'; }
+      box.innerHTML = h + '</div>';
+    }).catch(function(e){ box.innerHTML = '<p class="ms-n ms-err">' + esc(e.message) + '</p>'; });
   }
   function openSite(id, vid){ return call({ action: vid ? 'getVersion' : 'get', id:id, versionId:vid }).then(function(r){ editor(r); return r; }); }
   function refresh(id){ return call({ action:'overview' }).then(function(o){ S.ov = o; return call({ action:'get', id:id }); }).then(editor); }
@@ -59903,8 +59958,8 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     var box = $('ms-admin'); if(!box) return;
     if(S.admin === false) return;
     call({ action:'quotasGet' }).then(function(r){
-      S.admin = true; var rows = r.tiers.map(function(t){ return '<tr><td><b>' + esc(t.tier) + '</b></td>' + ['max_sites','max_published','max_publishes_month','max_versions'].map(function(k){ return '<td><input type="number" min="0" style="width:84px" data-ms-q="' + esc(t.tier) + '|' + k + '" value="' + Number(t[k]) + '" aria-label="' + esc(t.tier + ' ' + k) + '"></td>'; }).join('') + ['custom_domain','remove_badge','collaboration'].map(function(k){ return '<td><input type="checkbox" data-ms-q="' + esc(t.tier) + '|' + k + '"' + (t[k] ? ' checked' : '') + ' aria-label="' + esc(t.tier + ' ' + k) + '"></td>'; }).join('') + '<td><button class="btn" type="button" data-ms="qsave" data-t="' + esc(t.tier) + '">Enregistrer</button></td></tr>'; }).join('');
-      box.innerHTML = '<div class="ms-card"><h3>Administration HelpNaud — quotas par formule</h3><p class="ms-n">Les changements s’appliquent immédiatement, sans modifier le code. Chaque modification est journalisée.</p><div style="overflow:auto"><table><thead><tr><th>Formule</th><th>Sites</th><th>Publiés</th><th>Publ./mois</th><th>Versions</th><th>Domaine</th><th>Sans mention</th><th>Collab.</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+      S.admin = true; var rows = r.tiers.map(function(t){ return '<tr><td><b>' + esc(t.tier) + '</b></td>' + ['max_sites','max_published','max_publishes_month','max_versions','max_domains','max_collaborators'].map(function(k){ return '<td><input type="number" min="0" style="width:84px" data-ms-q="' + esc(t.tier) + '|' + k + '" value="' + Number(t[k]) + '" aria-label="' + esc(t.tier + ' ' + k) + '"></td>'; }).join('') + ['custom_domain','remove_badge','collaboration'].map(function(k){ return '<td><input type="checkbox" data-ms-q="' + esc(t.tier) + '|' + k + '"' + (t[k] ? ' checked' : '') + ' aria-label="' + esc(t.tier + ' ' + k) + '"></td>'; }).join('') + '<td><button class="btn" type="button" data-ms="qsave" data-t="' + esc(t.tier) + '">Enregistrer</button></td></tr>'; }).join('');
+      box.innerHTML = '<div class="ms-card"><h3>Administration HelpNaud — quotas par formule</h3><p class="ms-n">Les changements s’appliquent immédiatement, sans modifier le code. Chaque modification est journalisée.</p><div style="overflow:auto"><table><thead><tr><th>Formule</th><th>Sites</th><th>Publiés</th><th>Publ./mois</th><th>Versions</th><th>Nb domaines</th><th>Nb collab.</th><th>Domaine</th><th>Sans mention</th><th>Collab.</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
       return Promise.all([call({ action:'trialSettingsGet' }), call({ action:'trialList' })]).then(function(z){
         var st = z[0].settings, L = z[1], tb = document.createElement('div'); tb.className = 'ms-card';
         tb.innerHTML = '<h3>Administration HelpNaud — essai gratuit « Découverte »</h3><p class="ms-n">Les changements s’appliquent aux prochains calculs, sans modifier le code. Le propriétaire et les formules payantes ne sont jamais concernés. Aucune suppression automatique de projet.</p>'
@@ -59940,7 +59995,14 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
       var t = el.getAttribute('data-t'), lim = {}; M.querySelectorAll('[data-ms-q^="' + t + '|"]').forEach(function(i){ var k = i.getAttribute('data-ms-q').split('|')[1]; lim[k] = i.type === 'checkbox' ? i.checked : Number(i.value); });
       return work(function(){ return call({ action:'quotasSet', tier:t, limits:lim }); }, 'Quotas enregistrés.');
     }
+    if(a === 'leave'){ if(!confirm('Quitter ce site partagé ? Vous perdrez l’accès jusqu’à une nouvelle invitation.')) return; return work(function(){ return call({ action:'leaveSite', id:id }).then(load); }, 'Vous avez quitté ce site.'); }
     if(!c) return;
+    if(a === 'dom-add'){ var hn = ($('ms-dom-new').value || '').trim(); if(!hn){ msg('Saisissez un nom de domaine.', true); return; } if(!confirm('Ajouter le domaine « ' + hn + ' » à ce site ? Il ne pourra servir qu’à ce site, sous votre compte.')) return; return work(function(){ return call({ action:'domainAdd', id:c.id, hostname:hn, confirmed:true }).then(domBox); }, 'Domaine ajouté : suivez les instructions DNS ci-dessous.'); }
+    if(a === 'dom-check'){ var did = el.getAttribute('data-did'); return work(function(){ return call({ action:'domainCheck', id:c.id, domainId:did }).then(function(r){ domBox(); msg(r.domain.status === 'active' ? 'Domaine actif : le site est en ligne avec HTTPS.' : r.domain.error ? r.domain.error : 'Pas encore validé : vérifiez les enregistrements DNS (la propagation peut prendre du temps).', r.domain.status === 'error'); }); }); }
+    if(a === 'dom-del'){ if(!confirm('Supprimer ce domaine ? Le site ne sera plus accessible à cette adresse.')) return; var did2 = el.getAttribute('data-did'); return work(function(){ return call({ action:'domainRemove', id:c.id, domainId:did2, confirmed:true }).then(domBox); }, 'Domaine supprimé.'); }
+    if(a === 'inv-send'){ var em = ($('ms-inv-mail').value || '').trim(), rl = $('ms-inv-role').value; if(!em){ msg('Saisissez un courriel.', true); return; } return work(function(){ return call({ action:'memberInvite', id:c.id, email:em, role:rl }).then(function(r){ colBox(); msg(r.emailed ? 'Invitation envoyée à ' + em + '.' : 'Invitation créée, mais le courriel n’a pas pu partir. Transmettez ce lien (valable 7 jours) : ' + r.link, !r.emailed); }); }); }
+    if(a === 'inv-del') return work(function(){ return call({ action:'inviteRevoke', id:c.id, inviteId:el.getAttribute('data-iid') }).then(colBox); }, 'Invitation annulée.');
+    if(a === 'mem-del'){ if(!confirm('Retirer l’accès de cette personne ? L’effet est immédiat.')) return; return work(function(){ return call({ action:'memberRemove', id:c.id, userId:el.getAttribute('data-uid') }).then(colBox); }, 'Accès retiré.'); }
     if(a === 'rename') return work(function(){ return call({ action:'rename', id:c.id, label:$('ms-label').value, rev:c.rev }).then(function(){ return refresh(c.id); }); }, 'Nom enregistré.');
     if(a === 'save') return work(function(){ return call({ action:'save', id:c.id, html:$('ms-html').value, source:'edit', rev:c.rev }).then(function(r){ return refresh(c.id).then(function(){ if(r.notes && r.notes.length) msg('Enregistré. Retiré automatiquement : ' + r.notes.join(', ') + '.', false); else msg(r.unchanged ? 'Aucun changement.' : 'Version enregistrée.', false); }); }); });
     if(a === 'dl'){ var bl = new Blob([$('ms-html').value], { type:'text/html;charset=utf-8' }), au = document.createElement('a'); au.href = URL.createObjectURL(bl); au.download = ((c.site.slug || c.site.label || 'site').replace(/[^a-z0-9-]+/gi, '-').toLowerCase() || 'site') + '.html'; document.body.appendChild(au); au.click(); setTimeout(function(){ URL.revokeObjectURL(au.href); au.remove(); }, 500); return; }
@@ -59964,6 +60026,8 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   M.addEventListener('click', function(e){ if(e.target === M){ act('close'); return; } var b = e.target.closest('[data-ms]'); if(b && !b.disabled) act(b.getAttribute('data-ms'), b); });
   document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && M.classList.contains('on')) act('close'); });
   M.addEventListener('change', function(e){
+    var ru = e.target.getAttribute && e.target.getAttribute('data-ms-role');
+    if(ru && S.cur){ var rv = e.target.value; work(function(){ return call({ action:'memberRole', id:S.cur.id, userId:ru, role:rv }).then(colBox); }, 'Rôle modifié.'); return; }
     if(e.target.id !== 'ms-file') return; var f = e.target.files && e.target.files[0]; if(!f) return;
     if(f.size > 4500000){ msg('Fichier trop volumineux (4,5 Mo maximum).', true); return; }
     var rd = new FileReader(); rd.onload = function(){ var n = ($('ms-new-name').value || '').trim() || f.name.replace(/\.[a-z]+$/i, '').slice(0, 80) || 'Site importé';
@@ -59983,6 +60047,19 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
   document.addEventListener('click', function(e){ var t = e.target.closest && e.target.closest('#hweb-mysites-card'); if(t){ e.preventDefault(); open(); } });
   function fromHash(){ if(!/^#(mes-sites|hweb-sites)$/i.test(location.hash)) return; var nb = document.querySelector('.nav-btn[data-view="hweb"]'); if(nb) nb.click(); setTimeout(open, 900); try{ history.replaceState(null, '', location.pathname + location.search); }catch(_){} }
   setTimeout(fromHash, 1500); window.addEventListener('hashchange', fromHash);
+  /* lien d’invitation reçu par courriel : #hweb-join=<jeton> */
+  function joinHash(){
+    var m = /^#hweb-join=([A-Za-z0-9_-]{20,80})$/.exec(location.hash); if(!m) return; var tk = m[1];
+    try{ history.replaceState(null, '', location.pathname + location.search); }catch(_){}
+    var nb = document.querySelector('.nav-btn[data-view="hweb"]'); if(nb) nb.click();
+    setTimeout(function(){
+      open();
+      if(!confirm('Accepter l’invitation à collaborer sur un site HelpNaud H-Web ? Vous devez être connecté avec l’adresse courriel invitée.')){ return; }
+      call({ action:'joinInvite', token:tk }).then(function(r){ msg('Invitation acceptée : « ' + r.label + ' » (accès : ' + (ROLE_FR[r.role] || r.role) + ').', false); return load(); })
+        .catch(function(e){ msg(e.status === 401 ? 'Connectez-vous avec l’adresse courriel invitée, puis rouvrez le lien de l’invitation.' : e.message, true); });
+    }, 1200);
+  }
+  setTimeout(joinHash, 1600); window.addEventListener('hashchange', joinHash);
 })();
 </script>
 </body></html>
