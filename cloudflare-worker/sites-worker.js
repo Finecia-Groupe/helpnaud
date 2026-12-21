@@ -14,6 +14,9 @@ export default {
   async fetch(request, env) {
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Méthode non autorisée', { status: 405, headers: { Allow: 'GET, HEAD' } });
     const url = new URL(request.url), host = url.hostname.toLowerCase(), root = String(env.BASE_DOMAIN || 'sites.helpnaud.ai').toLowerCase();
+    // Hôtes du site principal (jamais servis par ce Worker) : on les laisse passer vers leur origine. Utile si la route « */* » est active sur la zone.
+    const pass = String(env.PASSTHROUGH_HOSTS || 'helpnaud.ai,www.helpnaud.ai').toLowerCase().split(',').map(x => x.trim());
+    if (pass.includes(host)) return fetch(request);
     let slug = null;
     if (host.endsWith('.' + root)) slug = host.slice(0, -(root.length + 1));
     else { const m = await env.SITES.get('host:' + host); if (m && SLUG.test(m)) slug = m; }   // domaines personnalisés : « host:<domaine> » → nom du site
