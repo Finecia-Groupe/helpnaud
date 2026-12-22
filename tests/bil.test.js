@@ -23,7 +23,7 @@ const rv=id=>DB.hweb_sites.find(s=>s.id===id).rev;
 const B=require('/tmp/out/netlify/functions/hweb-domain-billing.js');
 const stripeCalls=[];let SUB={id:'sub_1',status:'active',items:{data:[{id:'si_base',quantity:1,price:{currency:'usd',recurring:{interval:'month'}},metadata:{}}]}};let failStripe=false;
 const ENV={};deps.env=ENV;
-deps.stripe=async(m,p,params)=>{stripeCalls.push([m,p,params]);if(failStripe&&m!=='GET')throw new Error('stripe refuse');
+deps.stripe=async(m,p,params,hdr)=>{stripeCalls.push([m,p,params,hdr]);if(failStripe&&m!=='GET')throw new Error('stripe refuse');
  if(m==='GET'&&p.startsWith('subscriptions/'))return JSON.parse(JSON.stringify(SUB));
  if(m==='POST'&&p==='subscription_items'){const it={id:'si_'+(SUB.items.data.length+1),quantity:params.quantity,metadata:params.metadata,price:{currency:'usd',recurring:params.price_data.recurring,unit_amount:params.price_data.unit_amount}};SUB.items.data.push(it);return it}
  if(m==='POST'&&p.startsWith('subscription_items/')){const it=SUB.items.data.find(x=>x.id===p.split('/')[1]);it.quantity=params.quantity;return it}
@@ -52,22 +52,26 @@ deps.sendMail=async()=>true;
  r=await call('t1',{action:'domainList',id:A});assert.equal(r.j.billing.canBuy,true);assert.equal(r.j.billing.unitCents,40);assert.equal(r.j.billing.included,1);
  r=await call('t1',{action:'domainAdd',id:A,hostname:'www.deux.com',confirmed:true});assert.equal(r.s,200);assert.equal(r.j.needsPaidConfirm,true);assert.equal(r.j.unitCents,40);assert(!stripeCalls.some(c=>c[0]!=='GET'),'rien de facturé sans confirmation');assert(!cfCalls.includes('create:www.deux.com'),'rien créé sans confirmation');
  r=await call('t1',{action:'domainAdd',id:A,hostname:'www.deux.com',confirmed:true,confirmPaid:true});assert.equal(r.s,200);assert.equal(r.j.billed,true);const D2=r.j.domain.id;
- let item=SUB.items.data.find(i=>i.metadata&&i.metadata.hweb_domain);assert(item,'article ajouté à l’abonnement existant');assert.equal(item.quantity,1);assert.equal(item.price.unit_amount,40);assert.equal(item.price.recurring.interval,'month');
+ assert(!SUB.items.data.some(i=>i.metadata&&i.metadata.hweb_domain),'domaine en attente de validation : rien n’est facturé');assert(!stripeCalls.some(c=>c[0]!=='GET'));
+ r=await call('t1',{action:'domainCheck',id:A,domainId:D2});assert.equal(r.j.domain.status,'active');
+ let item=SUB.items.data.find(i=>i.metadata&&i.metadata.hweb_domain);assert(item,'article ajouté à l’abonnement existant dès l’activation');assert(/^hweb-dom-/.test(stripeCalls.find(c=>c[1]==='subscription_items'&&c[0]==='POST')[3]['Idempotency-Key']),'clé d’idempotence');assert.equal(item.quantity,1);assert.equal(item.price.unit_amount,40);assert.equal(item.price.recurring.interval,'month');
  assert.equal(stripeCalls.filter(c=>c[0]==='POST'&&c[1]==='subscription_items').length,1);
  assert(DB.hweb_domains.find(d=>d.hostname==='www.deux.com').billable);assert.equal(DB.hweb_domains.find(d=>d.hostname==='www.deux.com').price_cents,40);
  // webhook : la formule se lit sur l'article de base, jamais sur l'article « domaine »
  const L=require('/tmp/out/netlify/functions/stripe-lib.js');SUB.items.data.reverse();assert.notEqual(L.planFromSubscription({items:{data:[SUB.items.data[0]]}}).plan,'x');
  const mixed={metadata:{plan:'pro'},items:{data:[{metadata:{hweb_domain:'1'},price:{recurring:{interval:'month'}}},{price:{lookup_key:'helpnaud_pro_mensuel',recurring:{interval:'month'}}}]}};assert.equal(L.planFromSubscription(mixed).plan,'pro');SUB.items.data.reverse();
  // 3e domaine : même article, quantité 2
- r=await call('t1',{action:'domainAdd',id:A,hostname:'www.trois.com',confirmed:true,confirmPaid:true});assert.equal(r.s,200);item=SUB.items.data.find(i=>i.metadata&&i.metadata.hweb_domain);assert.equal(item.quantity,2);assert.equal(SUB.items.data.length,2,'un seul article regroupé par prix');
+r=await call('t1',{action:'domainAdd',id:A,hostname:'www.trois.com',confirmed:true,confirmPaid:true});assert.equal(r.s,200);await call('t1',{action:'domainCheck',id:A,domainId:r.j.domain.id});item=SUB.items.data.find(i=>i.metadata&&i.metadata.hweb_domain);assert.equal(item.quantity,2);assert.equal(SUB.items.data.length,2,'un seul article regroupé par prix');
  // retrait d'un domaine : la facturation future diminue, puis s'arrête
  r=await call('t1',{action:'domainRemove',id:A,domainId:D2,confirmed:true});assert.equal(r.s,200);assert.equal(r.j.billingStopped,true);assert.equal(SUB.items.data.find(i=>i.metadata&&i.metadata.hweb_domain).quantity,1);
  const D3=DB.hweb_domains.find(d=>d.hostname==='www.trois.com').id;r=await call('t1',{action:'domainRemove',id:A,domainId:D3,confirmed:true});assert(!SUB.items.data.some(i=>i.metadata&&i.metadata.hweb_domain),'article supprimé à zéro domaine payant');
  // domaines gratuits accordés par dérogation
  r=await call('tsaal2',{action:'userLimitSet',userId:U1,limits:{free_domains:1}});assert.equal(r.s,200);stripeCalls.length=0;
  r=await call('t1',{action:'domainAdd',id:A,hostname:'www.gratuit.com',confirmed:true});assert.equal(r.s,200);assert.equal(r.j.billed,false,'domaine gratuit accordé');assert(!stripeCalls.some(c=>c[0]!=='GET'));
- // échec Stripe : le domaine payant n'est pas créé, rien n'est facturé
- failStripe=true;r=await call('t1',{action:'domainAdd',id:A,hostname:'www.echec.com',confirmed:true,confirmPaid:true});assert.equal(r.s,502);assert(!DB.hweb_domains.some(d=>d.hostname==='www.echec.com'),'pas de domaine payant non facturé');assert(cfCalls.includes('del:cf-wwwecheccom'.replace(' ','')),'domaine Cloudflare retiré');failStripe=false;
+ // échec Stripe à l'activation : le domaine reste actif, le registre note l'erreur, la tâche planifiée réessaie ensuite
+ failStripe=true;r=await call('t1',{action:'domainAdd',id:A,hostname:'www.echec.com',confirmed:true,confirmPaid:true});assert.equal(r.s,200);const DE=r.j.domain.id;r=await call('t1',{action:'domainCheck',id:A,domainId:DE});assert.equal(r.s,200);assert.equal(r.j.domain.status,'active');assert(DB.hweb_domain_billing.some(l=>l.status==='error'),'erreur notée dans le registre');
+ failStripe=false;{const k=B.make({rest,now:()=>NOW,stripe:deps.stripe,env:ENV,logEvt:async()=>{}});const sw0=await k.sweep({del:async()=>{}});assert(sw0.retried>=1);assert(SUB.items.data.some(i=>i.metadata&&i.metadata.hweb_domain),'facturation rattrapée');}
+ r=await call('t1',{action:'domainRemove',id:A,domainId:DE,confirmed:true});assert(!SUB.items.data.some(i=>i.metadata&&i.metadata.hweb_domain));
  // formule sans prix (gratuit = « Découverte ») ou sans abonnement : refus
  plans[U1]='gratuit';r=await call('t1',{action:'domainAdd',id:A,hostname:'www.x.com',confirmed:true});assert.equal(r.s,403);plans[U1]='pro';
  // tarifs modifiables depuis l'administration, sans toucher au code
@@ -81,7 +85,7 @@ deps.sendMail=async()=>true;
  r=await call('tsaal2',{action:'billingSet',domain_billing_enabled:false});r=await call('t1',{action:'domainAdd',id:A,hostname:'www.off.com',confirmed:true,confirmPaid:true});assert.equal(r.s,403);
  // abonnement résilié : tâche planifiée → impayé, 7 jours de grâce, suspension, puis rétablissement
  await call('tsaal2',{action:'billingSet',domain_billing_enabled:true});
- r=await call('tsaal2',{action:'userLimitSet',userId:U1,limits:{}});r=await call('t1',{action:'domainAdd',id:A,hostname:'www.quatre.com',confirmed:true,confirmPaid:true});assert.equal(r.s,200);
+ r=await call('tsaal2',{action:'userLimitSet',userId:U1,limits:{}});r=await call('t1',{action:'domainAdd',id:A,hostname:'www.quatre.com',confirmed:true,confirmPaid:true});assert.equal(r.s,200);await call('t1',{action:'domainCheck',id:A,domainId:r.j.domain.id});
  const H='www.quatre.com';kvStore['host:'+H]='boutique-pro';
  DB.stripe_customers[0].status='canceled';
  const rest2=rest,mk=()=>B.make({rest,now:()=>NOW,stripe:deps.stripe,env:ENV,logEvt:async()=>{}});
@@ -92,6 +96,17 @@ deps.sendMail=async()=>true;
  DB.stripe_customers[0].status='active';SUB.items.data=SUB.items.data.filter(i=>!(i.metadata&&i.metadata.hweb_domain));sw=await mk().sweep(kvA);assert.equal(sw.restored,1);assert.equal(DB.hweb_domains.find(d=>d.hostname===H).status,'pending','rétabli au retour de l’abonnement');
  // mode « à blanc » (variables absentes) : registre seulement, aucun appel Stripe en écriture
  stripeCalls.length=0;const dry=B.make({rest,now:()=>NOW,stripe:deps.stripe,env:{},logEvt:async()=>{}});await dry.sync(U1);assert(!stripeCalls.length);assert(DB.hweb_domain_billing.some(l=>l.status==='dry'));
+ // protection contre la double facturation : deux synchronisations simultanées ne créent qu'un article
+ {DB.stripe_customers[0].status='active';SUB.items.data=SUB.items.data.filter(i=>!(i.metadata&&i.metadata.hweb_domain));DB.hweb_domains.forEach(d=>{if(d.billable){d.status='active'}});const b2=B.make({rest,now:()=>NOW,stripe:deps.stripe,env:ENV,logEvt:async()=>{}});stripeCalls.length=0;
+  // l'adaptateur retarde la création pour provoquer la course
+  const slow=deps.stripe;const dly=async(m,p,pr,h)=>{if(m==='POST'&&p==='subscription_items')await new Promise(r=>setTimeout(r,30));return slow(m,p,pr,h)};const b3=B.make({rest,now:()=>NOW,stripe:dly,env:ENV,logEvt:async()=>{}});
+  await Promise.all([b3.sync(U1),b3.sync(U1),b3.sync(U1)]);assert.equal(SUB.items.data.filter(i=>i.metadata&&i.metadata.hweb_domain).length,1,'un seul article malgré 3 synchronisations simultanées');
+  // doublon déjà présent : la synchronisation le supprime
+  SUB.items.data.push({id:'si_dup',quantity:1,metadata:{hweb_domain:'1',hweb_unit:String(SUB.items.data.find(i=>i.metadata&&i.metadata.hweb_domain).metadata.hweb_unit)},price:{currency:'usd',recurring:{interval:'month'}}});await b2.sync(U1);assert.equal(SUB.items.data.filter(i=>i.metadata&&i.metadata.hweb_domain).length,1,'doublon retiré');}
+ // exemption : même s'il reste une ligne payante, un compte exempté n'est jamais facturé et ses articles sont retirés
+ {const ex=B.make({rest,now:()=>NOW,stripe:deps.stripe,env:ENV,logEvt:async()=>{},exemptOf:async()=>true});await ex.sync(U1);assert(!SUB.items.data.some(i=>i.metadata&&i.metadata.hweb_domain),'compte exempté : aucun article');}
+ // domaines en attente ou suspendus : non facturés
+ {DB.hweb_domains.forEach(d=>{if(d.billable)d.status='pending'});const b4=B.make({rest,now:()=>NOW,stripe:deps.stripe,env:ENV,logEvt:async()=>{}});await b4.sync(U1);assert(!SUB.items.data.some(i=>i.metadata&&i.metadata.hweb_domain),'en attente : non facturé');}
  // aucun secret dans le code
  for(const f of ['hweb-domain-billing.js','hweb-sites.js'])assert(!/sk_(live|test)_[A-Za-z0-9]{8,}/.test(require('fs').readFileSync('/tmp/out/netlify/functions/'+f,'utf8')));
  console.log('Facturation des domaines OK');
