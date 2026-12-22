@@ -57,19 +57,19 @@ function makeLib(ctx) {
   const g = (t, q) => rest('GET', t + '?' + q, null);
   const isEdge = r => r && typeof r.project_id === 'string' && r.project_id.startsWith('ms-') && !r.netlify_site_id && !r.cloudflare_pages;
   async function limitsOf(uid) {
-    let tier = 'gratuit', plan = 'gratuit';
+    let tier = 'gratuit', plan = 'gratuit', verified = true;
     try {
       plan = String((await (ctx.planOf ? ctx.planOf(uid) : rpc('hweb_plan_of', { p_uid: uid }))) || 'gratuit');
       const m = await g('hweb_plan_map', 'hn_plan=eq.' + eq(plan) + '&select=tier&limit=1').catch(() => []);
       tier = (m && m[0] && m[0].tier) || (FALLBACK[plan] ? plan : 'gratuit');
-    } catch (_) {}
+    } catch (_) { verified = false; }   // formule illisible : la lecture retombe sur « gratuit » pour les quotas, mais toute décision de facturation s'arrête
     let lim = Object.assign({}, FALLBACK[tier] || FALLBACK.gratuit);
     try { const q = await g('hweb_quotas', 'tier=eq.' + eq(tier) + '&select=*&limit=1'); if (q && q[0]) Object.keys(lim).forEach(k => { if (q[0][k] !== undefined && q[0][k] !== null) lim[k] = q[0][k]; }); } catch (_) {}
     let ov = null;
     try { const o = await g('hweb_user_limits', 'user_id=eq.' + eq(uid) + '&select=limits&limit=1'); if (o && o[0] && o[0].limits) { ov = o[0].limits; Object.keys(lim).forEach(k => { if (ov[k] !== undefined) lim[k] = ov[k]; }); } } catch (_) {}
     // facturation des domaines : domaines gratuits accordés, exemption (propriétaire : permanente)
     const freeDomains = ov && Number.isInteger(Number(ov.free_domains)) ? Math.max(0, Math.min(1000, Number(ov.free_domains))) : 0;
-    return Object.assign({ tier, plan, free_domains: freeDomains, domain_exempt: tier === 'proprietaire' || !!(ov && ov.domain_exempt === true) }, lim);
+    return Object.assign({ tier, plan, verified, free_domains: freeDomains, domain_exempt: tier === 'proprietaire' || !!(ov && ov.domain_exempt === true) }, lim);
   }
   async function versionHtml(site, vid) {
     const q = vid ? 'id=eq.' + eq(vid) + '&' : '';
@@ -176,7 +176,7 @@ async function handle(event, deps) {
   const isEdge = r => r && typeof r.project_id === 'string' && r.project_id.startsWith('ms-') && !r.netlify_site_id && !r.cloudflare_pages;
   const MAXSTORE = (Number(process.env.HWEB_MAX_STORAGE_MB) || 200) * 1024 * 1024;
   const LIB = makeLib({ rest, kv, rpc, now, planOf: deps.planOf, logEvt, onDomainActive: uid => BILL.sync(uid) });
-  const BILL = B.make({ rest, now, stripe: deps.stripe || L.stripe, env: deps.env, logEvt, exemptOf: async uid => !!(await limitsOf(uid)).domain_exempt });
+  const BILL = B.make({ rest, now, stripe: deps.stripe || L.stripe, env: deps.env, logEvt, exemptOf: async uid => { const l = await limitsOf(uid); if (!l.verified) throw new Error('formule du compte non vérifiable'); return !!l.domain_exempt; } });
 
   /* ---------- formule, quotas, usage ---------- */
   const { limitsOf, versionHtml } = LIB;
@@ -460,7 +460,8 @@ async function handle(event, deps) {
       if (used.length >= lim.max_domains + (lim.free_domains || 0)) {   // au-delà du quota inclus : domaine payant, seulement si la facturation est activée ET confirmée par le client
         const q = await BILL.quote(site.user_id, lim, used.filter(r => r.billable).length);
         if (!q.available) throw new PErr(403, q.reason && q.reason !== 'off' ? q.reason : 'Votre formule permet ' + lim.max_domains + ' domaine(s).', { quota: 'domains', limit: lim.max_domains });
-        if (cmd.confirmPaid !== true) return reply(200, { needsPaidConfirm: true, unitCents: q.unitCents, interval: q.interval, chargeCents: q.chargeCents });
+        // le client doit avoir confirmé EXACTEMENT le montant actuel ; si le tarif a changé entre-temps, il doit reconfirmer
+        if (cmd.confirmPaid !== true || Number(cmd.confirmChargeCents) !== q.chargeCents) return reply(200, { needsPaidConfirm: true, unitCents: q.unitCents, interval: q.interval, chargeCents: q.chargeCents, priceChanged: cmd.confirmPaid === true });
         paid = q;
       }
       const ex = await g('hweb_domains', 'hostname=eq.' + eq(host) + '&select=id&limit=1'); if (ex && ex[0]) throw new PErr(409, 'Ce domaine est déjà utilisé.');
