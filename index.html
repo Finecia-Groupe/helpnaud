@@ -60023,8 +60023,8 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     if(a === 'dom-add'){ var hn = ($('ms-dom-new').value || '').trim(); if(!hn){ msg('Saisissez un nom de domaine.', true); return; } if(!confirm('Ajouter le domaine « ' + hn + ' » à ce site ? Il ne pourra servir qu’à ce site, sous votre compte.')) return; return work(function(){ return call({ action:'domainAdd', id:c.id, hostname:hn, confirmed:true }).then(function(r){
         if(r.needsPaidConfirm){
           var cost = usd(r.unitCents) + ' par mois' + (r.interval === 'year' ? ' (facturé ' + usd(r.chargeCents) + ' par an)' : '');
-          if(!confirm('Ce domaine dépasse ce qui est inclus dans votre formule.\n\nCoût : ' + cost + ', ajouté à la facture de votre abonnement. La facturation commence quand le domaine est validé et actif ; le retirer l’arrête.\n\nConfirmer l’ajout payant de « ' + hn + ' » ?')) return null;
-          return call({ action:'domainAdd', id:c.id, hostname:hn, confirmed:true, confirmPaid:true });
+          if(!confirm('Ce domaine dépasse ce qui est inclus dans votre formule.\n\nCoût : ' + cost + ', ajouté à la facture de votre abonnement. La facturation commence quand le domaine est validé et actif ; retirer le domaine arrête la facturation.\n\nConfirmer l’ajout payant de « ' + hn + ' » ?')) return null;
+          return call({ action:'domainAdd', id:c.id, hostname:hn, confirmed:true, confirmPaid:true, confirmChargeCents:r.chargeCents }).then(function(r2){ if(r2 && r2.needsPaidConfirm){ msg('Le tarif a changé depuis votre confirmation : le domaine n’a pas été ajouté. Recommencez pour confirmer le nouveau montant (' + usd(r2.unitCents) + ' par mois).', true); return null; } return r2; });
         }
         return r;
       }).then(function(r){ domBox(); if(r) msg(r.billed ? 'Domaine payant ajouté : suivez les instructions DNS. La facturation commencera à son activation.' : 'Domaine ajouté : suivez les instructions DNS ci-dessous.', false); }); }); }
