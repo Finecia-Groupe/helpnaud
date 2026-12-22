@@ -106,7 +106,7 @@ Sur **helpnaud.ai/Web** (page H‑Web) : bouton « 📁 Mes sites web » dans l'
 Rôles : **lecture seule** (voir), **modification** (enregistrer, restaurer des versions), **publication** (en plus : publier/dépublier). Le **propriétaire** seul gère nom, domaines, invitations, rôles, suppression, gel. Les quotas (formule du propriétaire) s’appliquent : `max_collaborators`, publications, versions. Les versions écrites par un collaborateur restent au nom du propriétaire avec `author_id`. Invitation : lien à jeton (stocké haché), valable 7 jours, à usage unique, **liée au courriel invité** et à un compte au courriel confirmé ; courriel via Resend (sinon le lien est affiché au propriétaire). Révocation immédiate ; un collaborateur peut quitter. Aucun accès aux domaines, facturation (Stripe inchangé) ni à l’administration.
 
 ## Hiérarchie des variables et ordre SQL (mise à jour)
-SQL dans l’ordre : `supabase-hweb-saas.sql` → `-rev.sql` → `-proprietaire.sql` → `-trial.sql` → **`supabase-hweb-collab.sql`** (nouveau). Fichiers : fonctions dans `netlify/functions/` (`hweb-sites.js`, `hweb-domains.js`, `hweb-domains-cron.js`, `hweb-sanitize.js`), `netlify.toml`, `cloudflare-worker/sites-worker.js` (à recoller dans Cloudflare), `index.html`, `i18n/source.json` (puis `node scripts/build-i18n.js en`). Tests : `tests/col.test.js`, `tests/msui5.js` (facultatifs).
+SQL dans l’ordre : `supabase-hweb-saas.sql` → `-rev.sql` → `-proprietaire.sql` → `-trial.sql` → `supabase-hweb-collab.sql` → **`supabase-hweb-domain-billing.sql`** (nouveau, facturation éteinte). Fichiers : fonctions dans `netlify/functions/` (`hweb-sites.js`, `hweb-domains.js`, `hweb-domains-cron.js`, `hweb-sanitize.js`), `netlify.toml`, `cloudflare-worker/sites-worker.js` (à recoller dans Cloudflare), `index.html`, `i18n/source.json` (puis `node scripts/build-i18n.js en`). Tests : `tests/col.test.js`, `tests/msui5.js` (facultatifs).
 
 ## Vérifications 12 à 20 (nouveau)
 12. **SQL** : après `supabase-hweb-collab.sql`, `select tablename from pg_tables where tablename in ('hweb_site_members','hweb_site_invites','hweb_domains');` → 3 lignes.
@@ -118,6 +118,26 @@ SQL dans l’ordre : `supabase-hweb-saas.sql` → `-rev.sql` → `-proprietaire.
 18. **Domaine déjà pris** : le même domaine par un autre compte → refusé ; un domaine `helpnaud.ai`, `x.pages.dev` → refusé.
 19. **Suppression** du domaine puis du site → plus d’accès, et le domaine disparaît du tableau Cloudflare Custom Hostnames.
 20. **Propriétaire** : aucun abonnement requis (niveau `proprietaire`, plafonds 100 domaines / 50 collaborateurs, modifiables dans l’administration).
+
+## Domaines supplémentaires facturés à l'unité — état : programmé + testé sur simulation ; FACTURATION DÉSACTIVÉE, rien n'a été modifié dans Stripe
+**Règle.** Chaque formule inclut un nombre de domaines (`max_domains`, modifiable en administration). Au-delà, si la facturation est activée, le client peut ajouter des domaines payants **à l'unité, par mois**, regroupés avec son abonnement (un article d'abonnement Stripe « domaine » ajouté à l'abonnement existant, un seul article par prix unitaire). Un **nom d'hôte** = une unité (« exemple.com » et « www.exemple.com » = 2). Abonnement annuel : l'article est facturé 12 × le prix mensuel, par an. Tarifs initiaux (cents de dollar US par mois) : Découverte/gratuit non offert, Essentiel 50, Avancée 50, Pro 40, Affaires 30, Institution 20. Propriétaire : exemption permanente. Dérogations : « domaines gratuits » par compte. Plafond de domaines payants par compte (défaut 50).
+
+**Garde-fous.**
+- Interrupteur général `domain_billing_enabled` : **faux par défaut** (administration → « domaines supplémentaires facturés », double authentification exigée).
+- Même activé, aucun domaine payant n'est accepté tant que les variables Netlify `HWEB_DOMAIN_BILLING_LIVE=1`, `HWEB_STRIPE_DOMAIN_PRODUCT` (id d'un produit Stripe « Domaine supplémentaire » que vous créez) et `STRIPE_SECRET_KEY` ne sont pas toutes présentes. L'écran d'administration affiche lesquelles manquent.
+- Confirmation obligatoire du client, avec le coût, avant tout ajout payant. Si Stripe refuse, le domaine n'est pas créé et rien n'est facturé.
+- Retrait du domaine ou suppression du site : la facturation future diminue puis s'arrête (au prorata, `create_prorations`) ; si Stripe échoue, la tâche planifiée réessaie.
+- Abonnement devenu inactif : 7 jours de grâce, puis les domaines payants sont suspendus (le site HelpNaud reste en ligne) ; ils reviennent automatiquement au retour de l'abonnement.
+- Le webhook Stripe ignore l'article « domaine » pour déterminer la formule (modification de `stripe-lib.js`, `planFromSubscription`).
+- Facturation en dollars US seulement ; abonnement dans une autre devise → refus.
+
+**Mise en service (à votre rythme, rien n'est automatique).**
+1. Exécuter `supabase-hweb-domain-billing.sql` (après `-collab.sql`).
+2. Déployer `hweb-domain-billing.js`, `hweb-sites.js`, `hweb-domains-cron.js`, `stripe-lib.js`, `index.html`. Tant que l'interrupteur est éteint, le comportement est identique à avant.
+3. Essai en mode TEST de Stripe d'abord : créer dans Stripe (mode test) un produit « Domaine supplémentaire », poser les trois variables avec les clés de test, activer l'interrupteur, ajouter un domaine payant avec un compte de test abonné (carte de test), vérifier l'article ajouté sur l'abonnement, retirer le domaine, vérifier que l'article disparaît.
+4. Seulement ensuite, passer en production avec vos clés réelles.
+
+**Vérifications 21 à 26.** 21. Interrupteur éteint : un domaine au-delà du quota est refusé. 22. Interrupteur allumé sans variables : refusé aussi, l'administration liste les variables manquantes. 23. Mode test complet (étape 3). 24. Compte propriétaire : jamais de domaine payant. 25. Résilier l'abonnement de test → au bout de 7 jours (ou en avançant la date) les domaines payants sont suspendus ; ré-abonner → rétablis. 26. Changer un tarif en administration : le prochain affichage de coût et les nouveaux domaines utilisent le nouveau prix ; les domaines déjà confirmés gardent le prix confirmé.
 
 ## Limites connues
 - Sites d’une seule page (`/` et `/index.html`) ; pas de script ni de formulaire actif ; HTML ≤ 4,5 Mo.
