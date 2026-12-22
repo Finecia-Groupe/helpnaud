@@ -59915,23 +59915,27 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     if(!recs || !recs.length) return '';
     return '<div style="overflow:auto"><table><thead><tr><th>Type</th><th>Nom</th><th>Valeur</th></tr></thead><tbody>' + recs.map(function(x){ return '<tr><td>' + esc(x.type) + '</td><td><code style="word-break:break-all">' + esc(x.name) + '</code></td><td><code style="word-break:break-all">' + esc(x.value) + '</code></td></tr>'; }).join('') + '</tbody></table></div>';
   }
-  var DOM_FR = { pending:'En attente de validation', active:'Actif (HTTPS)', error:'Erreur' };
+  function usd(c){ return (c / 100).toFixed(2).replace('.', ',') + ' $ US'; }
+  var DOM_FR = { pending:'En attente de validation', active:'Actif (HTTPS)', error:'Erreur', suspended:'Suspendu (abonnement inactif)' };
   function domBox(){
     var box = $('ms-dom'), c = S.cur; if(!box || !c) return;
     call({ action:'domainList', id:c.id }).then(function(r){
       var h = '<div class="ms-card"><h3>Domaine personnalisé</h3>';
       if(!r.allowed) h += '<p class="ms-n">Connecter votre propre nom de domaine n’est pas inclus dans votre formule. <button class="btn" type="button" data-ms="plans">Voir les formules</button></p>';
       else {
-        h += '<p class="ms-n">' + r.used + ' / ' + r.max + ' domaine(s) utilisé(s) dans votre formule. Le certificat HTTPS est émis et renouvelé automatiquement.</p>';
+        var bi = r.billing || {}, inc = bi.included != null ? bi.included : r.max;
+        h += '<p class="ms-n">' + r.used + ' domaine(s) utilisé(s) · ' + inc + ' inclus dans votre formule' + (bi.paidCount ? ' · ' + bi.paidCount + ' payant(s) : ' + usd(bi.monthlyExtraCents) + ' par mois, facturé avec votre abonnement' : '') + '. Le certificat HTTPS est émis et renouvelé automatiquement.</p>';
+        if(bi.canBuy) h += '<p class="ms-n">Domaine supplémentaire : <b>' + usd(bi.unitCents) + ' par mois</b>' + (bi.interval === 'year' ? ' (facturé ' + usd(bi.chargeCents) + ' par an avec votre abonnement annuel)' : ', ajouté à la facture de votre abonnement') + '. Chaque nom d’hôte compte pour un domaine : « exemple.com » et « www.exemple.com » sont deux domaines. Vous confirmerez le coût avant tout ajout payant ; le retirer arrête la facturation future.</p>';
+        else if(bi.reason) h += '<p class="ms-n">' + esc(bi.reason) + '</p>';
         if(!r.siteHasAddress) h += '<p class="ms-n">Publiez d’abord ce site une première fois : son adresse HelpNaud est nécessaire avant d’y rattacher un domaine.</p>';
         (r.domains || []).forEach(function(d){
-          h += '<div class="ms-card"><b>' + esc(d.hostname) + '</b> <span class="ms-tag' + (d.status === 'active' ? ' pub' : d.status === 'error' ? ' fz' : '') + '">' + esc(DOM_FR[d.status] || d.status) + '</span>'
+          h += '<div class="ms-card"><b>' + esc(d.hostname) + '</b> <span class="ms-tag' + (d.status === 'active' ? ' pub' : d.status === 'error' || d.status === 'suspended' ? ' fz' : '') + '">' + esc(DOM_FR[d.status] || d.status) + '</span>' + (d.billable ? ' <span class="ms-tag">Payant : ' + usd(d.priceCents) + ' / mois</span>' : '')
             + (d.status === 'active' ? '<p class="ms-n">Votre site est accessible sur <a href="https://' + esc(d.hostname) + '" target="_blank" rel="noopener noreferrer">https://' + esc(d.hostname) + '</a>.</p>'
               : '<p class="ms-n">Chez votre registraire (là où vous avez acheté le domaine), ajoutez ces enregistrements DNS, puis cliquez « Vérifier ». La validation est aussi relancée automatiquement toutes les 15 minutes ; la propagation DNS peut durer jusqu’à quelques heures.</p>' + recTable(d.records))
             + (d.error ? '<p class="ms-n ms-err">' + esc(d.error) + '</p>' : '')
             + '<div class="ms-row"><button class="btn" type="button" data-ms="dom-check" data-did="' + esc(d.id) + '">Vérifier</button><button class="btn" type="button" data-ms="dom-del" data-did="' + esc(d.id) + '">Supprimer</button></div></div>';
         });
-        if(r.siteHasAddress && r.used < r.max) h += '<div class="ms-row"><input type="text" id="ms-dom-new" maxlength="253" placeholder="www.mon-domaine.com" aria-label="Nom de domaine"><button class="btn primary" type="button" data-ms="dom-add">Ajouter ce domaine</button></div><p class="ms-n">Conseil : utilisez un sous-domaine comme « www ». Un domaine nu (sans www) exige une redirection ou un CNAME aplati chez votre registraire. Un domaine ne peut servir qu’un seul site et un seul compte.</p>';
+        if(r.siteHasAddress && (r.used < inc || bi.canBuy)) h += '<div class="ms-row"><input type="text" id="ms-dom-new" maxlength="253" placeholder="www.mon-domaine.com" aria-label="Nom de domaine"><button class="btn primary" type="button" data-ms="dom-add">Ajouter ce domaine</button></div><p class="ms-n">Conseil : utilisez un sous-domaine comme « www ». Un domaine nu (sans www) exige une redirection ou un CNAME aplati chez votre registraire. Un domaine ne peut servir qu’un seul site et un seul compte.</p>';
       }
       box.innerHTML = h + '</div>';
     }).catch(function(e){ box.innerHTML = '<p class="ms-n ms-err">' + esc(e.message) + '</p>'; });
@@ -59960,6 +59964,17 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     call({ action:'quotasGet' }).then(function(r){
       S.admin = true; var rows = r.tiers.map(function(t){ return '<tr><td><b>' + esc(t.tier) + '</b></td>' + ['max_sites','max_published','max_publishes_month','max_versions','max_domains','max_collaborators'].map(function(k){ return '<td><input type="number" min="0" style="width:84px" data-ms-q="' + esc(t.tier) + '|' + k + '" value="' + Number(t[k]) + '" aria-label="' + esc(t.tier + ' ' + k) + '"></td>'; }).join('') + ['custom_domain','remove_badge','collaboration'].map(function(k){ return '<td><input type="checkbox" data-ms-q="' + esc(t.tier) + '|' + k + '"' + (t[k] ? ' checked' : '') + ' aria-label="' + esc(t.tier + ' ' + k) + '"></td>'; }).join('') + '<td><button class="btn" type="button" data-ms="qsave" data-t="' + esc(t.tier) + '">Enregistrer</button></td></tr>'; }).join('');
       box.innerHTML = '<div class="ms-card"><h3>Administration HelpNaud — quotas par formule</h3><p class="ms-n">Les changements s’appliquent immédiatement, sans modifier le code. Chaque modification est journalisée.</p><div style="overflow:auto"><table><thead><tr><th>Formule</th><th>Sites</th><th>Publiés</th><th>Publ./mois</th><th>Versions</th><th>Nb domaines</th><th>Nb collab.</th><th>Domaine</th><th>Sans mention</th><th>Collab.</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+      call({ action:'billingGet' }).then(function(b){
+        var bc = document.createElement('div'); bc.className = 'ms-card'; bc.id = 'ms-bill';
+        bc.innerHTML = '<h3>Administration HelpNaud — domaines supplémentaires facturés</h3><p class="ms-n">Au-delà du quota inclus dans la formule, un domaine est facturé à l’unité par mois, regroupé avec l’abonnement, après confirmation du client. <b>Désactivé par défaut.</b> Le propriétaire est toujours exempté. Tarifs en cents de dollar US (50 = 0,50 $).</p>'
+          + '<div class="ms-row"><label><input type="checkbox" data-ms-b="domain_billing_enabled"' + (b.cfg.domain_billing_enabled ? ' checked' : '') + '> Facturation des domaines activée</label>'
+          + '<label class="ms-n">Max. de domaines payants par compte <input type="number" min="0" max="1000" style="width:80px" data-ms-b="domain_paid_max" value="' + Number(b.cfg.domain_paid_max) + '"></label></div>'
+          + '<div class="ms-row">' + b.plans.map(function(p){ var v = b.cfg.domain_prices[p]; return '<label class="ms-n">' + esc(p) + ' <input type="number" min="0" style="width:80px" data-ms-bp="' + esc(p) + '" value="' + (v == null ? '' : Number(v)) + '" placeholder="non offert"></label>'; }).join('') + '</div>'
+          + '<div class="ms-row"><button class="btn" type="button" data-ms="bsave">Enregistrer</button></div>'
+          + '<p class="ms-n">' + (b.live.capable ? 'Variables Stripe : présentes (la facturation réelle est possible dès l’activation).' : '<b>Facturation réelle impossible pour l’instant</b> : variables Netlify manquantes : ' + esc(b.live.missing.join(', ')) + '. Même activé, aucun domaine payant ne sera accepté.') + ' · Facturés : ' + b.ledger.domains + ' domaine(s) sur ' + b.ledger.accounts + ' compte(s), ' + usd(b.ledger.monthlyCents) + ' par mois' + (b.ledger.problems ? ' · <span class="ms-err">' + b.ledger.problems + ' anomalie(s) à vérifier</span>' : '') + '.</p>'
+          + '<div class="ms-row"><input type="text" id="ms-bu-uid" placeholder="Identifiant du compte (UUID)" aria-label="Identifiant du compte"><input type="number" id="ms-bu-free" min="0" max="1000" value="0" style="max-width:90px" aria-label="Domaines gratuits"><button class="btn" type="button" data-ms="busave">Accorder des domaines gratuits</button></div>';
+        box.appendChild(bc);
+      }).catch(function(){});
       return Promise.all([call({ action:'trialSettingsGet' }), call({ action:'trialList' })]).then(function(z){
         var st = z[0].settings, L = z[1], tb = document.createElement('div'); tb.className = 'ms-card';
         tb.innerHTML = '<h3>Administration HelpNaud — essai gratuit « Découverte »</h3><p class="ms-n">Les changements s’appliquent aux prochains calculs, sans modifier le code. Le propriétaire et les formules payantes ne sont jamais concernés. Aucune suppression automatique de projet.</p>'
@@ -59985,6 +60000,14 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     if(a === 'open') return work(function(){ return openSite(id); });
     if(a === 'del'){ if(!confirm('Supprimer définitivement ce site, ses versions et son adresse ? Cette action est irréversible.')) return; return work(function(){ return call({ action:'delete', id:id, confirmed:true }).then(load); }, 'Site supprimé.'); }
     if(a === 'unpub'){ if(!confirm('Retirer ce site de la ligne ? Votre adresse est conservée.')) return; return work(function(){ return call({ action:'unpublish', id:id, confirmed:true, rev:(c && c.id === id ? c.rev : undefined) }).then(function(){ return c && c.id === id ? refresh(id) : load(); }); }, 'Site dépublié.'); }
+    if(a === 'bsave'){
+      var bp = {}, bq = { domain_billing_enabled:false };
+      M.querySelectorAll('[data-ms-bp]').forEach(function(i){ bp[i.getAttribute('data-ms-bp')] = i.value === '' ? null : Number(i.value); });
+      M.querySelectorAll('[data-ms-b]').forEach(function(i){ var k = i.getAttribute('data-ms-b'); bq[k] = i.type === 'checkbox' ? i.checked : Number(i.value); });
+      if(bq.domain_billing_enabled && !confirm('Activer la facturation des domaines supplémentaires ? Les clients pourront ajouter des domaines payants (après confirmation) et leur abonnement Stripe sera modifié.')) return;
+      return work(function(){ return call({ action:'billingSet', domain_billing_enabled:bq.domain_billing_enabled, domain_paid_max:bq.domain_paid_max, domain_prices:bp }); }, 'Réglages de facturation enregistrés.');
+    }
+    if(a === 'busave'){ var bu = ($('ms-bu-uid').value || '').trim(), bf = Number($('ms-bu-free').value); return work(function(){ return call({ action:'userLimitSet', userId:bu, limits:{ free_domains:bf } }); }, 'Dérogation enregistrée (0 supprime toutes les dérogations de ce compte).'); }
     if(a === 'tsave'){
       var jobs = []; M.querySelectorAll('[data-ms-t]').forEach(function(i){ var k = i.getAttribute('data-ms-t'), v = i.type === 'checkbox' ? i.checked : (k === 'reminder_days' ? i.value.split(/[,\s]+/).filter(Boolean).map(Number) : Number(i.value)); jobs.push({ action:'trialSettingsSet', key:k, value:v }); });
       return work(function(){ return jobs.reduce(function(p, j){ return p.then(function(){ return call(j); }); }, Promise.resolve()); }, 'Réglages de l’essai enregistrés.');
@@ -59997,7 +60020,14 @@ html body :is(#view-assistant,#cowork-panel-discuss,#hstat-tab-consult,#fghlab-p
     }
     if(a === 'leave'){ if(!confirm('Quitter ce site partagé ? Vous perdrez l’accès jusqu’à une nouvelle invitation.')) return; return work(function(){ return call({ action:'leaveSite', id:id }).then(load); }, 'Vous avez quitté ce site.'); }
     if(!c) return;
-    if(a === 'dom-add'){ var hn = ($('ms-dom-new').value || '').trim(); if(!hn){ msg('Saisissez un nom de domaine.', true); return; } if(!confirm('Ajouter le domaine « ' + hn + ' » à ce site ? Il ne pourra servir qu’à ce site, sous votre compte.')) return; return work(function(){ return call({ action:'domainAdd', id:c.id, hostname:hn, confirmed:true }).then(domBox); }, 'Domaine ajouté : suivez les instructions DNS ci-dessous.'); }
+    if(a === 'dom-add'){ var hn = ($('ms-dom-new').value || '').trim(); if(!hn){ msg('Saisissez un nom de domaine.', true); return; } if(!confirm('Ajouter le domaine « ' + hn + ' » à ce site ? Il ne pourra servir qu’à ce site, sous votre compte.')) return; return work(function(){ return call({ action:'domainAdd', id:c.id, hostname:hn, confirmed:true }).then(function(r){
+        if(r.needsPaidConfirm){
+          var cost = usd(r.unitCents) + ' par mois' + (r.interval === 'year' ? ' (facturé ' + usd(r.chargeCents) + ' par an)' : '');
+          if(!confirm('Ce domaine dépasse ce qui est inclus dans votre formule.\n\nCoût : ' + cost + ', ajouté à la facture de votre abonnement. Retirer le domaine arrête la facturation future.\n\nConfirmer l’ajout payant de « ' + hn + ' » ?')) return null;
+          return call({ action:'domainAdd', id:c.id, hostname:hn, confirmed:true, confirmPaid:true });
+        }
+        return r;
+      }).then(function(r){ domBox(); if(r) msg(r.billed ? 'Domaine payant ajouté et facturé avec votre abonnement : suivez les instructions DNS.' : 'Domaine ajouté : suivez les instructions DNS ci-dessous.', false); }); }); }
     if(a === 'dom-check'){ var did = el.getAttribute('data-did'); return work(function(){ return call({ action:'domainCheck', id:c.id, domainId:did }).then(function(r){ domBox(); msg(r.domain.status === 'active' ? 'Domaine actif : le site est en ligne avec HTTPS.' : r.domain.error ? r.domain.error : 'Pas encore validé : vérifiez les enregistrements DNS (la propagation peut prendre du temps).', r.domain.status === 'error'); }); }); }
     if(a === 'dom-del'){ if(!confirm('Supprimer ce domaine ? Le site ne sera plus accessible à cette adresse.')) return; var did2 = el.getAttribute('data-did'); return work(function(){ return call({ action:'domainRemove', id:c.id, domainId:did2, confirmed:true }).then(domBox); }, 'Domaine supprimé.'); }
     if(a === 'inv-send'){ var em = ($('ms-inv-mail').value || '').trim(), rl = $('ms-inv-role').value; if(!em){ msg('Saisissez un courriel.', true); return; } return work(function(){ return call({ action:'memberInvite', id:c.id, email:em, role:rl }).then(function(r){ colBox(); msg(r.emailed ? 'Invitation envoyée à ' + em + '.' : 'Invitation créée, mais le courriel n’a pas pu partir. Transmettez ce lien (valable 7 jours) : ' + r.link, !r.emailed); }); }); }
