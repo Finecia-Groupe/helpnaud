@@ -27,7 +27,7 @@ export default {
     const raw = await env.SITES.get('site:' + slug);
     if (!raw) return page(404, 'Site introuvable', 'Ce site n’est pas publié.');
     let rec; try { rec = JSON.parse(raw); } catch (_) { return page(502, 'Site indisponible', 'Veuillez réessayer plus tard.'); }
-    if (rec.x && Date.now() > rec.x) return page(403, 'Site indisponible', 'La période d’essai de ce site est terminée.');   // coupure inscrite à la publication (essai gratuit) : valable même si la tâche quotidienne n’a pas tourné
+    if (rec.x && Date.now() >= rec.x) return page(403, 'Site indisponible', 'La période d’essai de ce site est terminée.');   // coupure inscrite à la publication (essai gratuit) : valable même si la tâche quotidienne n’a pas tourné
     let html = String(rec.h || '');
     if (rec.b) html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, BADGE + '</body>') : html + BADGE;
     return new Response(request.method === 'HEAD' ? null : html, { headers: base({ 'Cache-Control': 'public, max-age=60' }) });
