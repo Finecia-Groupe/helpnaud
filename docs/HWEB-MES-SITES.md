@@ -125,7 +125,11 @@ SQL dans l’ordre : `supabase-hweb-saas.sql` → `-rev.sql` → `-proprietaire.
 **Garde-fous.**
 - Interrupteur général `domain_billing_enabled` : **faux par défaut** (administration → « domaines supplémentaires facturés », double authentification exigée).
 - Même activé, aucun domaine payant n'est accepté tant que les variables Netlify `HWEB_DOMAIN_BILLING_LIVE=1`, `HWEB_STRIPE_DOMAIN_PRODUCT` (id d'un produit Stripe « Domaine supplémentaire » que vous créez) et `STRIPE_SECRET_KEY` ne sont pas toutes présentes. L'écran d'administration affiche lesquelles manquent.
-- Confirmation obligatoire du client, avec le coût, avant tout ajout payant. Si Stripe refuse, le domaine n'est pas créé et rien n'est facturé.
+- Confirmation obligatoire du client, avec le coût, avant tout ajout payant (l'abonnement est vérifié à ce moment : actif et en dollars US).
+- **La facturation commence à l'activation** du domaine (DNS validé + HTTPS actif). Un domaine en attente, en erreur ou suspendu n'est pas facturé. Si Stripe échoue à ce moment, le domaine reste actif, le registre `hweb_domain_billing` note l'erreur et la tâche planifiée réessaie toutes les 15 minutes (anomalies visibles en administration).
+- Anti double facturation : une synchronisation à la fois par compte, clé d'idempotence Stripe sur la création de l'article, déduplication des articles « domaine » au même prix.
+- L'interrupteur général ne gouverne que les **nouveaux** domaines payants : l'éteindre n'arrête pas la facturation des domaines déjà confirmés (le client a accepté ce prix) ; seule la suppression du domaine ou une exemption l'arrête.
+- Exemption du propriétaire (formule `proprietaire` ou dérogation) vérifiée aussi à la synchronisation : un compte exempté n'est jamais facturé et ses articles « domaine » sont retirés.
 - Retrait du domaine ou suppression du site : la facturation future diminue puis s'arrête (au prorata, `create_prorations`) ; si Stripe échoue, la tâche planifiée réessaie.
 - Abonnement devenu inactif : 7 jours de grâce, puis les domaines payants sont suspendus (le site HelpNaud reste en ligne) ; ils reviennent automatiquement au retour de l'abonnement.
 - Le webhook Stripe ignore l'article « domaine » pour déterminer la formule (modification de `stripe-lib.js`, `planFromSubscription`).
