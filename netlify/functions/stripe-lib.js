@@ -126,7 +126,7 @@ async function fetchPrices(keys) {
 }
 /* Forfait et rythme de facturation à partir d'un abonnement Stripe. */
 function planFromSubscription(sub) {
-  const item = sub && sub.items && sub.items.data && sub.items.data[0], price = item && item.price, lk = (price && price.lookup_key) || '';
+  const item = sub && sub.items && sub.items.data && (sub.items.data.filter(it => !(it.metadata && it.metadata.hweb_domain))[0] || sub.items.data[0]), price = item && item.price, lk = (price && price.lookup_key) || '';
   let plan = null, interval = null, m;
   if (lk === INSTITUTION_KEY) { plan = 'institution'; interval = 'mensuel'; }
   else if ((m = /^helpnaud_([a-z]+)_(mensuel|annuel)$/.exec(lk)) && PLANS.indexOf(m[1]) >= 0) { plan = m[1]; interval = m[2]; }
