@@ -41,7 +41,7 @@ function interpret(res, hostname, target) {
   const st = String(res.status || ''), ss = String(ssl.status || '');
   const errs = [].concat(res.verification_errors || [], (ssl.validation_errors || []).map(e => e && e.message)).filter(Boolean).map(String).slice(0, 3);
   let status = 'pending', error = null;
-  if (st === 'active' && (!ss || ss === 'active')) status = 'active';
+  if (st === 'active' && ss === 'active') status = 'active';   // strict : domaine ET certificat actifs (jamais d'activation si l'état du certificat est absent)
   else if (['moved', 'deleted', 'blocked', 'pending_blocked'].includes(st)) { status = 'error'; error = 'Le domaine est refusé ou n’est plus relié (' + st + ').'; }
   else if (/timed_out|^expired$/.test(ss)) { status = 'error'; error = 'La validation a expiré. Supprimez le domaine puis ajoutez-le de nouveau après avoir créé les enregistrements DNS.'; }
   if (status === 'pending' && errs.length) error = errs.join(' ');
