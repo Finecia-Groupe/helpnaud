@@ -13,7 +13,8 @@ async function sweep(deps) {
   const rest = deps.rest || L.rest, now = deps.now || Date.now, kv = deps.kv || M.kvAdapter(), budget = deps.budgetMs || 20000, t0 = now();
   const dom = deps.domains || D.adapter(deps.fetch);
   const logEvt = deps.logEvent || (async row => { try { await rest('POST', 'hweb_publish_log', row, { Prefer: 'return=minimal' }); } catch (_) {} });
-  const LIB = M.makeLib({ rest, kv, rpc: () => null, now, planOf: async () => 'gratuit', logEvt });
+  const bl = B.make({ rest, now, stripe: deps.stripe || L.stripe, env: deps.env, logEvt, exemptOf: async uid => { const l = await LIB.limitsOf(uid); return !!l.domain_exempt; } });
+  const LIB = M.makeLib({ rest, kv, rpc: deps.rpc || ((n, a) => rest('POST', 'rpc/' + n, a)), now, planOf: deps.planOf, logEvt, onDomainActive: uid => bl.sync(uid) });
   const day = iso(now() - 86400000);
   const pending = (await rest('GET', 'hweb_domains?status=eq.pending&select=*&order=checked_at.asc.nullsfirst&limit=40', null)) || [];
   const active = (await rest('GET', 'hweb_domains?status=eq.active&checked_at=lt.' + encodeURIComponent(day) + '&select=*&order=checked_at.asc&limit=20', null)) || [];
@@ -23,7 +24,7 @@ async function sweep(deps) {
     try { const o = await LIB.refreshDomain(row, dom); res.checked++; if (row.status !== 'active' && o.status === 'active') res.activated++; if (row.status === 'active' && o.status !== 'active') res.deactivated++; }
     catch (e) { res.errors++; console.error('hweb-domains-cron', row.hostname, e && e.message); try { await rest('PATCH', 'hweb_domains?id=eq.' + row.id, { checked_at: iso(now()) }, { Prefer: 'return=minimal' }); } catch (_) {} }
   }
-  try { const bl = B.make({ rest, now, stripe: deps.stripe || L.stripe, env: deps.env, logEvt }); res.billing = await bl.sweep(kv); } catch (e) { res.errors++; console.error('hweb-domains-cron facturation', e && e.message); }
+  try { res.billing = await bl.sweep(kv); } catch (e) { res.errors++; console.error('hweb-domains-cron facturation', e && e.message); }
   return res;
 }
 exports.sweep = sweep;

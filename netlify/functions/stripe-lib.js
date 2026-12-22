@@ -49,13 +49,13 @@ function enc(obj, prefix, out) {
   });
   return out;
 }
-async function stripe(method, path, params) {
+async function stripe(method, path, params, extraHeaders) {
   const sk = process.env.STRIPE_SECRET_KEY || '';
   if (!sk) { const e = new Error('STRIPE_SECRET_KEY manquante'); e.code = 'not_configured'; throw e; }
   const qs = params ? enc(params).join('&') : '';
   const isGet = method === 'GET';
   const r = await fetch('https://api.stripe.com/v1/' + path + (isGet && qs ? (path.includes('?') ? '&' : '?') + qs : ''), {
-    method, headers: Object.assign({ Authorization: 'Bearer ' + sk }, isGet ? {} : { 'Content-Type': 'application/x-www-form-urlencoded' }),
+    method, headers: Object.assign({ Authorization: 'Bearer ' + sk }, isGet ? {} : { 'Content-Type': 'application/x-www-form-urlencoded' }, extraHeaders || {}),
     body: isGet ? undefined : qs });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error((j.error && j.error.message) || ('stripe ' + r.status)); e.status = r.status; e.stripe = j.error; throw e; }

@@ -148,6 +148,7 @@ function makeLib(ctx) {
     if (r.status === 'active' && !row.verified_at) body.verified_at = iso(now());
     await rest('PATCH', 'hweb_domains?id=eq.' + eq(row.id), body, { Prefer: 'return=minimal' });
     if (r.status === 'active' && slug) { await kv.put('host:' + row.hostname, slug); if (row.status !== 'active') await logEvt({ user_id: row.user_id, project_id: 'domain', kind: 'domain_active', provider: 'edge', detail: row.hostname }); }
+    if (r.status === 'active' && row.status !== 'active' && row.billable && ctx.onDomainActive) { try { await ctx.onDomainActive(row.user_id); } catch (_) {} }   // début de la facturation ; en cas d'échec, le registre le note et la tâche planifiée réessaie
     else if (row.status === 'active' && r.status !== 'active') await kv.del('host:' + row.hostname);
     return Object.assign({}, row, body);
   }
@@ -174,8 +175,8 @@ async function handle(event, deps) {
   const notifyOwner = deps.notifyOwner || (async (uid, kind) => { try { await rest('POST', 'hsec_alerts', { user_id: uid, kind, acked: false }, { Prefer: 'return=minimal' }); } catch (_) {} });
   const isEdge = r => r && typeof r.project_id === 'string' && r.project_id.startsWith('ms-') && !r.netlify_site_id && !r.cloudflare_pages;
   const MAXSTORE = (Number(process.env.HWEB_MAX_STORAGE_MB) || 200) * 1024 * 1024;
-  const LIB = makeLib({ rest, kv, rpc, now, planOf: deps.planOf, logEvt });
-  const BILL = B.make({ rest, now, stripe: deps.stripe || L.stripe, env: deps.env, logEvt });
+  const LIB = makeLib({ rest, kv, rpc, now, planOf: deps.planOf, logEvt, onDomainActive: uid => BILL.sync(uid) });
+  const BILL = B.make({ rest, now, stripe: deps.stripe || L.stripe, env: deps.env, logEvt, exemptOf: async uid => !!(await limitsOf(uid)).domain_exempt });
 
   /* ---------- formule, quotas, usage ---------- */
   const { limitsOf, versionHtml } = LIB;
@@ -468,9 +469,7 @@ async function handle(event, deps) {
       try { const ins = await rest('POST', 'hweb_domains', Object.assign({ site_id: site.id, user_id: site.user_id, hostname: host, cf_id: cf.cf_id, status: cf.status, ssl_status: cf.ssl_status, records: cf.records, error: cf.error }, paid ? { billable: true, price_cents: paid.unitCents, paid_confirmed_at: iso(now()) } : {}), { Prefer: 'return=representation' }); row = ins && ins[0]; }
       catch (e) { await dom.del(cf.cf_id).catch(() => {}); if (/rest 409/.test(e.message)) throw new PErr(409, 'Ce domaine est déjà utilisé.'); throw e; }
       if (!row) { await dom.del(cf.cf_id).catch(() => {}); throw new PErr(502, 'Ajout impossible.'); }
-      if (paid) {   // facturation regroupée avec l'abonnement : si Stripe refuse, le domaine n'est pas créé (jamais de domaine payant non facturé)
-        try { await BILL.sync(site.user_id); }
-        catch (e) { await rest('DELETE', 'hweb_domains?id=eq.' + eq(row.id), undefined, { Prefer: 'return=minimal' }).catch(() => {}); await dom.del(cf.cf_id).catch(() => {}); await BILL.sync(site.user_id).catch(() => {}); throw new PErr(502, 'La facturation du domaine supplémentaire a échoué : le domaine n’a pas été ajouté et rien n’a été facturé.'); }
+      if (paid) {   // la facturation commence à l'activation du domaine (DNS validé + HTTPS), regroupée avec l'abonnement
         await logEvt({ user_id: site.user_id, project_id: site.project_id, kind: 'domain_paid', provider: 'edge', detail: host + ' ' + paid.unitCents + 'c/' + paid.interval });
       }
       await logEvt({ user_id: site.user_id, project_id: site.project_id, kind: 'domain_add', provider: 'edge', detail: host });

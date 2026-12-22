@@ -79,8 +79,17 @@ function make(ctx) {
   }
 
   /* Aligne l'abonnement sur les domaines payants du compte (idempotent). Lève une erreur si Stripe refuse. */
-  async function sync(uid) {
-    const rows = (await g('hweb_domains', 'user_id=eq.' + eq(uid) + '&billable=eq.true&select=id,price_cents,status')) || [];
+  /* Une seule synchronisation à la fois par compte dans ce processus (anti double facturation) ; le reste est protégé par la clé d'idempotence et la déduplication. */
+  const chain = new Map();
+  function sync(uid) {
+    const prev = chain.get(uid) || Promise.resolve(), run = prev.catch(() => {}).then(() => syncOnce(uid));
+    chain.set(uid, run.catch(() => {})); if (chain.size > 500) chain.clear();
+    return run;
+  }
+  async function syncOnce(uid) {
+    const exempt = ctx.exemptOf ? await ctx.exemptOf(uid).catch(() => false) : false;   // propriétaire / comptes exemptés : jamais facturés, même s'il restait une ligne
+    // seuls les domaines ACTIFS (DNS validé + HTTPS) sont facturés : un domaine en attente ou suspendu ne coûte rien au client
+    const rows = exempt ? [] : ((await g('hweb_domains', 'user_id=eq.' + eq(uid) + '&billable=eq.true&status=eq.active&select=id,price_cents,status')) || []);
     const want = new Map(); rows.forEach(r => { const c = Number(r.price_cents) || 0; if (c > 0) want.set(c, (want.get(c) || 0) + 1); });
     const led = (await g('hweb_domain_billing', 'user_id=eq.' + eq(uid) + '&select=*')) || [];
     const upsert = (cents, body) => rest('POST', 'hweb_domain_billing?on_conflict=user_id,unit_cents', Object.assign({ user_id: uid, unit_cents: cents }, body), { Prefer: 'resolution=merge-duplicates,return=minimal' });
@@ -101,14 +110,18 @@ function make(ctx) {
     const rec = base && base.price && base.price.recurring, cur = String((base && base.price && base.price.currency) || '').toLowerCase();
     if (want.size && (!rec || cur !== 'usd')) throw new BErr(409, 'Abonnement non facturable en dollars US.');
     const interval = rec && rec.interval === 'year' ? 'year' : 'month', mult = interval === 'year' ? 12 : 1;
-    const mine = items.filter(i => i.metadata && i.metadata.hweb_domain);
+    let mine = items.filter(i => i.metadata && i.metadata.hweb_domain);
     try {
+      // déduplication : s'il existe plusieurs articles « domaine » au même prix (accident ou course), on n'en garde qu'un
+      const seen = new Set();
+      for (const it of mine.slice()) { const u = String(it.metadata.hweb_unit); if (seen.has(u)) { await stripe('DELETE', 'subscription_items/' + it.id, { proration_behavior: 'create_prorations' }); mine = mine.filter(x => x.id !== it.id); } else seen.add(u); }
       for (const [c, q] of want) {
         const it = mine.find(i => String(i.metadata.hweb_unit) === String(c));
         if (it) { if (Number(it.quantity) !== q) await stripe('POST', 'subscription_items/' + it.id, { quantity: q, proration_behavior: 'create_prorations' }); await upsert(c, { quantity: q, stripe_item_id: it.id, status: 'ok', error: null, unpaid_since: null, synced_at: iso(now()) }); }
         else {
           const made = await stripe('POST', 'subscription_items', { subscription: subRow.subscription_id, quantity: q, proration_behavior: 'create_prorations', metadata: { hweb_domain: '1', hweb_unit: String(c) },
-            price_data: { currency: 'usd', product: env.HWEB_STRIPE_DOMAIN_PRODUCT, unit_amount: c * mult, recurring: { interval } } });
+            price_data: { currency: 'usd', product: env.HWEB_STRIPE_DOMAIN_PRODUCT, unit_amount: c * mult, recurring: { interval } } },
+            { 'Idempotency-Key': 'hweb-dom-' + uid + '-' + c + '-' + q + '-' + Math.floor(now() / 30000) });   // deux demandes simultanées identiques ne créent qu'un article
           await upsert(c, { quantity: q, stripe_item_id: made.id, status: 'ok', error: null, unpaid_since: null, synced_at: iso(now()) });
         }
       }
