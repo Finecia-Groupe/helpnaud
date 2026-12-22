@@ -106,7 +106,7 @@ Sur **helpnaud.ai/Web** (page H‑Web) : bouton « 📁 Mes sites web » dans l'
 Rôles : **lecture seule** (voir), **modification** (enregistrer, restaurer des versions), **publication** (en plus : publier/dépublier). Le **propriétaire** seul gère nom, domaines, invitations, rôles, suppression, gel. Les quotas (formule du propriétaire) s’appliquent : `max_collaborators`, publications, versions. Les versions écrites par un collaborateur restent au nom du propriétaire avec `author_id`. Invitation : lien à jeton (stocké haché), valable 7 jours, à usage unique, **liée au courriel invité** et à un compte au courriel confirmé ; courriel via Resend (sinon le lien est affiché au propriétaire). Révocation immédiate ; un collaborateur peut quitter. Aucun accès aux domaines, facturation (Stripe inchangé) ni à l’administration.
 
 ## Hiérarchie des variables et ordre SQL (mise à jour)
-SQL dans l’ordre : `supabase-hweb-saas.sql` → `-rev.sql` → `-proprietaire.sql` → `-trial.sql` → `supabase-hweb-collab.sql` → **`supabase-hweb-domain-billing.sql`** (nouveau, facturation éteinte). Fichiers : fonctions dans `netlify/functions/` (`hweb-sites.js`, `hweb-domains.js`, `hweb-domains-cron.js`, `hweb-sanitize.js`), `netlify.toml`, `cloudflare-worker/sites-worker.js` (à recoller dans Cloudflare), `index.html`, `i18n/source.json` (puis `node scripts/build-i18n.js en`). Tests : `tests/col.test.js`, `tests/msui5.js` (facultatifs).
+SQL dans l’ordre : `supabase-hweb-saas.sql` → `-rev.sql` → `-proprietaire.sql` → `-trial.sql` → `supabase-hweb-collab.sql` → `supabase-hweb-domain-billing.sql` → **`supabase-hweb-billing-hardening.sql`** (correctif de durcissement : journal, verrou de facturation, retrait de TRUNCATE ; à exécuter AVANT d'activer la facturation, sans danger à relancer). Fichiers : fonctions dans `netlify/functions/` (`hweb-sites.js`, `hweb-domains.js`, `hweb-domains-cron.js`, `hweb-sanitize.js`), `netlify.toml`, `cloudflare-worker/sites-worker.js` (à recoller dans Cloudflare), `index.html`, `i18n/source.json` (puis `node scripts/build-i18n.js en`). Tests : `tests/col.test.js`, `tests/msui5.js` (facultatifs).
 
 ## Vérifications 12 à 20 (nouveau)
 12. **SQL** : après `supabase-hweb-collab.sql`, `select tablename from pg_tables where tablename in ('hweb_site_members','hweb_site_invites','hweb_domains');` → 3 lignes.
@@ -129,6 +129,11 @@ SQL dans l’ordre : `supabase-hweb-saas.sql` → `-rev.sql` → `-proprietaire.
 - **La facturation commence à l'activation** du domaine (DNS validé + HTTPS actif). Un domaine en attente, en erreur ou suspendu n'est pas facturé. Si Stripe échoue à ce moment, le domaine reste actif, le registre `hweb_domain_billing` note l'erreur et la tâche planifiée réessaie toutes les 15 minutes (anomalies visibles en administration).
 - Anti double facturation : une synchronisation à la fois par compte, clé d'idempotence Stripe sur la création de l'article, déduplication des articles « domaine » au même prix.
 - L'interrupteur général ne gouverne que les **nouveaux** domaines payants : l'éteindre n'arrête pas la facturation des domaines déjà confirmés (le client a accepté ce prix) ; seule la suppression du domaine ou une exemption l'arrête.
+- **Interrupteur respecté à chaque synchronisation** : lu à chaque passage ; éteint, plus aucun article n'est créé ni augmenté chez Stripe (les baisses et retraits restent appliqués pour ne jamais continuer à facturer un domaine retiré).
+- **Aucune décision de facturation sans vérification** : si la formule du compte ou son exemption ne peut pas être vérifiée (erreur de base), la synchronisation s'arrête sans aucun appel Stripe en écriture et aucun domaine payant n'est proposé.
+- **Un domaine suspendu ne revient jamais sur une simulation** : il faut une vraie lecture Stripe (variables présentes, abonnement actif). En mode « à blanc », il reste suspendu.
+- **Verrou en base** (`hweb_billing_locks`) : une seule instance du serveur synchronise un compte à la fois (60 s, repris s'il expire) ; sans verrou ou sans la table, rien n'est facturé. En plus : clé d'idempotence Stripe et déduplication.
+- **Concordance des montants** : le client doit confirmer le montant exact en vigueur ; si le tarif change entre l'affichage et la confirmation, l'ajout est refusé et il doit reconfirmer. Chaque domaine est facturé au prix enregistré à sa confirmation (un changement de tarif ne touche pas les domaines déjà confirmés) ; le montant créé chez Stripe est comparé au montant confirmé et l'article est annulé s'il diffère.
 - Exemption du propriétaire (formule `proprietaire` ou dérogation) vérifiée aussi à la synchronisation : un compte exempté n'est jamais facturé et ses articles « domaine » sont retirés.
 - Retrait du domaine ou suppression du site : la facturation future diminue puis s'arrête (au prorata, `create_prorations`) ; si Stripe échoue, la tâche planifiée réessaie.
 - Abonnement devenu inactif : 7 jours de grâce, puis les domaines payants sont suspendus (le site HelpNaud reste en ligne) ; ils reviennent automatiquement au retour de l'abonnement.
@@ -142,6 +147,15 @@ SQL dans l’ordre : `supabase-hweb-saas.sql` → `-rev.sql` → `-proprietaire.
 4. Seulement ensuite, passer en production avec vos clés réelles.
 
 **Vérifications 21 à 26.** 21. Interrupteur éteint : un domaine au-delà du quota est refusé. 22. Interrupteur allumé sans variables : refusé aussi, l'administration liste les variables manquantes. 23. Mode test complet (étape 3). 24. Compte propriétaire : jamais de domaine payant. 25. Résilier l'abonnement de test → au bout de 7 jours (ou en avançant la date) les domaines payants sont suspendus ; ré-abonner → rétablis. 26. Changer un tarif en administration : le prochain affichage de coût et les nouveaux domaines utilisent le nouveau prix ; les domaines déjà confirmés gardent le prix confirmé.
+
+## Test de rattachement d'un domaine à vous (sans toucher aux sites existants)
+Le test se fait avec un NOUVEAU site de test, jamais un site existant.
+1. Dans « Mes sites web », créez « Test domaine » (site vierge), publiez-le une première fois : il reçoit son adresse `….sites.helpnaud.ai`.
+2. Dans ce site, « Domaine personnalisé » → saisissez un **sous-domaine inutilisé** d'un domaine à vous (FINECIA GROUPE, HelpNaud, GoFES, Naud, AideNaud, helpers, helpN, FINECIA…), par exemple `test-hweb.votredomaine.com`. N'utilisez ni le domaine nu ni un nom déjà en service. Le compte propriétaire (ou personnel autorisé) peut rattacher un nom de marque ; un client ordinaire ne le peut pas.
+3. Chez le registraire ou dans la zone DNS de ce domaine, ajoutez seulement les enregistrements affichés (un CNAME vers la cible HelpNaud et le TXT de validation). N'effacez ni ne modifiez aucun autre enregistrement.
+4. Cliquez « Vérifier » (la tâche planifiée le refait toutes les 15 minutes) jusqu'à « Actif (HTTPS) », puis ouvrez `https://test-hweb.votredomaine.com`.
+5. Retirez ensuite le domaine (« Supprimer ») et supprimez les deux enregistrements DNS ; vérifiez dans Cloudflare → Custom Hostnames que l'entrée a disparu.
+La facturation reste éteinte pendant ce test : ces domaines sont dans le quota inclus du compte propriétaire.
 
 ## Limites connues
 - Sites d’une seule page (`/` et `/index.html`) ; pas de script ni de formulaire actif ; HTML ≤ 4,5 Mo.
