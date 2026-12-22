@@ -5,6 +5,7 @@
 const L = require('./stripe-lib.js');
 const M = require('./hweb-sites.js');
 const D = require('./hweb-domains.js');
+const B = require('./hweb-domain-billing.js');
 const iso = ms => new Date(ms).toISOString();
 
 async function sweep(deps) {
@@ -22,6 +23,7 @@ async function sweep(deps) {
     try { const o = await LIB.refreshDomain(row, dom); res.checked++; if (row.status !== 'active' && o.status === 'active') res.activated++; if (row.status === 'active' && o.status !== 'active') res.deactivated++; }
     catch (e) { res.errors++; console.error('hweb-domains-cron', row.hostname, e && e.message); try { await rest('PATCH', 'hweb_domains?id=eq.' + row.id, { checked_at: iso(now()) }, { Prefer: 'return=minimal' }); } catch (_) {} }
   }
+  try { const bl = B.make({ rest, now, stripe: deps.stripe || L.stripe, env: deps.env, logEvt }); res.billing = await bl.sweep(kv); } catch (e) { res.errors++; console.error('hweb-domains-cron facturation', e && e.message); }
   return res;
 }
 exports.sweep = sweep;

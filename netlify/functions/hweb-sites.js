@@ -5,6 +5,7 @@
 'use strict';
 const crypto = require('crypto');
 const L = require('./stripe-lib.js');
+const B = require('./hweb-domain-billing.js');
 const S = require('./hweb-sanitize.js');
 const T = require('./hweb-trial.js');
 const D = require('./hweb-domains.js');
@@ -56,16 +57,19 @@ function makeLib(ctx) {
   const g = (t, q) => rest('GET', t + '?' + q, null);
   const isEdge = r => r && typeof r.project_id === 'string' && r.project_id.startsWith('ms-') && !r.netlify_site_id && !r.cloudflare_pages;
   async function limitsOf(uid) {
-    let tier = 'gratuit';
+    let tier = 'gratuit', plan = 'gratuit';
     try {
-      const plan = String((await (ctx.planOf ? ctx.planOf(uid) : rpc('hweb_plan_of', { p_uid: uid }))) || 'gratuit');
+      plan = String((await (ctx.planOf ? ctx.planOf(uid) : rpc('hweb_plan_of', { p_uid: uid }))) || 'gratuit');
       const m = await g('hweb_plan_map', 'hn_plan=eq.' + eq(plan) + '&select=tier&limit=1').catch(() => []);
       tier = (m && m[0] && m[0].tier) || (FALLBACK[plan] ? plan : 'gratuit');
     } catch (_) {}
     let lim = Object.assign({}, FALLBACK[tier] || FALLBACK.gratuit);
     try { const q = await g('hweb_quotas', 'tier=eq.' + eq(tier) + '&select=*&limit=1'); if (q && q[0]) Object.keys(lim).forEach(k => { if (q[0][k] !== undefined && q[0][k] !== null) lim[k] = q[0][k]; }); } catch (_) {}
-    try { const o = await g('hweb_user_limits', 'user_id=eq.' + eq(uid) + '&select=limits&limit=1'); if (o && o[0] && o[0].limits) Object.keys(lim).forEach(k => { if (o[0].limits[k] !== undefined) lim[k] = o[0].limits[k]; }); } catch (_) {}
-    return Object.assign({ tier }, lim);
+    let ov = null;
+    try { const o = await g('hweb_user_limits', 'user_id=eq.' + eq(uid) + '&select=limits&limit=1'); if (o && o[0] && o[0].limits) { ov = o[0].limits; Object.keys(lim).forEach(k => { if (ov[k] !== undefined) lim[k] = ov[k]; }); } } catch (_) {}
+    // facturation des domaines : domaines gratuits accordés, exemption (propriétaire : permanente)
+    const freeDomains = ov && Number.isInteger(Number(ov.free_domains)) ? Math.max(0, Math.min(1000, Number(ov.free_domains))) : 0;
+    return Object.assign({ tier, plan, free_domains: freeDomains, domain_exempt: tier === 'proprietaire' || !!(ov && ov.domain_exempt === true) }, lim);
   }
   async function versionHtml(site, vid) {
     const q = vid ? 'id=eq.' + eq(vid) + '&' : '';
@@ -137,6 +141,7 @@ function makeLib(ctx) {
   }
   /* Domaine personnalisé : interroge Cloudflare, met à jour l'état, branche (ou débranche) le domaine dans KV. */
   async function refreshDomain(row, dom) {
+    if (row.status === 'suspended') return row;   // suspendu pour impayé : ne se réactive qu'au retour de l'abonnement
     const r = await dom.get(row.cf_id, row.hostname);
     const sites = await g('hweb_sites', 'id=eq.' + eq(row.site_id) + '&select=slug&limit=1'), slug = sites && sites[0] && sites[0].slug;
     const body = { status: r.status, ssl_status: r.ssl_status, records: r.records, error: r.error, checked_at: iso(now()) };
@@ -170,6 +175,7 @@ async function handle(event, deps) {
   const isEdge = r => r && typeof r.project_id === 'string' && r.project_id.startsWith('ms-') && !r.netlify_site_id && !r.cloudflare_pages;
   const MAXSTORE = (Number(process.env.HWEB_MAX_STORAGE_MB) || 200) * 1024 * 1024;
   const LIB = makeLib({ rest, kv, rpc, now, planOf: deps.planOf, logEvt });
+  const BILL = B.make({ rest, now, stripe: deps.stripe || L.stripe, env: deps.env, logEvt });
 
   /* ---------- formule, quotas, usage ---------- */
   const { limitsOf, versionHtml } = LIB;
@@ -269,7 +275,7 @@ async function handle(event, deps) {
     for (const m of ms) { const r = await g('hweb_sites', 'id=eq.' + eq(m.site_id) + '&select=*&limit=1').catch(() => null); if (r && r[0] && isEdge(r[0])) out.push(Object.assign(pub(r[0]), { role: m.role })); }
     return out;
   }
-  const pubDom = d => ({ id: d.id, hostname: d.hostname, status: d.status, sslStatus: d.ssl_status || null, records: Array.isArray(d.records) ? d.records : [], error: d.error || null, createdAt: d.created_at, verifiedAt: d.verified_at || null });
+  const pubDom = d => ({ id: d.id, hostname: d.hostname, status: d.status, sslStatus: d.ssl_status || null, records: Array.isArray(d.records) ? d.records : [], error: d.error || null, createdAt: d.created_at, verifiedAt: d.verified_at || null, billable: !!d.billable, priceCents: d.billable ? Number(d.price_cents) || 0 : null });
   const dom = deps.domains || D.adapter(deps.fetch);
   const ROLES = ['viewer', 'editor', 'publisher'], sha = t => crypto.createHash('sha256').update(String(t)).digest('hex');
   const sendMail = deps.sendMail || (async (to, m) => {
@@ -354,9 +360,11 @@ async function handle(event, deps) {
   if (action === 'delete') {
     const site = await mySite(cmd.id); if (cmd.confirmed !== true) throw new PErr(400, 'Confirmez la suppression.');
     if (site.frozen && site.frozen_by === 'staff') throw new PErr(423, 'Ce site est suspendu par l’administration de HelpNaud. Contactez le support.');
-    for (const d of ((await g('hweb_domains', 'site_id=eq.' + eq(site.id) + '&select=id,cf_id,hostname').catch(() => [])) || [])) { await dom.del(d.cf_id); await kv.del('host:' + d.hostname); }   // retire les domaines chez l'hébergeur avant de supprimer le site
+    const delDoms = ((await g('hweb_domains', 'site_id=eq.' + eq(site.id) + '&select=id,cf_id,hostname,billable').catch(() => [])) || []);
+    for (const d of delDoms) { await dom.del(d.cf_id); await kv.del('host:' + d.hostname); }   // retire les domaines chez l'hébergeur avant de supprimer le site
     if (site.slug && site.status === 'published') await kv.del('site:' + site.slug);
     await rest('DELETE', 'hweb_sites?id=eq.' + eq(site.id) + '&user_id=eq.' + eq(user.id), undefined, { Prefer: 'return=minimal' });
+    if (delDoms.some(d => d.billable)) await BILL.sync(user.id).catch(() => {});   // arrêt de la facturation des domaines du site supprimé
     await logEvt({ user_id: user.id, project_id: site.project_id, kind: 'delete', provider: 'edge', detail: site.slug || null });
     return reply(200, { ok: true });
   }
@@ -429,10 +437,16 @@ async function handle(event, deps) {
   /* ---------- domaines personnalisés (propriétaire seulement, formule avec domaine) ---------- */
   if (/^domain/.test(action)) {
     const site = await mySite(cmd.id), lim = await limitsOf(site.user_id);
+    const billingInfo = async (uid, l, all) => {
+      const included = l.max_domains + (l.free_domains || 0), paidRows = all.filter(r => r.billable);
+      const info = { included, paidCount: paidRows.length, monthlyExtraCents: paidRows.reduce((a, r) => a + (Number(r.price_cents) || 0), 0), canBuy: false };
+      if (all.length >= included && l.custom_domain && !l.domain_exempt) { const q = await BILL.quote(uid, l, paidRows.length).catch(() => ({ available: false })); if (q.available) Object.assign(info, { canBuy: true, unitCents: q.unitCents, interval: q.interval, chargeCents: q.chargeCents }); else if (q.reason && q.reason !== 'off') info.reason = q.reason; }
+      return info;
+    };
     const mine = async () => { if (typeof cmd.domainId !== 'string' || !UUID.test(cmd.domainId)) throw new PErr(400, 'Domaine invalide.'); const r = await g('hweb_domains', 'id=eq.' + eq(cmd.domainId) + '&site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(site.user_id) + '&select=*&limit=1'); if (!r || !r[0]) throw new PErr(404, 'Domaine introuvable.'); return r[0]; };
     if (action === 'domainList') {
-      const all = (await g('hweb_domains', 'user_id=eq.' + eq(site.user_id) + '&select=id,site_id')) || [], rows = (await g('hweb_domains', 'site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(site.user_id) + '&select=*&order=created_at')) || [];
-      return reply(200, { domains: rows.map(pubDom), allowed: !!lim.custom_domain && lim.max_domains > 0, max: lim.max_domains, used: all.length, cnameTarget: process.env.HWEB_CNAME_TARGET || null, siteHasAddress: !!site.slug });
+      const all = (await g('hweb_domains', 'user_id=eq.' + eq(site.user_id) + '&select=id,site_id,billable,price_cents')) || [], rows = (await g('hweb_domains', 'site_id=eq.' + eq(site.id) + '&user_id=eq.' + eq(site.user_id) + '&select=*&order=created_at')) || [];
+      return reply(200, { domains: rows.map(pubDom), allowed: !!lim.custom_domain && lim.max_domains > 0, max: lim.max_domains, used: all.length, cnameTarget: process.env.HWEB_CNAME_TARGET || null, billing: await billingInfo(site.user_id, lim, all), siteHasAddress: !!site.slug });
     }
     if (action === 'domainAdd') {
       if (cmd.confirmed !== true) throw new PErr(400, 'Confirmez l’ajout du domaine.');
@@ -440,16 +454,27 @@ async function handle(event, deps) {
       if (!site.slug) throw new PErr(400, 'Publiez d’abord le site une première fois : son adresse HelpNaud est nécessaire.');
       if (site.frozen) throw new PErr(423, 'Ce site est gelé.');
       const staff = !!(await staffRoleFn(user)), host = D.parseHostname(cmd.hostname, { baseDomain: baseDomain(), staff });
-      const used = (await g('hweb_domains', 'user_id=eq.' + eq(site.user_id) + '&select=id')) || [];
-      if (used.length >= lim.max_domains) throw new PErr(403, 'Votre formule permet ' + lim.max_domains + ' domaine(s).', { quota: 'domains', limit: lim.max_domains });
+      const used = (await g('hweb_domains', 'user_id=eq.' + eq(site.user_id) + '&select=id,billable')) || [];
+      let paid = null;
+      if (used.length >= lim.max_domains + (lim.free_domains || 0)) {   // au-delà du quota inclus : domaine payant, seulement si la facturation est activée ET confirmée par le client
+        const q = await BILL.quote(site.user_id, lim, used.filter(r => r.billable).length);
+        if (!q.available) throw new PErr(403, q.reason && q.reason !== 'off' ? q.reason : 'Votre formule permet ' + lim.max_domains + ' domaine(s).', { quota: 'domains', limit: lim.max_domains });
+        if (cmd.confirmPaid !== true) return reply(200, { needsPaidConfirm: true, unitCents: q.unitCents, interval: q.interval, chargeCents: q.chargeCents });
+        paid = q;
+      }
       const ex = await g('hweb_domains', 'hostname=eq.' + eq(host) + '&select=id&limit=1'); if (ex && ex[0]) throw new PErr(409, 'Ce domaine est déjà utilisé.');
       let cf; try { cf = await dom.create(host); } catch (e) { if (e instanceof D.DErr) throw new PErr(e.status, e.message, e.extra); throw e; }
       let row;
-      try { const ins = await rest('POST', 'hweb_domains', { site_id: site.id, user_id: site.user_id, hostname: host, cf_id: cf.cf_id, status: cf.status, ssl_status: cf.ssl_status, records: cf.records, error: cf.error }, { Prefer: 'return=representation' }); row = ins && ins[0]; }
+      try { const ins = await rest('POST', 'hweb_domains', Object.assign({ site_id: site.id, user_id: site.user_id, hostname: host, cf_id: cf.cf_id, status: cf.status, ssl_status: cf.ssl_status, records: cf.records, error: cf.error }, paid ? { billable: true, price_cents: paid.unitCents, paid_confirmed_at: iso(now()) } : {}), { Prefer: 'return=representation' }); row = ins && ins[0]; }
       catch (e) { await dom.del(cf.cf_id).catch(() => {}); if (/rest 409/.test(e.message)) throw new PErr(409, 'Ce domaine est déjà utilisé.'); throw e; }
       if (!row) { await dom.del(cf.cf_id).catch(() => {}); throw new PErr(502, 'Ajout impossible.'); }
+      if (paid) {   // facturation regroupée avec l'abonnement : si Stripe refuse, le domaine n'est pas créé (jamais de domaine payant non facturé)
+        try { await BILL.sync(site.user_id); }
+        catch (e) { await rest('DELETE', 'hweb_domains?id=eq.' + eq(row.id), undefined, { Prefer: 'return=minimal' }).catch(() => {}); await dom.del(cf.cf_id).catch(() => {}); await BILL.sync(site.user_id).catch(() => {}); throw new PErr(502, 'La facturation du domaine supplémentaire a échoué : le domaine n’a pas été ajouté et rien n’a été facturé.'); }
+        await logEvt({ user_id: site.user_id, project_id: site.project_id, kind: 'domain_paid', provider: 'edge', detail: host + ' ' + paid.unitCents + 'c/' + paid.interval });
+      }
       await logEvt({ user_id: site.user_id, project_id: site.project_id, kind: 'domain_add', provider: 'edge', detail: host });
-      return reply(200, { domain: pubDom(row) });
+      return reply(200, { domain: pubDom(row), billed: !!paid });
     }
     if (action === 'domainCheck') {
       const row = await mine(); let out;
@@ -462,7 +487,8 @@ async function handle(event, deps) {
       await kv.del('host:' + row.hostname);
       await rest('DELETE', 'hweb_domains?id=eq.' + eq(row.id) + '&site_id=eq.' + eq(site.id), undefined, { Prefer: 'return=minimal' });
       await logEvt({ user_id: site.user_id, project_id: site.project_id, kind: 'domain_remove', provider: 'edge', detail: row.hostname });
-      return reply(200, { ok: true });
+      if (row.billable) await BILL.sync(site.user_id).catch(() => {});   // arrêt de la facturation future ; en cas d'échec, la tâche planifiée réessaie
+      return reply(200, { ok: true, billingStopped: !!row.billable });
     }
   }
 
@@ -494,7 +520,7 @@ async function handle(event, deps) {
   }
 
   /* ---------- administration HelpNaud (rôle + double authentification validée) ---------- */
-  if (/^(staff|quotas|userLimit|planMap|trial)/.test(action)) {
+  if (/^(staff|quotas|userLimit|planMap|trial|billing)/.test(action)) {
     await requireStaff();
     if (action === 'staffList') {
       const rows = (await g('hweb_sites', 'select=*&order=created_at.desc&limit=500')).filter(isEdge);
@@ -520,6 +546,8 @@ async function handle(event, deps) {
       if (typeof cmd.userId !== 'string' || !UUID.test(cmd.userId)) throw new PErr(400, 'Compte invalide.');
       const lim = {}; for (const k of Object.keys(NUM_KEYS)) if (cmd.limits && cmd.limits[k] !== undefined && cmd.limits[k] !== null && cmd.limits[k] !== '') { const v = Number(cmd.limits[k]); if (!Number.isInteger(v) || v < NUM_KEYS[k][0] || v > NUM_KEYS[k][1]) throw new PErr(400, 'Valeur invalide : ' + k); lim[k] = v; }
       for (const k of BOOL_KEYS) if (cmd.limits && typeof cmd.limits[k] === 'boolean') lim[k] = cmd.limits[k];
+      if (cmd.limits && cmd.limits.free_domains !== undefined && cmd.limits.free_domains !== null && cmd.limits.free_domains !== '') { const fd = Number(cmd.limits.free_domains); if (!Number.isInteger(fd) || fd < 0 || fd > 1000) throw new PErr(400, 'Domaines gratuits : entier de 0 à 1000.'); if (fd > 0) lim.free_domains = fd; }
+      if (cmd.limits && cmd.limits.domain_exempt === true) lim.domain_exempt = true;
       if (!Object.keys(lim).length) await rest('DELETE', 'hweb_user_limits?user_id=eq.' + eq(cmd.userId), undefined, { Prefer: 'return=minimal' });
       else await rest('POST', 'hweb_user_limits?on_conflict=user_id', { user_id: cmd.userId, limits: lim, updated_at: iso(now()) }, { Prefer: 'resolution=merge-duplicates,return=minimal' });
       await logEvt({ user_id: cmd.userId, project_id: 'admin', kind: 'quota', provider: null, detail: 'dérogation par ' + user.id.slice(0, 8) });
@@ -550,6 +578,19 @@ async function handle(event, deps) {
       let converted = 0;   // échantillon des 100 plus récents : comptes d'essai passés à une formule payante
       for (const r of rowsOut) { const lim = await limitsOf(r.userId); r.tier = lim.tier; if (lim.tier !== 'gratuit' && lim.tier !== 'proprietaire') converted++; }
       return reply(200, { total: all.length, counts, converted, sampled: rowsOut.length, rows: rowsOut, settings: set });
+    }
+    if (action === 'billingGet') {
+      const cfg = await BILL.readCfg(), led = (await g('hweb_domain_billing', 'select=user_id,unit_cents,quantity,status&quantity=gt.0&limit=500').catch(() => [])) || [];
+      const plans = Array.from(new Set(['gratuit', 'essentiel', 'avancee', 'pro', 'affaires', 'institution'].concat(((await g('hweb_plan_map', 'select=hn_plan').catch(() => [])) || []).map(r => r.hn_plan))));
+      const total = led.reduce((a, l) => a + l.quantity * l.unit_cents, 0);
+      return reply(200, { cfg, plans, live: B.liveStatus(deps.env), ledger: { accounts: new Set(led.map(l => l.user_id)).size, domains: led.reduce((a, l) => a + l.quantity, 0), monthlyCents: total, problems: led.filter(l => l.status === 'error' || l.status === 'unpaid').length } });
+    }
+    if (action === 'billingSet') {
+      const keys = ['domain_billing_enabled', 'domain_paid_max', 'domain_prices'], done = [];
+      for (const k of keys) { if (cmd[k] === undefined) continue; const chk = B.checkCfg(k, cmd[k]); if (!chk) throw new PErr(400, 'Valeur invalide : ' + k + '.'); await rest('POST', 'hweb_billing_cfg?on_conflict=key', { key: k, value: chk.ok, updated_at: iso(now()) }, { Prefer: 'resolution=merge-duplicates,return=minimal' }); done.push(k + '=' + JSON.stringify(chk.ok)); }
+      if (!done.length) throw new PErr(400, 'Rien à enregistrer.');
+      await logEvt({ user_id: user.id, project_id: 'admin', kind: 'domain_billing', provider: null, detail: done.join(' ').slice(0, 300) + ' par ' + user.id.slice(0, 8) });
+      return reply(200, { ok: true, cfg: await BILL.readCfg(), live: B.liveStatus(deps.env) });
     }
     if (action === 'planMapSet') {
       const p = String(cmd.hnPlan || ''), t = String(cmd.tier || ''); if (!/^[a-z_]{3,30}$/.test(p) || !/^[a-z]{3,20}$/.test(t)) throw new PErr(400, 'Valeur invalide.');
